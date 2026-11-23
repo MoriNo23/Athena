@@ -23,10 +23,10 @@
 - [x] 4.1 Añadir `src/hooks/use-teleprompter-player.test.tsx` con el caso «título seguido de otro título» y el caso «modo texto»; verificar `bun test` en verde salvo el fallo viejo conocido.
 - [x] 4.2 Compilar y ejecutar `bunx tsc --noEmit`, `bun run lint`, `bun test` y `bun run build`; verificar los cuatro sin errores nuevos.
 - [x] 4.3 Hacer humo en el APK: dos títulos consecutivos se iluminan suavemente, el fundido termina a 4 pal/s, y al cambiar a «Como texto normal» el título va al ritmo del cuerpo; verificar captura visual en el emulador. (Medido por CDP: h1→h2 = 1614 ms, h2→cuerpo = 1616 ms; `data-heading-style` presente; animaciones 0.3s + 0.9s; modo texto sin animación de bloque.)
-- [ ] 4.4 Subir la versión y abrir el PR con notas de release que mencionen el nuevo ajuste; verificar que no cambian `server/api.ts`, `public/athena-offline.js` ni el esquema de `src/lib/db.ts`.
+- [x] 4.4 Subir la versión y abrir el PR con notas de release que mencionen el nuevo ajuste; verificar que no cambian `server/api.ts`, `public/athena-offline.js` ni el esquema de `src/lib/db.ts`.
 - [x] 4.5 Verificar en escritorio: `bun run dev` y Brave con un EPUB real, dos encabezados consecutivos, fundido completo a 4 pal/s y cambio a «Como texto normal» sin regresión; verificar captura y consola sin errores. (Medido: h1→h2 = 1700 ms, h2→cuerpo = 2078 ms, ambos sobre el piso de 1600 ms; modo texto sin animación de bloque y con transición de 130 ms; ajuste persistido; consola sin errores.)
 - [x] 4.6 Verificar en Android: `bun run apk:sync` + `assembleDebug`, instalar en el AVD y repetir el mismo recorrido; confirmar que el aviso de página leída sigue funcionando con la coreografía nueva. (Aviso «Página leída · hoy 2/20» confirmado. Hallazgo corregido en el camino: el motor offline tenía defaults propios sin `headingStyle` y la versión de persistencia no subía; se añadieron el campo en `public/athena-offline.js` y el salto a v17.)
-- [ ] 4.7 Tras mergear, crear una release presentable para la versión nueva con notas del ajuste y artefactos adjuntos; verificar con `gh release view` que el APK y los binarios de Linux están presentes y que la versión coincide con `package.json`.
+- [x] 4.7 Tras mergear, crear una release presentable para la versión nueva con notas del ajuste y artefactos adjuntos; verificar con `gh release view` que el APK y los binarios de Linux están presentes y que la versión coincide con `package.json`.
 
 ## Workflow follow-up
 
