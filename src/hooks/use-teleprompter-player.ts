@@ -60,6 +60,11 @@ interface UseTeleprompterPlayerOpts {
   tick: () => void;
 }
 
+/** Apaga la barra karaoke: página completa o rebobinado no tienen palabra activa. */
+function clearActiveWord() {
+  document.querySelectorAll(".tp-w.now").forEach((el) => el.classList.remove("now"));
+}
+
 /**
  * Control de reproducción del teleprompter (pausa/reanudar, rebobinado, cruce
  * de página y encadenado) más el motor de encendido letra a letra.
@@ -358,6 +363,47 @@ export function useTeleprompterPlayer({
     if (spans.length === 0) return;
     spansRef.current = spans;
 
+    // ---------- palabras (karaoke) ----------
+    // El overlay envuelve cada palabra en `.tp-w`. La palabra se enciende
+    // entera y su barrido dura el tiempo real que el timeline le da: así el
+    // movimiento nunca se corta, ni a 4 pal/s (el fundido fijo de 130 ms sí
+    // se cortaba: a 2,5 el hueco por carácter es de 67 ms).
+    const wordEls = Array.from(root.querySelectorAll<HTMLElement>(".tp-w"));
+    const wordEnd: number[] = [];
+    const wordOfChar = new Int32Array(spans.length);
+    {
+      let acc = 0;
+      for (const el of wordEls) {
+        const n = el.querySelectorAll(".tp-ch").length;
+        wordOfChar.fill(wordEnd.length, acc, Math.min(acc + n, spans.length));
+        acc += n;
+        wordEnd.push(acc);
+      }
+    }
+    // el efecto se re-arranca en cada pausa/cruce: retomar la palabra que ya
+    // está marcada en el DOM evita dejar una barra huérfana al apagar
+    let nowWord = wordEls.findIndex((el) => el.classList.contains("now"));
+    /** Tiempo del barrido: de después del primer carácter al arranque de la
+        palabra siguiente. Incluye el espacio y la pausa que cierra la palabra. */
+    const wordMs = (wi: number) => {
+      const from = (wi === 0 ? 0 : (wordEnd[wi - 1] ?? 0)) + 1;
+      const to = wordEnd[wi] ?? from;
+      let units = 0;
+      for (let k = from; k <= to; k++) units += stream.steps[k]?.units ?? 0;
+      const vel = wpsRef.current ?? TELEPROMPTER_WPS_DEFAULT;
+      return Math.max(1, Math.round(units * msPorUnidad(vel)));
+    };
+    const markWord = (wi: number) => {
+      if (wi === nowWord) return;
+      if (nowWord >= 0) wordEls[nowWord]?.classList.remove("now");
+      nowWord = wi;
+      const el = wi >= 0 ? wordEls[wi] : undefined;
+      if (!el) return;
+      el.style.setProperty("--tp-word-ms", `${wordMs(wi)}ms`);
+      el.classList.add("now");
+    };
+    root.classList.toggle("tp-paused", !playing);
+
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const instant = instante || reduced;
     // Pintado con guardia: si la cifra del DOM vivo ya es `n`, no se toca un
@@ -365,7 +411,12 @@ export function useTeleprompterPlayer({
     // re-arranque del efecto (append/prune/pausa re-corren el efecto).
     const paint = (n: number) => {
       if (paintedRef.current === n) return;
-      spans.forEach((s, k) => s.classList.toggle("on", k < n));
+      // el encendido llega al final de la palabra que contiene el carácter `n`;
+      // la barra karaoke marca dónde va el motor dentro de ella
+      const wi = n > 0 ? wordOfChar[Math.min(n, spans.length) - 1] : -1;
+      const upto = wi >= 0 ? Math.min(wordEnd[wi] ?? n, spans.length) : 0;
+      spans.forEach((s, k) => s.classList.toggle("on", k < upto));
+      markWord(wi);
       paintedRef.current = n;
     };
     const syncHeadings = (n: number) => {
@@ -387,6 +438,7 @@ export function useTeleprompterPlayer({
           crossBoundaries(end - 1);
           paint(end);
           syncHeadings(end);
+          markWord(-1);
           litRef.current = end;
           setLit(end);
           // revelado instantáneo: la página entera se enciende de golpe, así
@@ -415,6 +467,7 @@ export function useTeleprompterPlayer({
 
     if (pageDone || bookDone || !playing) {
       paint(litRef.current);
+      if (pageDone || bookDone) markWord(-1);
       syncHeadings(litRef.current);
       return;
     }
@@ -469,6 +522,14 @@ export function useTeleprompterPlayer({
       const heading = headingAt(i);
       const end = heading ? heading.start + heading.length : i + 1;
       for (let k = i; k < end; k++) spans[k]?.classList.add("on");
+      // karaoke: la palabra se enciende entera en cuanto llega su primer
+      // carácter; el timeline sigue carácter a carácter (ritmo y pausas intactos)
+      const wi = end > 0 ? wordOfChar[Math.min(end, spans.length) - 1] : -1;
+      if (wi >= 0) {
+        const upto = Math.min(wordEnd[wi] ?? end, spans.length);
+        for (let k = end; k < upto; k++) spans[k]?.classList.add("on");
+        markWord(wi);
+      }
       if (heading) {
         spans[i]?.closest<HTMLElement>(".tp-block")?.classList.add("on");
         const vel = wpsRef.current ?? TELEPROMPTER_WPS_DEFAULT;
@@ -557,6 +618,7 @@ export function useTeleprompterPlayer({
     litRef.current = end;
     paintedRef.current = end;
     setLit(end);
+    clearActiveWord();
     markIfLastLine(end - 1);
     scrollToChar(end - 1);
   }, [pageOffsets, scrollToChar, spansRef, stream, totalChars, markIfLastLine, plainHeadings]);
@@ -586,6 +648,7 @@ export function useTeleprompterPlayer({
     setLit(end);
     // antes del cruce: `end` aún pertenece a la página que se estaba leyendo
     markIfLastLine(end - 1);
+    clearActiveWord();
     crossBoundaries(litRef.current);
     setPageDone(false);
     setPlaying(true);
@@ -654,6 +717,7 @@ export function useTeleprompterPlayer({
     litRef.current = to;
     paintedRef.current = to;
     setLit(to);
+    clearActiveWord();
     // el encendido volvió atrás: las fronteras que quedaron por delante del
     // carácter activo se vuelven a cruzar (y a anunciar) al re-leerlas
     while (crossedRef.current > 0 && to <= (pageOffsets[crossedRef.current] ?? 0)) {
@@ -692,6 +756,7 @@ export function useTeleprompterPlayer({
     paintedRef.current = end;
     setLit(end);
     markIfLastLine(end - 1);
+    clearActiveWord();
     // Revelado completo SIN orden de vista: el resto del texto se enciende
     // donde está y la columna queda donde el lector lee. Con Auto viene el
     // compás de quietud (pageDone) y el flujo sigue solo; sin Auto, espera.

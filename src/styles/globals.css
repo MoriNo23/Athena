@@ -648,6 +648,39 @@ html:not(.dark) .athena-hero .seal-glow {
 .tp-block {
   margin: 0 0 1.1em;
 }
+/* Karaoke: cada palabra es una caja propia. Se enciende entera y un barrido
+   fino la recorre durante el tiempo REAL que el timeline le concede — el
+   movimiento nunca supera su hueco (el fundido fijo de 130 ms se cortaba a
+   cualquier velocidad por encima de ~1,3 pal/s). */
+.tp-w {
+  position: relative;
+}
+.tp-w.now::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.02em;
+  height: 0.07em;
+  min-height: 2px;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--primary) 80%, transparent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: tp-word-sweep var(--tp-word-ms, 280ms) linear forwards;
+  pointer-events: none;
+}
+@keyframes tp-word-sweep {
+  to { transform: scaleX(1); }
+}
+/* pausa: la barra se congela con el motor (el tiempo no corre) */
+.tp-paused .tp-w.now::before {
+  animation-play-state: paused;
+}
+/* el título tiene su propia coreografía de bloque: sin barrido de palabra */
+.tp-block-h .tp-w.now::before {
+  display: none;
+}
 /* Título del flujo (h1-h4): aparece completo con fundido y su propio respiro */
 .tp-block-h {
   margin: 1.35em 0 0.95em;
@@ -707,9 +740,9 @@ html:not(.dark) .athena-hero .seal-glow {
 .tp-ch.on {
   opacity: 1;
   color: var(--reader-ink);
-  /* una transición toma la declaración del estado de DESTINO: el fundido de
-     130 ms vive aquí y por eso corre solo al encender, nunca al retroceder */
-  transition: opacity 130ms ease-out, color 130ms ease-out;
+  /* sin transición: la palabra entera se enciende de golpe; el movimiento lo
+     lleva el barrido karaoke, cuyo tiempo sale del propio timeline */
+  transition: none;
 }
 /* las letras de un título no se encienden una a una: el bloque entero aparece */
 .tp-block-h .tp-ch.on {
@@ -822,8 +855,8 @@ html:not(.dark) .athena-hero .seal-glow {
     backdrop-filter: none;
   }
   .tp-ch.on {
-    /* solo opacity: el color va directo, sin transición extra que repinte */
-    transition: opacity 130ms ease-out;
+    /* el barrido ya corre en la GPU; ninguna transición de letra que repinte */
+    transition: none;
   }
   .tp-stage {
     -webkit-user-select: none;
@@ -854,6 +887,10 @@ html:not(.dark) .athena-hero .seal-glow {
   .tp-ch.on {
     opacity: 1 !important;
     transition: none;
+  }
+  .tp-w.now::before {
+    animation: none;
+    transform: scaleX(1);
   }
   .tp-chrome {
     transition: none;

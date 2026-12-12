@@ -7,10 +7,10 @@
 #      último main).
 #   2. Llama a los dos pipelines de build como reusable workflows:
 #      Athena Android (APK firmado) y Athena Linux (tarball, .deb, AppImage).
-#   3. Publica o actualiza el release: el cuerpo se genera a partir de
-#      .github/release-template.md + la lista de commits desde el tag
-#      anterior, y adjunta todos los artefactos (--clobber: reemplaza los
-#      que ya existieran en lugar de fallar).
+#   3. Publica o actualiza el release: el cuerpo se deriva de los asuntos
+#      de commit desde el tag anterior (scripts/release-notes.mjs), y
+#      adjunta todos los artefactos (--clobber: reemplaza los que ya
+#      existieran en lugar de fallar).
 #
 # Nota: el tag y el release se gestionan SOLO aquí. Los pipelines de build
 # ya no se disparan por push de tags: los eventos generados con GITHUB_TOKEN
@@ -84,19 +84,14 @@ jobs:
           VERSION=$(jq -r .version package.json)
           TAG="v${VERSION}"
 
-          # Cuerpo del release: plantilla de .github + commits desde el tag anterior
-          {
-            cat .github/release-template.md
-            echo
-            echo "## Commits incluidos"
-            echo
-            PREV=$(git tag --sort=-creatordate | grep '^v' | grep -v "^${TAG}\$" | head -1)
-            if [ -n "$PREV" ] && git merge-base --is-ancestor "$PREV" HEAD; then
-              git log --pretty=format:"- %s (%h)" "${PREV}..HEAD"
-            else
-              git log --pretty=format:"- %s (%h)" HEAD
-            fi
-          } > release_body.md
+          # Cuerpo del release: secciones derivadas de los asuntos de commit
+          # entre el tag anterior y HEAD (scripts/release-notes.mjs).
+          PREV=$(git tag --sort=-creatordate | grep '^v' | grep -v "^${TAG}\$" | head -1)
+          if [ -n "$PREV" ] && git merge-base --is-ancestor "$PREV" HEAD; then
+            git log --pretty=format:'%s' "${PREV}..HEAD" | node scripts/release-notes.mjs > release_body.md
+          else
+            git log --pretty=format:'%s' HEAD | node scripts/release-notes.mjs > release_body.md
+          fi
 
           ls -la dist-release
 

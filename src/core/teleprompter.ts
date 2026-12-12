@@ -265,6 +265,36 @@ function tarjetasDeFrases(text: string): string[] {
   return tarjetas;
 }
 
+/** Rango de una palabra dentro de un bloque, en índices de carácter. Incluye
+    el espacio que la sigue (el barrido karaoke lo cubre: es el silencio entre
+    palabras) y, en la primera, el espacio inicial. */
+export interface TeleprompterWordRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * Parte un texto en palabras con los MISMOS índices de carácter que usan el
+ * timeline y los spans del DOM. Sin texto devuelve vacío; un texto de solo
+ * espacios es una única palabra (nada que encender, pero los índices cuadran).
+ */
+export function teleprompterWordRanges(text: string): TeleprompterWordRange[] {
+  const chars = Array.from(text);
+  if (chars.length === 0) return [];
+  const ranges: TeleprompterWordRange[] = [];
+  let start = 0;
+  let i = 0;
+  while (i < chars.length && /\s/.test(chars[i]!)) i++;
+  if (i === chars.length) return [{ start: 0, end: chars.length }];
+  while (i < chars.length) {
+    while (i < chars.length && !/\s/.test(chars[i]!)) i++;
+    while (i < chars.length && /\s/.test(chars[i]!)) i++;
+    ranges.push({ start, end: i });
+    start = i;
+  }
+  return ranges;
+}
+
 export function buildTeleprompterStream(
   blocks: readonly TeleprompterBlock[],
   porFrase = true,

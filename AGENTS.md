@@ -222,6 +222,11 @@ la casa revisa lo viejo de forma explícita:
   `chore:`, `ci:`, `test:`.
 - Primera línea de ≤ 72 caracteres, en imperativo («add», no «added»).
 - Un commit = un cambio lógico coherente. Sin firmas automáticas.
+- **El asunto es texto público**: el release se arma de los asuntos entre
+  tags con `scripts/release-notes.mjs` (Novedades, Correcciones, Mejoras,
+  Mantenimiento). `docs`/`test`/`ci`/`build`/`style` no se publican; un tipo
+  desconocido cae en «Otros». Se escribe pensando en quien lo lee, sin
+  prefijo interno ni jerga de rama.
 
 ## Antes de dar una tarea por terminada
 
