@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { useSettings } from "@/lib/settings";
 import { useI18n } from "@/lib/i18n";
-import { teleprompterPageContaining } from "@/core/teleprompter";
+import { teleprompterPageContaining, teleprompterWordRanges } from "@/core/teleprompter";
 import { direccionArrastre, esTap, iniciarGesto, type GestoActivo } from "@/core/touch-gestures";
 import { useFullscreen } from "@/hooks/use-fullscreen";
 import { useWakeLock } from "@/hooks/use-wake-lock";
@@ -555,15 +555,20 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
             // se presentan con su etiqueta y estilo de título
             const esTitulo = b.kind === "h1" || b.kind === "h2" || b.kind === "h3" || b.kind === "h4";
             const Tag = (esTitulo ? b.kind : "p") as "h1" | "h2" | "h3" | "h4" | "p";
+            const chars = Array.from(b.text);
             return (
               <Tag
                 key={`${pageNo}-${bi}`}
                 className={cn("tp-block", esTitulo && "tp-block-h font-display")}
                 data-block={bi}
               >
-                {Array.from(b.text).map((ch, j) => (
-                  <span key={j} className="tp-ch">
-                    {ch}
+                {teleprompterWordRanges(b.text).map((w, wi) => (
+                  <span key={wi} className="tp-w">
+                    {chars.slice(w.start, w.end).map((ch, j) => (
+                      <span key={w.start + j} className="tp-ch">
+                        {ch}
+                      </span>
+                    ))}
                   </span>
                 ))}
               </Tag>

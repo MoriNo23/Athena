@@ -8,6 +8,7 @@ import {
   teleprompterPageOffsets,
   teleprompterPrunableLimit,
   teleprompterRewind,
+  teleprompterWordRanges,
   lastLineFirstIndex,
   headingHoldMs,
   headingFadeMs,
@@ -248,5 +249,38 @@ describe("última línea visible", () => {
     expect(lastLineFirstIndex([0.4, 0.2, 0.6, 23.1])).toBe(3);
     // sin medida: el primer carácter de la página
     expect(lastLineFirstIndex([])).toBe(0);
+  });
+});
+
+describe("palabras del karaoke", () => {
+  test("cada rango es una palabra con su espacio: los índices cuadran", () => {
+    expect(teleprompterWordRanges("Hola, mundo cruel")).toEqual([
+      { start: 0, end: 6 },
+      { start: 6, end: 12 },
+      { start: 12, end: 17 },
+    ]);
+  });
+
+  test("el espacio inicial y los signos de apertura van con su palabra", () => {
+    // "  ¿Ya? sí" → 0-6 primera (con espacio final), 7-8 segunda
+    expect(teleprompterWordRanges("  ¿Ya? sí")).toEqual([
+      { start: 0, end: 7 },
+      { start: 7, end: 9 },
+    ]);
+  });
+
+  test("índices por carácter, no por unidad UTF-16", () => {
+    // una letra fuera del BMP (par suplente) cuenta como un carácter, igual
+    // que en buildTeleprompterStream y en los spans del DOM
+    const texto = "𝒜 b";
+    expect(teleprompterWordRanges(texto)).toEqual([
+      { start: 0, end: 2 },
+      { start: 2, end: 3 },
+    ]);
+  });
+
+  test("texto vacío no tiene palabras; solo espacios es una sola", () => {
+    expect(teleprompterWordRanges("")).toEqual([]);
+    expect(teleprompterWordRanges("   ")).toEqual([{ start: 0, end: 3 }]);
   });
 });
