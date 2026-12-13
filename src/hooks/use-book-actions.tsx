@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
+import { useI18n } from "@/lib/i18n";
 import type { BookWithSessions } from "@/hooks/use-library-books";
 
 /**
@@ -13,6 +14,7 @@ import type { BookWithSessions } from "@/hooks/use-library-books";
 export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
   const { onBooksChanged } = opts;
   const { toast } = useToast();
+  const { t } = useI18n();
   const [deleteTarget, setDeleteTarget] = useState<BookWithSessions | null>(null);
   const [editTarget, setEditTarget] = useState<BookWithSessions | null>(null);
   const [resetTarget, setResetTarget] = useState<BookWithSessions | null>(null);
@@ -20,9 +22,9 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
   const [resettingAll, setResettingAll] = useState(false);
   const [resettingOne, setResettingOne] = useState(false);
 
-  /** Deshacer un borrado: pide a la papelera del servidor que devuelva todo */
-  const undoDelete = useCallback(
-    async (id: string) => {
+  /** Deshacer borrado o reset: la papelera del servidor decide según la instantánea */
+  const undoAction = useCallback(
+    async (id: string, kind: "delete" | "reset") => {
       try {
         const res = await fetch("/api/books/undo", {
           method: "POST",
@@ -31,20 +33,24 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
         });
         if (!res.ok) {
           toast({
-            title: "Ya no se puede deshacer",
-            description: "El libro se borró del todo: los archivos salieron del riel.",
+            title: t("lib.undoExpiredTitle"),
+            description: t("lib.undoExpiredBody"),
             variant: "destructive",
           });
           return;
         }
         const data = await res.json();
-        toast({ title: "Libro recuperado", description: `«${data.book?.title}» volvió con todo su progreso.` });
+        toast(
+          kind === "reset"
+            ? { title: t("lib.resetRestoredTitle"), description: t("lib.resetRestoredBody", { title: data.book?.title ?? "" }) }
+            : { title: t("lib.restoredTitle"), description: t("lib.restoredBody", { title: data.book?.title ?? "" }) }
+        );
         await onBooksChanged();
       } catch {
-        toast({ title: "Error", description: "No se pudo deshacer el borrado", variant: "destructive" });
+        toast({ title: t("lib.actionErrorTitle"), description: t("lib.undoErrorBody"), variant: "destructive" });
       }
     },
-    [onBooksChanged, toast]
+    [onBooksChanged, toast, t]
   );
 
   const confirmDelete = useCallback(async () => {
@@ -55,21 +61,21 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
       const res = await fetch(`/api/books/${bookId}`, { method: "DELETE" });
       if (!res.ok) throw new Error();
       toast({
-        title: "Libro eliminado",
+        title: t("lib.deletedTitle"),
         description: title,
         duration: 10000,
         action: (
-          <ToastAction altText="Deshacer el borrado" onClick={() => void undoDelete(bookId)}>
-            Deshacer
+          <ToastAction altText={t("lib.undoAction")} onClick={() => void undoAction(bookId, "delete")}>
+            {t("lib.undoAction")}
           </ToastAction>
         ),
       });
       setDeleteTarget(null);
       await onBooksChanged();
     } catch {
-      toast({ title: "Error", description: "No se pudo eliminar el libro", variant: "destructive" });
+      toast({ title: t("lib.actionErrorTitle"), description: t("lib.deleteErrorBody"), variant: "destructive" });
     }
-  }, [deleteTarget, onBooksChanged, toast, undoDelete]);
+  }, [deleteTarget, onBooksChanged, toast, undoAction, t]);
 
   const confirmReset = useCallback(async () => {
     if (!resetTarget || resettingOne) return;
@@ -77,15 +83,25 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
     try {
       const res = await fetch(`/api/books/${resetTarget.id}/reset`, { method: "POST" });
       if (!res.ok) throw new Error();
-      toast({ title: "Lecturas reiniciadas", description: `«${resetTarget.title}» vuelve a la página 1, sin insignia.` });
+      const bookId = resetTarget.id;
+      toast({
+        title: t("lib.resetDoneTitle"),
+        description: t("lib.resetDoneBody", { title: resetTarget.title }),
+        duration: 10000,
+        action: (
+          <ToastAction altText={t("lib.undoAction")} onClick={() => void undoAction(bookId, "reset")}>
+            {t("lib.undoAction")}
+          </ToastAction>
+        ),
+      });
       setResetTarget(null);
       await onBooksChanged();
     } catch {
-      toast({ title: "Error", description: "No se pudo reiniciar el libro", variant: "destructive" });
+      toast({ title: t("lib.actionErrorTitle"), description: t("lib.resetErrorBody"), variant: "destructive" });
     } finally {
       setResettingOne(false);
     }
-  }, [resetTarget, resettingOne, onBooksChanged, toast]);
+  }, [resetTarget, resettingOne, onBooksChanged, toast, undoAction, t]);
 
   const confirmResetAll = useCallback(async () => {
     setResettingAll(true);
@@ -94,17 +110,17 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
       const data = await res.json();
       if (!res.ok) throw new Error();
       toast({
-        title: "Biblioteca reiniciada",
-        description: `${data.books} libros en página 1 · insignias y sesiones borradas.`,
+        title: t("lib.resetAllDoneTitle"),
+        description: t("lib.resetAllDoneBody", { n: data.books }),
       });
       setResetAllOpen(false);
       await onBooksChanged();
     } catch {
-      toast({ title: "Error", description: "No se pudo reiniciar el progreso", variant: "destructive" });
+      toast({ title: t("lib.actionErrorTitle"), description: t("lib.resetAllErrorBody"), variant: "destructive" });
     } finally {
       setResettingAll(false);
     }
-  }, [onBooksChanged, toast]);
+  }, [onBooksChanged, toast, t]);
 
   return {
     deleteTarget,

@@ -247,6 +247,54 @@ api.post("/books/undo", async (req, res) => {
       return;
     }
 
+    // Deshacer un RESET: el libro nunca salió; se revierte el reinicio
+    // (progreso + insignia + sesiones de la instantánea sustituyen a las actuales).
+    if (snap.kind === "reset") {
+      const actual = await db.book.findUnique({ where: { id } });
+      if (!actual) {
+        await discardUndo(id);
+        res.status(404).json({ error: "No hay nada que deshacer" });
+        return;
+      }
+      const sb = snap.book as { currentPage: number; finishedAt: string | null; readCount: number };
+      const badgePrev = snap.badge as { tier: number; readings: number; earnedAt: string; updatedAt: string } | null;
+      await db.$transaction([
+        db.badge.deleteMany({ where: { bookId: id } }),
+        db.readingSession.deleteMany({ where: { bookId: id } }),
+        db.book.update({
+          where: { id },
+          data: {
+            currentPage: sb.currentPage,
+            finishedAt: sb.finishedAt ? new Date(sb.finishedAt) : null,
+            readCount: sb.readCount,
+          },
+        }),
+      ]);
+      if (badgePrev) {
+        await db.badge.create({
+          data: {
+            bookId: id,
+            tier: badgePrev.tier,
+            readings: badgePrev.readings,
+            earnedAt: new Date(badgePrev.earnedAt),
+            updatedAt: new Date(badgePrev.updatedAt),
+          },
+        });
+      }
+      if (snap.sessions.length > 0) {
+        await db.readingSession.createMany({
+          data: snap.sessions.map((s) => ({ bookId: id, pagesRead: s.pagesRead, minutes: s.minutes, date: new Date(s.date) })),
+        });
+      }
+      await discardUndo(id);
+      const book = await db.book.findUnique({
+        where: { id },
+        include: { sessions: { select: { pagesRead: true, minutes: true, date: true } }, badge: true },
+      });
+      res.json({ ok: true, book });
+      return;
+    }
+
     const exists = await db.book.findUnique({ where: { id } });
     if (exists) {
       await discardUndo(id);
@@ -779,6 +827,21 @@ api.post("/books/:id/reset", async (req, res) => {
       return;
     }
 
+    // Instantánea ANTES de borrar: deshacer un reset = revertirlo (la papelera
+    // del borrado no sirve aquí: el libro sigue en su sitio, sin ficheros que mover).
+    const [sessionsPrev, badgePrev] = await Promise.all([
+      db.readingSession.findMany({ where: { bookId: id } }),
+      db.badge.findUnique({ where: { bookId: id } }),
+    ]);
+    await saveSnapshot(id, {
+      deletedAt: Date.now(),
+      kind: "reset",
+      book: JSON.parse(JSON.stringify(book)),
+      badge: badgePrev ? JSON.parse(JSON.stringify(badgePrev)) : null,
+      sessions: sessionsPrev.map((s) => ({ pagesRead: s.pagesRead, minutes: s.minutes, date: s.date.toISOString() })),
+      files: { pdf: "" },
+    });
+
     const updated = await db.$transaction([
       db.badge.deleteMany({ where: { bookId: id } }),
       db.readingSession.deleteMany({ where: { bookId: id } }),
@@ -788,7 +851,7 @@ api.post("/books/:id/reset", async (req, res) => {
       }),
     ]);
 
-    res.json({ book: updated[2] });
+    res.json({ book: updated[2], undoExpiresAt: new Date(Date.now() + UNDO_TTL_MS).toISOString() });
   } catch (e) {
     console.error("POST /api/books/[id]/reset", e);
     res.status(500).json({ error: "No se pudo reiniciar el libro" });
