@@ -43,6 +43,79 @@ export function computeStreak(dayMap: Map<string, { pages: number; minutes: numb
   return streak;
 }
 
+/** Estado completo de la racha: días leídos, rescoldos y días salvados */
+export interface StreakState {
+  streak: number;
+  /** rescoldos en mano (techo 2): cada uno salva un día perdido */
+  rescoldos: number;
+  /** días que no se leyó pero cubrió un rescoldo (siguen sumando a la racha) */
+  frozenDays: Set<string>;
+  /** días con lectura registrada */
+  readDays: Set<string>;
+}
+
+/**
+ * Racha con rescoldos, derivada del historial (sin contador guardado):
+ * cada 7 días seguidos se gana un rescoldo (máx. 2 en mano); un día
+ * perdido pasado gasta uno si hay y no rompe; sin rescoldo, reinicia.
+ * Hoy sin leer todavía no gasta ni rompe: la racha sigue por ayer.
+ */
+export function computeStreakState(
+  dayMap: Map<string, { pages: number; minutes: number }>,
+  today: Date = new Date()
+): StreakState {
+  const readDays = new Set(dayMap.keys());
+  const frozenDays = new Set<string>();
+  if (readDays.size === 0) return { streak: 0, rescoldos: 0, frozenDays, readDays };
+
+  const [y0, m0, d0] = [...readDays].sort()[0].split("-").map(Number);
+  const cursor = new Date(y0, m0 - 1, d0);
+  const todayKey = dayKey(today);
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+  let streak = 0;
+  let rescoldos = 0;
+  while (cursor.getTime() <= end.getTime()) {
+    const key = dayKey(cursor);
+    if (readDays.has(key)) {
+      streak++;
+      if (streak % 7 === 0) rescoldos = Math.min(2, rescoldos + 1);
+    } else if (key !== todayKey) {
+      if (rescoldos > 0) {
+        rescoldos--;
+        frozenDays.add(key);
+      } else {
+        streak = 0;
+      }
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return { streak, rescoldos, frozenDays, readDays };
+}
+
+/** Hora de aviso válida: "HH:MM" en 24 h (el ajuste viaja tal cual entre capas) */
+export function esHoraAvisoValida(v: unknown): v is string {
+  return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+}
+
+/**
+ * Cuándo debe saltar el aviso de racha: hoy a la hora elegida si aún no
+ * pasó; si ya pasó, mañana. Null = no avisar (sin hora, sin racha viva
+ * o ya se leyó hoy).
+ */
+export function nextReminderAt(args: {
+  time: string | null;
+  streak: number;
+  readToday: boolean;
+  now: Date;
+}): Date | null {
+  if (!esHoraAvisoValida(args.time) || args.streak <= 0 || args.readToday) return null;
+  const [h, m] = args.time.split(":").map(Number);
+  const at = new Date(args.now.getFullYear(), args.now.getMonth(), args.now.getDate(), h, m, 0, 0);
+  if (at.getTime() <= args.now.getTime()) at.setDate(at.getDate() + 1);
+  return at;
+}
+
 /** Ritmo medio de páginas/día en los últimos 7 días */
 export function computeDailyRate7d(dayMap: Map<string, { pages: number; minutes: number }>): number {
   let pages = 0;

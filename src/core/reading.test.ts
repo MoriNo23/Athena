@@ -3,7 +3,16 @@
  * y porcentaje de progreso. Correr con `bun test src/lib/reading.test.ts`.
  */
 import { expect, test } from "bun:test";
-import { estimateFinishDate, milestonePages, PAGE_READ_MIN_MS, progressPct, shouldMarkPage } from "@/core/reading";
+import {
+  computeStreakState,
+  dayKey,
+  estimateFinishDate,
+  milestonePages,
+  nextReminderAt,
+  PAGE_READ_MIN_MS,
+  progressPct,
+  shouldMarkPage,
+} from "@/core/reading";
 import type { BookDTO } from "@/core/types";
 
 /** libro mínimo para progressPct: solo importan totalPages y currentPage */
@@ -86,4 +95,92 @@ test("shouldMarkPage: solo cuenta tras el dwell, con pestaña visible y una vez 
   expect(shouldMarkPage({ ...base, msOnPage: PAGE_READ_MIN_MS * 4 })).toBe(false);
   // otra página sigue contando
   expect(shouldMarkPage({ ...base, page: 8, msOnPage: PAGE_READ_MIN_MS })).toBe(true);
+});
+
+/* ---- Rescoldos: racha con días salvados (streak-reminder) ---- */
+
+/** hoy fijo para los tests de racha: 12-dic-2026 (hora local) */
+const HOY = new Date(2026, 11, 12, 12, 0, 0);
+
+function dayOffset(n: number): Date {
+  const d = new Date(HOY);
+  d.setDate(d.getDate() - n);
+  return d;
+}
+
+/** dayMap con lectura en los días dados (offset desde HOY; 0 = hoy) */
+function mapaDe(...offsets: number[]) {
+  const m = new Map<string, { pages: number; minutes: number }>();
+  for (const n of offsets) m.set(dayKey(dayOffset(n)), { pages: 5, minutes: 10 });
+  return m;
+}
+
+test("computeStreakState: historial vacío → todo a cero", () => {
+  const s = computeStreakState(new Map(), HOY);
+  expect(s.streak).toBe(0);
+  expect(s.rescoldos).toBe(0);
+  expect(s.frozenDays.size).toBe(0);
+});
+
+test("computeStreakState: 7 días seguidos ganan 1 rescoldo", () => {
+  const s = computeStreakState(mapaDe(6, 5, 4, 3, 2, 1, 0), HOY);
+  expect(s.streak).toBe(7);
+  expect(s.rescoldos).toBe(1);
+});
+
+test("computeStreakState: el saldo de rescoldos tiene techo de 2", () => {
+  const offsets = Array.from({ length: 21 }, (_, i) => 20 - i);
+  const s = computeStreakState(mapaDe(...offsets), HOY);
+  expect(s.streak).toBe(21);
+  expect(s.rescoldos).toBe(2);
+});
+
+test("computeStreakState: un día perdido gasta un rescoldo y la racha sigue", () => {
+  // leyó de hace 8 a hace 2 días (7 seguidos); ayer no leyó; hoy aún no
+  const s = computeStreakState(mapaDe(8, 7, 6, 5, 4, 3, 2), HOY);
+  expect(s.streak).toBe(7);
+  expect(s.rescoldos).toBe(0);
+  expect(s.frozenDays.size).toBe(1);
+  expect(s.frozenDays.has(dayKey(dayOffset(1)))).toBe(true);
+});
+
+test("computeStreakState: dos días perdidos con un solo rescoldo rompen la racha", () => {
+  const s = computeStreakState(mapaDe(9, 8, 7, 6, 5, 4, 3), HOY);
+  expect(s.streak).toBe(0);
+  expect(s.rescoldos).toBe(0);
+  expect(s.frozenDays.size).toBe(1);
+});
+
+test("computeStreakState: día perdido sin rescoldos reinicia la racha", () => {
+  const s = computeStreakState(mapaDe(4, 3, 2), HOY);
+  expect(s.streak).toBe(0);
+  expect(s.rescoldos).toBe(0);
+});
+
+test("computeStreakState: hoy sin leer aún no gasta ni rompe", () => {
+  // 7 días seguidos terminados ayer; hoy todavía no lee
+  const s = computeStreakState(mapaDe(7, 6, 5, 4, 3, 2, 1), HOY);
+  expect(s.streak).toBe(7);
+  expect(s.rescoldos).toBe(1);
+  expect(s.frozenDays.size).toBe(0);
+});
+
+test("nextReminderAt: sin hora, hora inválida, sin racha o ya leído hoy → null", () => {
+  const now = new Date(HOY);
+  expect(nextReminderAt({ time: null, streak: 5, readToday: false, now })).toBeNull();
+  expect(nextReminderAt({ time: "25:00", streak: 5, readToday: false, now })).toBeNull();
+  expect(nextReminderAt({ time: "20:00", streak: 0, readToday: false, now })).toBeNull();
+  expect(nextReminderAt({ time: "20:00", streak: 5, readToday: true, now })).toBeNull();
+});
+
+test("nextReminderAt: hoy si la hora aún no pasó; mañana si ya pasó", () => {
+  const now = new Date(2026, 11, 12, 12, 0, 0);
+  const hoy20 = nextReminderAt({ time: "20:00", streak: 5, readToday: false, now });
+  expect(hoy20).not.toBeNull();
+  expect(hoy20!.getDate()).toBe(12);
+  expect(hoy20!.getHours()).toBe(20);
+  const manana9 = nextReminderAt({ time: "09:00", streak: 5, readToday: false, now });
+  expect(manana9).not.toBeNull();
+  expect(manana9!.getDate()).toBe(13);
+  expect(manana9!.getHours()).toBe(9);
 });
