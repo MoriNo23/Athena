@@ -15,7 +15,9 @@ const IMMERSE_HINT_HOLD_MS = 4000;
  */
 export function useImmerseHint(
   chromeHidden: boolean,
-  hiddenByKeyRef: RefObject<boolean>
+  hiddenByKeyRef: RefObject<boolean>,
+  /** clave por libro: la pista se enseña una vez por libro, no una sola vez en la vida del dispositivo */
+  storageKey: string = IMMERSE_HINT_SEEN_KEY
 ): boolean {
   const [immerseHint, setImmerseHint] = useState(false);
 
@@ -25,15 +27,15 @@ export function useImmerseHint(
       if (hiddenByKeyRef.current) return;
       try {
         // storage bloqueado (Safari privado): sin pista, pero la inmersión sigue
-        if (localStorage.getItem(IMMERSE_HINT_SEEN_KEY)) return;
-        localStorage.setItem(IMMERSE_HINT_SEEN_KEY, "1");
+        if (localStorage.getItem(storageKey)) return;
+        localStorage.setItem(storageKey, "1");
       } catch {
         return;
       }
       setImmerseHint(true);
     }, 0);
     return () => window.clearTimeout(fire);
-  }, [chromeHidden, hiddenByKeyRef]);
+  }, [chromeHidden, hiddenByKeyRef, storageKey]);
 
   // se retira sola con su propio reloj; la puerta de render con el chrome
   // despierto (immerseHint && chromeHidden) la retira en cuanto despierta

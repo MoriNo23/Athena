@@ -50,13 +50,21 @@ function badgeToast(
  * El cliente solo amortigua ráfagas (< 4 s); la ventana anti-duplicados
  * (< 2 min) la aplica el servidor.
  */
+export type FinishBadgeInfo = {
+  kind: "earned" | "upgraded" | "pending";
+  tier: number;
+  readings: number;
+};
+
 export function useFinishBadge(opts: {
   bookId: string;
   bookTitle: string;
   bookRef: { current: BookDTO };
   onBookChange?: (book: BookDTO) => void;
+  /** pantalla de cierre persistente: el toast solo ya no es la celebración */
+  onBadge?: (info: FinishBadgeInfo) => void;
 }) {
-  const { bookId, bookTitle, bookRef, onBookChange } = opts;
+  const { bookId, bookTitle, bookRef, onBookChange, onBadge } = opts;
   const { toast } = useToast();
   const { t } = useI18n();
   const lastFinishCallRef = useRef(0);
@@ -75,16 +83,22 @@ export function useFinishBadge(opts: {
           description: t("fb.pendingBody"),
           duration: 10000,
         });
+        onBadge?.({ kind: "pending", tier: 1, readings: 0 });
         return;
       }
       // "recent": lectura ya registrada hace menos de 2 min (recarga, doble
       // remontaje) — se ignora en silencio, sin tostada ni cambio de estado.
       if (!data.badge || data.reason === "recent") return;
       badgeToast(data as FinishResponse & { badge: NonNullable<FinishResponse["badge"]> }, bookTitle, toast, onBookChange, bookRef, t);
+      onBadge?.({
+        kind: data.first ? "earned" : "upgraded",
+        tier: data.badge.tier,
+        readings: data.badge.readings,
+      });
     } catch {
       // sin conexión: no interrumpe la lectura
     }
-  }, [bookId, bookTitle, onBookChange, bookRef, toast, t]);
+  }, [bookId, bookTitle, onBookChange, bookRef, toast, t, onBadge]);
 
   return { registerFinish };
 }

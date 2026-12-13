@@ -323,6 +323,8 @@ export const TELEPROMPTER_WPS_STEP = 0.1;
 export const TELEPROMPTER_WPS_DEFAULT = 2.5;
 /** intensidad por defecto del filtro de legibilidad del fondo (0-100) */
 export const TELEPROMPTER_FONDO_FILTRO_DEFAULT = 55;
+/** Paso único del filtro de fondo: ConfigPanel y el sheet del teleprompter lo comparten (antes 5 vs 1) */
+export const TELEPROMPTER_FONDO_FILTRO_STEP = 5;
 /** P2: espera de cada tarjeta de imagen (ms): independiente de la velocidad */
 export const TELEPROMPTER_IMAGEN_HOLD_MIN = 2000;
 export const TELEPROMPTER_IMAGEN_HOLD_MAX = 30000;
