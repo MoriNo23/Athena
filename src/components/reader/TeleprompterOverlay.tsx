@@ -589,6 +589,7 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
       aria-label={t("tp.aria")}
       data-testid="tp-overlay"
       data-heading-style={tpSet.headingStyle}
+      data-guide={tpSet.guideStyle}
       style={{ "--tp-font-scale": fontScale } as React.CSSProperties}
     >
       {/* Fondo del escenario: portada del libro o imagen propia, SIEMPRE con
@@ -885,6 +886,15 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
           <div className="tp-progress-fill h-full rounded-full" style={{ width: `${pct}%` }} />
         </div>
       </div>
+
+      {/* Guía «foco»: marcas en la banda del 40 % (donde la cámara deposita
+          lo activo); el texto fluye hacia ellas y no hay barrido que perseguir */}
+      {tpSet.guideStyle === "foco" && (
+        <>
+          <span className="tp-focus-marker tp-focus-left" aria-hidden>›</span>
+          <span className="tp-focus-marker tp-focus-right" aria-hidden>‹</span>
+        </>
+      )}
 
       {/* Escenario: columna única con scroll real */}
       {/* El escenario NO avanza al hacer click (la dueña: «que no salte a la

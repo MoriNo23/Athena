@@ -28,6 +28,7 @@ test("saneaAjustes(null): todo a defaults de la casa", () => {
       fondoFiltro: 55,
       tarjetasPorFrase: true,
       headingStyle: "coreografiados",
+      guideStyle: "karaoke",
       pausaImagen: true,
       imagenHoldMs: 5000,
       descansoMin: 0,
@@ -90,7 +91,7 @@ test("saneaAjustes: listas cerradas — valor no listado cae al default", () => 
     rail: { position: "centro", theme: "cobalto" },
     filters: { preset: "vaporwave" },
     reading: { font: "comic" },
-    teleprompter: { fondo: "video" },
+    teleprompter: { fondo: "video", guideStyle: "inventado" },
   });
   expect(s.lang).toBe("es");
   expect(s.rail.position).toBe("left");
@@ -98,6 +99,12 @@ test("saneaAjustes: listas cerradas — valor no listado cae al default", () => 
   expect(s.filters.preset).toBe("auto");
   expect(s.reading.font).toBe("literata");
   expect(s.teleprompter.fondo).toBe("tema");
+  expect(s.teleprompter.guideStyle).toBe("karaoke");
+});
+
+test("saneaAjustes: guideStyle foco del fichero se respeta", () => {
+  const s = saneaAjustes({ teleprompter: { guideStyle: "foco" } });
+  expect(s.teleprompter.guideStyle).toBe("foco");
 });
 
 test("saneaAjustes: toggleKey se reduce a una letra minúscula", () => {

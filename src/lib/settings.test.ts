@@ -47,6 +47,15 @@ describe("migración del store (v16: − flujoContinuo, + descansoMin)", () => {
     expect((raro.teleprompter as TeleprompterSettings).headingStyle).toBe("coreografiados");
   });
 
+  test("v17 sin guideStyle cae a karaoke; el valor foco se respeta", () => {
+    const viejo = migrateSettings({ teleprompter: { wps: 3 } }, 17);
+    expect((viejo.teleprompter as TeleprompterSettings).guideStyle).toBe("karaoke");
+    const elegido = migrateSettings({ teleprompter: { guideStyle: "foco" } }, 17);
+    expect((elegido.teleprompter as TeleprompterSettings).guideStyle).toBe("foco");
+    const raro = migrateSettings({ teleprompter: { guideStyle: "inventado" } }, 17);
+    expect((raro.teleprompter as TeleprompterSettings).guideStyle).toBe("karaoke");
+  });
+
   test("un estado sin bloque teleprompter cae en defaults de la casa", () => {
     const out = migrateSettings({}, 15);
     const tp = out.teleprompter as TeleprompterSettings;

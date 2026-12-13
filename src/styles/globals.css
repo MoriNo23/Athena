@@ -681,6 +681,31 @@ html:not(.dark) .athena-hero .seal-glow {
 .tp-block-h .tp-w.now::before {
   display: none;
 }
+/* Guía «foco fijo»: sin barrido — la banda del 40 % (donde la cámara deposita
+   lo activo) lleva marcas laterales y el texto fluye hacia ellas */
+[data-guide="foco"] .tp-w.now::before {
+  display: none;
+}
+.tp-focus-marker {
+  position: absolute;
+  top: 40%;
+  transform: translateY(-50%);
+  z-index: 15;
+  pointer-events: none;
+  font-size: 1.75rem;
+  line-height: 1;
+  color: color-mix(in oklab, var(--reader-ink) 60%, transparent);
+  transition: opacity 0.45s ease;
+}
+.tp-focus-left {
+  left: max(8px, env(safe-area-inset-left));
+}
+.tp-focus-right {
+  right: max(8px, env(safe-area-inset-right));
+}
+.tp-immersed .tp-focus-marker {
+  opacity: 0;
+}
 /* Título del flujo (h1-h4): aparece completo con fundido y su propio respiro */
 .tp-block-h {
   margin: 1.35em 0 0.95em;
