@@ -63,10 +63,13 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
     fetchBooks();
   }, [fetchBooks]);
 
-  // Aviso de racha (Android): reprograma o cancela según el día de hoy
+  // Aviso de racha (Android): reprograma o cancela según el día de hoy.
+  // Depende también de la hora guardada: al hidratar desde el fichero el
+  // ajuste llega tarde y sin esta dependencia el aviso nunca se programaba.
+  const reminderTime = useSettings((s) => s.reading.streakReminderTime);
   useEffect(() => {
     void ensureStreakReminder(stats.streak, stats.readToday);
-  }, [stats.streak, stats.readToday]);
+  }, [stats.streak, stats.readToday, reminderTime]);
 
   const {
     dragOver,

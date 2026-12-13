@@ -17,9 +17,16 @@ import { translator } from "@/lib/i18n";
 
 const REMINDER_ID = 20261212;
 
-async function plugin() {
-  const m = await import("@capacitor/local-notifications");
-  return m.LocalNotifications;
+// El proxy del plugin NUNCA debe devolverse desde una función async:
+// `await` lo trata como thenable y Capacitor responde
+// "LocalNotifications.then() is not implemented" (visto en logcat).
+// Se envuelve en un objeto plano para que await nunca lo toque.
+let pluginCache: Promise<{ LocalNotifications: typeof import("@capacitor/local-notifications").LocalNotifications }> | null =
+  null;
+
+function plugin() {
+  pluginCache ??= import("@capacitor/local-notifications");
+  return pluginCache;
 }
 
 /** ¿corre el APK? (en web/escritorio esta fase no programa nada) */
@@ -31,7 +38,7 @@ export function isStreakReminderNative(): boolean {
 export async function requestReminderPermission(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
   try {
-    const perm = await (await plugin()).requestPermissions();
+    const perm = await (await plugin()).LocalNotifications.requestPermissions();
     return perm.display === "granted";
   } catch {
     return false;
@@ -42,7 +49,7 @@ export async function requestReminderPermission(): Promise<boolean> {
 export async function cancelStreakReminder(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
-    const LN = await plugin();
+    const LN = (await plugin()).LocalNotifications;
     const pending = await LN.getPending();
     const ours = pending.notifications.filter((n) => n.id === REMINDER_ID);
     if (ours.length > 0) await LN.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
@@ -59,7 +66,7 @@ export async function ensureStreakReminder(streak: number, readToday: boolean): 
   if (!Capacitor.isNativePlatform()) return;
   try {
     const state = useSettings.getState();
-    const LN = await plugin();
+    const LN = (await plugin()).LocalNotifications;
     await cancelStreakReminder();
     const at = nextReminderAt({
       time: state.reading.streakReminderTime,
@@ -77,6 +84,11 @@ export async function ensureStreakReminder(streak: number, readToday: boolean): 
           id: REMINDER_ID,
           title: t("reminder.title"),
           body: t("reminder.body", { n: streak }),
+          // isExactNotification:false a propósito: con el default (true) el
+          // plugin abre la pantalla de «Alarmas y recordatorios» del sistema
+          // y bloquea schedule() hasta que la usuaria responda ahí. Inexacto
+          // basta para un aviso de tarde y no secuestra la app.
+          isExactNotification: false,
           schedule: { at, allowWhileIdle: true },
         },
       ],
