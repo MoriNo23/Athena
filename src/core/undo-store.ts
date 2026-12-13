@@ -44,13 +44,23 @@ export function esNombreSeguro(name: string): boolean {
 
 export interface UndoSnapshot {
   deletedAt: number;
-  /** ausente = borrado (el libro ya no existe); "reset" = reinicio de lecturas (el libro sigue, se revierte el reset) */
-  kind?: "delete" | "reset";
+  /** ausente = borrado (el libro ya no existe); "reset" = reinicio de lecturas (el libro sigue, se revierte el reset);
+   *  "resetAll" = instantánea de TODA la biblioteca antes de un reset-all (restaurar = revertir libro a libro) */
+  kind?: "delete" | "reset" | "resetAll";
   book: Record<string, unknown>; // fila completa del libro (fechas en ISO)
   badge: Record<string, unknown> | null;
   sessions: { pagesRead: number; minutes: number; date: string }[];
   files: { pdf: string; cover?: string; companion?: string }; // basenames en uploads/
+  /** solo kind "resetAll": una entrada por libro con su estado previo al reinicio */
+  all?: {
+    book: Record<string, unknown>;
+    badge: Record<string, unknown> | null;
+    sessions: { pagesRead: number; minutes: number; date: string }[];
+  }[];
 }
+
+/** id fijo de la instantánea de reset-all (espejado en el motor offline y en el cliente) */
+export const RESET_ALL_UNDO_ID = "resetall01";
 
 export async function moveToTrash(bookId: string, names: string[]): Promise<void> {
   if (!esIdSeguro(bookId)) return;

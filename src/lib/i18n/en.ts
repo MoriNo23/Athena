@@ -30,6 +30,8 @@ export const en: Record<string, string> = {
   "lib.resetErrorBody": "Could not reset the book",
   "lib.resetAllDoneTitle": "Library reset",
   "lib.resetAllDoneBody": "{n} books at page 1 · badges and sessions deleted.",
+  "lib.resetAllRestoredTitle": "Library restored",
+  "lib.resetAllRestoredBody": "All {n} books are back where they were.",
   "lib.resetAllErrorBody": "Could not reset the progress",
   "lib.moreAria": "Menu: language, night/morning and progress reset",
   "lib.themeNight": "Aegean night",

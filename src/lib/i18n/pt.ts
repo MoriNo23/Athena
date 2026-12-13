@@ -30,6 +30,8 @@ export const pt: Record<string, string> = {
   "lib.resetErrorBody": "Não foi possível reiniciar o livro",
   "lib.resetAllDoneTitle": "Biblioteca reiniciada",
   "lib.resetAllDoneBody": "{n} livros na página 1 · medalhas e sessões eliminadas.",
+  "lib.resetAllRestoredTitle": "Progresso restaurado",
+  "lib.resetAllRestoredBody": "Os {n} livros voltaram ao ponto anterior.",
   "lib.resetAllErrorBody": "Não foi possível reiniciar o progresso",
   "lib.moreAria": "Menu: idioma, noite/manhã e zerar o progresso",
   "lib.themeNight": "Noite egeia",
