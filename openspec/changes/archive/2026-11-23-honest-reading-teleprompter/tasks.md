@@ -35,7 +35,7 @@
 ## 4. Integración
 
 - [x] 4.1 Verificar que `server/api.ts`, `public/athena-offline.js` y `tests/offline-engine.test.ts` no cambian de contrato y que la sinopsis viaja dentro de `extras` en web y APK.
-- [ ] 4.2 Verificar el recorrido completo en APK: leer una página manual (dwell), terminarla en teleprompter (última línea), ver el aviso y el contador, y reabrir sin conexión con la sinopsis cacheada. (Hecho: dwell, última línea, aviso y contador en APK; falta reverificar la sinopsis cacheada sin conexión en el APK.)
+- [x] 4.2 Verificar el recorrido completo en APK: leer una página manual (dwell), terminarla en teleprompter (última línea), ver el aviso y el contador, y reabrir sin conexión con la sinopsis cacheada. (Hecho: dwell, última línea, aviso y contador en APK. Sinopsis offline verificada 2026-12-13 en APK 2.1.19/AVD: la búsqueda automática no pudo medirse porque Google Books devolvió 429 por cuota diaria desde esta IP; se sembró la sinopsis por el mismo PATCH /extras que usa la app y, con wifi/datos cortados, la tarjeta mostró la sinopsis cacheada tras recargar y los extras persistieron al reabrir.)
 - [x] 4.3 Revisar las release notes de 2.1.6, 2.1.7 y 2.1.8: mencionar el cambio de conteo y la petición de red de la sinopsis (solo título y autor). (Superada: esas releases se consolidaron en v2.1.12, cuyas notas ya cubren el conteo honesto y la petición de red de la sinopsis.)
 
 ## Workflow follow-up
