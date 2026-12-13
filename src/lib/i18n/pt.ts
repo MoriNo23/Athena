@@ -368,11 +368,11 @@ export const pt: Record<string, string> = {
   "theme.cyan": "Turquesa",
 
   // ---------- painel de modos ----------
-  "dock.title": "Ajustes de leitura",
+  "dock.title": "Painéis de leitura",
   "dock.optionsAria": "Opções de subfunções",
   "dock.optionsTitle": "Ligar/desligar subfunções",
   "dock.allOptional": "Toda subfunção é opcional: ligue as que você precisa agora.",
-  "dock.closeAria": "Fechar painel de ajustes",
+  "dock.closeAria": "Fechar painéis",
   "dock.backdropAria": "Fechar tocando fora do painel",
   "dock.handleAria": "Fechar painel",
   "dock.closeTitle": "Fechar painel",
