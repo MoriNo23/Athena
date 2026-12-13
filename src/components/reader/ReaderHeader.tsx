@@ -321,7 +321,7 @@ export function ReaderHeader({
               max={numPages}
               // borrador local: mientras se teclea SOLO se edita el texto; el
               // salto se comitea en Enter/blur (teclear "152" no pasa por 1 y 15)
-              value={draftPagina ?? pageNum}
+              value={draftPagina ?? (numPages > 0 ? Math.min(pageNum, numPages) : pageNum)}
               onChange={(e) => setDraftPagina(e.target.value)}
               onBlur={() => {
                 const v = parseInt(draftPagina ?? "", 10);

@@ -98,7 +98,8 @@ test("las acciones de tarjeta exponen 44px táctiles en móvil", () => {
   const editar = screen.getByTestId("card-edit");
   expect(editar.getAttribute("class")).toContain("h-11");
   expect(editar.getAttribute("class")).toContain("w-11");
-  expect(editar.getAttribute("class")).toContain("sm:h-8");
+  // escritorio también ≥40px (antes 32px: objetivo medido 36px en la crítica F12)
+  expect(editar.getAttribute("class")).toContain("sm:h-10");
   const reiniciar = screen.getByTestId("card-reset");
   expect(reiniciar.getAttribute("class")).toContain("h-11");
   // el borrado no lleva data-testid: se alcanza por su nombre accesible

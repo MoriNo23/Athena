@@ -18,7 +18,9 @@ import {
   clampTeleprompterWps,
   TELEPROMPTER_DESCANSO_OPCIONES,
   TELEPROMPTER_FONDO_FILTRO_DEFAULT,
+  TELEPROMPTER_FONDO_FILTRO_STEP,
   TELEPROMPTER_FONT_MAX,
+  TELEPROMPTER_FONT_STEP,
   TELEPROMPTER_FONT_MIN,
   TELEPROMPTER_IMAGEN_HOLD_MAX,
   TELEPROMPTER_IMAGEN_HOLD_MIN,
@@ -207,7 +209,7 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
             <Slider
               min={TELEPROMPTER_FONT_MIN}
               max={TELEPROMPTER_FONT_MAX}
-              step={0.1}
+              step={TELEPROMPTER_FONT_STEP}
               value={[clampTeleprompterFontScale(tpSet.fontScale)]}
               onValueChange={([v]) => setTeleprompter({ fontScale: clampTeleprompterFontScale(v) })}
               aria-label={t("config.tpFont")}
@@ -290,7 +292,7 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
                 <Slider
                   min={0}
                   max={100}
-                  step={1}
+                  step={TELEPROMPTER_FONDO_FILTRO_STEP}
                   value={[tpSet.fondoFiltro]}
                   onValueChange={([v]) => setTeleprompter({ fondoFiltro: v })}
                   aria-label={t("config.tpBgFilter")}

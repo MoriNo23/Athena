@@ -45,8 +45,9 @@ export function useLibraryBooks() {
     const todayKey = dayKey(new Date());
     const today = dayMap.get(todayKey) ?? { pages: 0, minutes: 0 };
     const streakState = computeStreakState(dayMap);
-    // libros de carpeta con páginas sin contar (totalPages=0) no cuentan como terminados
-    const finished = (books ?? []).filter((b) => b.totalPages > 0 && b.currentPage >= b.totalPages).length;
+    // Una sola fuente de verdad con la tarjeta y la estantería: terminado =
+    // insignia ganada o finishedAt (las páginas solas dejan «badge pending»).
+    const finished = (books ?? []).filter((b) => b.badge != null || b.finishedAt != null).length;
     return {
       streak: streakState.streak,
       streakState,

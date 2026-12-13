@@ -39,6 +39,7 @@ import {
   clampTeleprompterFontScale,
   clampTeleprompterWps,
   TELEPROMPTER_DESCANSO_OPCIONES,
+  TELEPROMPTER_FONDO_FILTRO_STEP,
   TELEPROMPTER_FONT_MAX,
   TELEPROMPTER_FONT_MIN,
   TELEPROMPTER_FONT_STEP,
@@ -734,7 +735,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                     <Slider
                       min={0}
                       max={100}
-                      step={5}
+                      step={TELEPROMPTER_FONDO_FILTRO_STEP}
                       value={[tpSet.fondoFiltro]}
                       onValueChange={([v]) => setTeleprompter({ fondoFiltro: v })}
                       aria-label={t("config.tpBgFilter")}

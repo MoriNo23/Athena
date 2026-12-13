@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,6 +36,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   Target,
   Trophy,
   UploadCloud,
@@ -54,9 +55,30 @@ interface LibraryViewProps {
 export function LibraryView({ onOpen }: LibraryViewProps) {
   const rail = useSettings((s) => s.rail);
   const dailyGoal = useSettings((s) => s.reading.dailyGoal);
+  const setReading = useSettings((s) => s.setReading);
   const { t } = useI18n();
 
   const { books, fetchBooks, updateBook, stats } = useLibraryBooks();
+
+  // Búsqueda en la biblioteca + «sigue primero»: lo último leído encabeza.
+  const [query, setQuery] = useState("");
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [goalDraft, setGoalDraft] = useState("20");
+  const sinLibros = books !== null && books.length === 0;
+  const visibleBooks = useMemo(() => {
+    if (!books) return books;
+    const ordenados = [...books].sort(
+      (a, b) =>
+        (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "") ||
+        Number(b.currentPage > 1) - Number(a.currentPage > 1)
+    );
+    const q = query.trim().toLowerCase();
+    return q
+      ? ordenados.filter(
+          (b) => b.title.toLowerCase().includes(q) || (b.author ?? "").toLowerCase().includes(q)
+        )
+      : ordenados;
+  }, [books, query]);
 
   // Carga inicial de la biblioteca
   useEffect(() => {
@@ -145,6 +167,10 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         setResetAllOpen(false);
         return true;
       }
+      if (goalOpen) {
+        setGoalOpen(false);
+        return true;
+      }
       return false;
     });
     return () => setBackHandler(null);
@@ -155,12 +181,14 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
     editTarget,
     resetTarget,
     resetAllOpen,
+    goalOpen,
     setRelinkTarget,
     setCarpetaOpen,
     setDeleteTarget,
     setEditTarget,
     setResetTarget,
     setResetAllOpen,
+    setGoalOpen,
   ]);
 
   const abrirCarpeta = async () => {
@@ -302,23 +330,99 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         />
       </header>
 
+      {!sinLibros && (
+      <>
       {/* ---- Franja de hábitos ---- */}
       {/* 2×2 en pantallas angostas: las etiquetas largas («Libros terminados»)
            no caben en un cuarto de 390px y desbordaban la tarjeta */}
       <section className="mb-5 grid grid-cols-2 gap-4 animate-fade-up sm:mb-8 sm:grid-cols-4" style={{ animationDelay: "60ms" }}>
         <StatCard icon={<Flame className="h-4.5 w-4.5 text-primary" />} label={t("lib.streak")} value={`${stats.streak} ${stats.streak === 1 ? t("lib.day1") : t("dayN")}`} hint={stats.streak > 1 ? t("lib.streakKeep") : t("lib.streakStart")} />
-        <StatCard icon={<Target className="h-4.5 w-4.5 text-primary" />} label={t("lib.dailyGoal")} value={`${stats.pagesToday}/${dailyGoal} ${t("lib.pagesShort")}`} hint={stats.pagesToday >= dailyGoal ? t("lib.goalDone") : t("lib.goalLeft", { n: Math.max(0, dailyGoal - stats.pagesToday) })} />
+        <StatCard icon={<Target className="h-4.5 w-4.5 text-primary" />} label={t("lib.dailyGoal")} value={`${stats.pagesToday}/${dailyGoal} ${t("lib.pagesShort")}`} hint={stats.pagesToday >= dailyGoal ? t("lib.goalDone") : t("lib.goalLeft", { n: Math.max(0, dailyGoal - stats.pagesToday) })} onClick={() => { setGoalDraft(String(dailyGoal)); setGoalOpen(true); }} />
         <StatCard icon={<Clock3 className="h-4.5 w-4.5 text-primary" />} label={t("lib.timeToday")} value={formatMinutes(stats.minutesToday)} hint={t("lib.timeHint")} />
         <StatCard icon={<Trophy className="h-4.5 w-4.5 text-primary" />} label={t("lib.finished")} value={String(stats.finished)} hint={t("lib.finishedHint", { n: books?.length ?? 0 })} />
       </section>
+      </>
+    )}
 
-      {/* ---- Calendario de la racha ---- */}
+      {/* ---- Biblioteca ---- */}
+      <section>
+        {books === null ? (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-36 rounded-xl" />
+            ))}
+          </div>
+        ) : books.length === 0 ? (
+          <div className="brutal-flat bg-card/40 px-6 py-14 text-center animate-fade-up">
+            <h2 className="font-display text-2xl font-medium">{t("lib.emptyTitle")}</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+              {t("lib.emptyBody")}
+            </p>
+            <Button className="mt-5 gap-2" onClick={() => fileInputRef.current?.click()}>
+              <Plus className="h-5 w-5" /> {t("lib.addBook")}
+            </Button>
+          </div>
+        ) : (
+          <>
+          {books.length > 1 && (
+            <div className="relative mb-4">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("lib.searchPh")}
+                aria-label={t("lib.searchPh")}
+                className="h-11 pl-9"
+                data-testid="library-search"
+              />
+            </div>
+          )}
+          {(visibleBooks ?? []).length === 0 ? (
+            <p className="mb-4 text-center text-sm text-muted-foreground" data-testid="library-search-empty">
+              {t("lib.searchEmpty")}
+            </p>
+          ) : (
+          <div className="mb-5 grid grid-cols-1 gap-4 sm:mb-8 lg:grid-cols-2">
+            {(visibleBooks ?? []).map((book, idx) => (
+              <BookCard
+                key={book.id}
+                book={book}
+                segments={book.milestones ?? rail.segments}
+                theme={rail.theme}
+                onOpen={() => onOpen(book)}
+                onDelete={() => setDeleteTarget(book)}
+                onEdit={() => setEditTarget(book)}
+                onReset={() => setResetTarget(book)}
+                onRelink={book.fileMissingAt ? () => selectRelink(book) : undefined}
+                style={{ animationDelay: `${140 + idx * 50}ms` }}
+              />
+            ))}
+          </div>
+          )}
+          </>
+        )}
+      </section>
+
+      {!sinLibros && (
+        <>
+        {/* ---- Calendario de la racha ---- */}
+        {stats.streak === 0 && !stats.readToday && stats.streakState.readDays.size > 0 && (
+          <p
+            className="brutal-flat mx-auto mb-4 w-full max-w-xl bg-card px-4 py-3 text-center text-sm text-muted-foreground"
+            data-testid="streak-ended-banner"
+          >
+            {t("lib.streakEnded")}
+          </p>
+        )}
       <StreakCalendar state={stats.streakState} today={new Date()} />
 
       {/* ---- Insignias (colección) ---- */}
       {books !== null && books.length > 0 && <BadgeShelf books={books} onOpen={onOpen} />}
+        </>
+      )}
 
       {/* ---- Zona de subida ---- */}
+      {!sinLibros && (
       <section
         className={`brutal-flat mb-5 border-dashed p-6 text-center transition-all animate-fade-up sm:mb-8 ${
           dragOver ? "border-primary bg-primary/8 scale-[1.01]" : "border-[var(--ink)]/45"
@@ -352,41 +456,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
           </>
         )}
       </section>
-
-      {/* ---- Biblioteca ---- */}
-      <section>
-        {books === null ? (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-36 rounded-xl" />
-            ))}
-          </div>
-        ) : books.length === 0 ? (
-          <div className="brutal-flat bg-card/40 px-6 py-14 text-center animate-fade-up">
-            <h2 className="font-display text-2xl font-medium">{t("lib.emptyTitle")}</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-              {t("lib.emptyBody")}
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {books.map((book, idx) => (
-              <BookCard
-                key={book.id}
-                book={book}
-                segments={book.milestones ?? rail.segments}
-                theme={rail.theme}
-                onOpen={() => onOpen(book)}
-                onDelete={() => setDeleteTarget(book)}
-                onEdit={() => setEditTarget(book)}
-                onReset={() => setResetTarget(book)}
-                onRelink={book.fileMissingAt ? () => selectRelink(book) : undefined}
-                style={{ animationDelay: `${140 + idx * 50}ms` }}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      )}
 
       {/* ---- Diálogo de subida ---- */}
       <Dialog open={!!pendingFile} onOpenChange={(open) => !open && !uploading && setPendingFile(null)}>
@@ -483,6 +553,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
               <p className="text-xs text-muted-foreground">
                 {carpetaActual ? t("lib.folderCurrent", { path: carpetaActual }) : t("lib.folderNone")}
               </p>
+              <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
             </div>
           </div>
           <DialogFooter>
@@ -499,7 +570,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
               <Button
                 className="gap-2"
                 onClick={() => void escanear(carpetaDraft.trim())}
-                disabled={escaneando || carpetaDraft.trim() === ""}
+                disabled={escaneando || !/^[/~]/.test(carpetaDraft.trim())}
                 data-testid="folder-scan"
               >
                 {escaneando && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -527,17 +598,56 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
               className="font-mono text-sm"
               data-testid="relink-input"
             />
+            <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
           </div>
           <DialogFooter>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setRelinkTarget(null)} disabled={relinking}>
                 {t("common.cancel")}
               </Button>
-              <Button onClick={() => void relinkar()} disabled={relinking || relinkDraft.trim() === ""} className="gap-2" data-testid="relink-confirm">
+              <Button onClick={() => void relinkar()} disabled={relinking || !/^[/~]/.test(relinkDraft.trim())} className="gap-2" data-testid="relink-confirm">
                 {relinking && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t("lib.relinkConfirm")}
               </Button>
             </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ---- Meta diaria desde casa (la tarjeta de hábito es accionable) ---- */}
+      <Dialog open={goalOpen} onOpenChange={(o) => !o && setGoalOpen(false)}>
+        <DialogContent className="sm:max-w-sm" data-testid="goal-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl">{t("lib.goalTitle")}</DialogTitle>
+            <DialogDescription>{t("config.dailyGoalHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5 py-2">
+            <Label htmlFor="goal-input-lib">{t("lib.goalTitle")}</Label>
+            <Input
+              id="goal-input-lib"
+              type="number"
+              min={1}
+              max={500}
+              inputMode="numeric"
+              value={goalDraft}
+              onChange={(e) => setGoalDraft(e.target.value)}
+              data-testid="goal-input-lib"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setGoalOpen(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              onClick={() => {
+                const n = parseInt(goalDraft, 10);
+                if (Number.isFinite(n)) setReading({ dailyGoal: Math.min(500, Math.max(1, n)) });
+                setGoalOpen(false);
+              }}
+              data-testid="goal-save"
+            >
+              {t("lib.goalSave")}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -560,17 +670,42 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   );
 }
 
-function StatCard({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: string; hint: string }) {
-  return (
-    /* flex-col + mt-auto en el valor: cuando una etiqueta envuelve a 2 líneas
-       y la vecina no, los valores de la fila 2×2 siguen alineados por abajo. */
-    <div className="brutal flex flex-col bg-card p-4">
+function StatCard({
+  icon,
+  label,
+  value,
+  hint,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  hint: string;
+  /** si viene, la tarjeta es un botón (p. ej. editar la meta diaria desde casa) */
+  onClick?: () => void;
+}) {
+  const contenido = (
+    <>
       <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         <span className="shrink-0">{icon}</span>
         <span className="min-w-0 leading-snug">{label}</span>
       </div>
       <div className="mt-auto font-display text-2xl font-semibold tabular-nums">{value}</div>
       <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>
-    </div>
+    </>
   );
+  /* flex-col + mt-auto en el valor: cuando una etiqueta envuelve a 2 líneas
+     y la vecina no, los valores de la fila 2×2 siguen alineados por abajo. */
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="brutal flex w-full flex-col bg-card p-4 text-left transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {contenido}
+      </button>
+    );
+  }
+  return <div className="brutal flex flex-col bg-card p-4">{contenido}</div>;
 }
