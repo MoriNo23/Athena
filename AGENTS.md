@@ -129,6 +129,12 @@ icono y el `.deb` no, así que la app no aparecía con cara en ningún menú.
   verde, o sea un release que se caería solo sin tocar el código.
 - El CLI **no** está en `standalone/`; se copia de `scripts/athena`. Sin él el
   symlink de `usr/bin/athena` queda roto y el paquete no tiene `athena start`.
+- **El Node del `.deb` es privado** (`/usr/share/athena/node`, lo prefiere el
+  CLI con `node_de_athena`): jamás a `/usr/bin/node`, que pertenece al paquete
+  `nodejs` del sistema y pisarlo rompe `dpkg`. En el AppImage sí va a
+  `usr/bin/node` porque la imagen es un espacio privado. Y el AppRun de
+  prueba del smoke **nunca** es el del paquete publicado: humo a `/tmp`,
+  build real después, y arranque verificado contra el puerto en CI.
 - Metadatos AppStream en `packaging/linux/athena.metainfo.xml`, validados con
   `appstreamcli validate --no-net` como paso propio del CI. El archivo se llama
   como su `<id>` (lo exige la especificación), `<metadata_license>` es SPDX y

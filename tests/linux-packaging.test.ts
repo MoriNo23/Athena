@@ -80,6 +80,51 @@ describe("paquete Linux · AppImage y AppStream", () => {
     expect(wf).not.toContain("el AppImage no llegó a servir");
   });
 
+  test("el AppImage publicado se construye tras el humo, sin inyección, y arranca", () => {
+    const wf = leer(".github/workflows/release-linux.yml");
+    // el humo se aparta a /tmp: si quedara en release/, se publicaría él
+    expect(wf).toContain("mv release/Athena-*-x86_64.AppImage /tmp/Athena-smoke.AppImage");
+    // dos builds: primero el humo (no publicable), después el real
+    const humo = wf.indexOf("Empaquetar .AppImage de humo (no publicable)");
+    const real = wf.indexOf("Empaquetar .AppImage publicable (AppRun real)");
+    expect(humo).toBeGreaterThan(-1);
+    expect(real).toBeGreaterThan(humo);
+    // el AppRun dentro de la imagen publicada se audita: real sí, prueba no
+    expect(wf).toContain("grep -q 'server-dist/server.cjs' squashfs-root/AppRun");
+    expect(wf).toContain("grep -q 'AppRun de prueba' squashfs-root/AppRun");
+    // y el publicable se arranca contra el puerto, no solo se construye
+    expect(wf).toContain("el AppImage publicado no sirve en :3210");
+  });
+
+  test("índice y login se sirven con root relativo, no con ruta absoluta", () => {
+    // Dentro del AppImage la app vive en /tmp/.mount…/ y send() trata ese
+    // segmento como dotfile: con la ruta absoluta, / y /login morían (500)
+    // aunque la API y los assets sirvieran. Medido en local contra el mount.
+    const srv = leer("server/index.ts");
+    expect(srv).toContain('res.sendFile("index.html", { root: WEB })');
+    expect(srv).toContain('res.sendFile("login.html", { root: WEB })');
+    expect(srv).not.toContain('res.sendFile(path.join(WEB, "index.html"))');
+  });
+
+  test("el .deb no pisa el node del sistema ni duplica la app", () => {
+    const instalador = leer("scripts/linux-install-tree.sh");
+    // en el .deb (sin atajos de AppImage) el node viaja privado en la app…
+    expect(instalador).toContain('cp "$NODE_BIN" "$APP/node"');
+    // …y en /usr/bin solo dentro del AppImage, que es espacio privado
+    expect(instalador).toContain('cp "$NODE_BIN" "$DESTINO/usr/bin/node"');
+    const deb = leer("scripts/package-deb.sh");
+    // nada de archivar el repo entero en /opt: duplicaba la app
+    expect(deb).not.toContain("git archive");
+    expect(deb).toContain('ln -s /usr/share/athena "$DEBROOT/opt/athena"');
+    // al desinstalar, el symlink se quita como enlace (no se sigue)
+    expect(deb).toContain("rm -f /opt/athena");
+    // el CLI prefiere el node privado y no asume scripts en el package.json
+    // instalado (el mínimo del bundle no los trae: «Script not found» en 2.1.18)
+    const cli = leer("scripts/athena");
+    expect(cli).toContain("node_de_athena");
+    expect(cli).toContain("p.scripts&&p.scripts.start");
+  });
+
   test("lo que appimagetool exige viaja DENTRO de la imagen", () => {
     // sin comentarios: el workflow explica por qué NO se usa unsquashfs, y
     // buscar la palabra a pelo se dispara con mi propia explicación

@@ -61,28 +61,35 @@ jobs:
           sudo apt-get install -y -qq appstream
           appstreamcli validate --no-net packaging/linux/io.github.morino23.athena.appdata.xml
 
-      # El smoke test arranca el AppImage DE VERDAD, pero con un AppRun de
+      # El smoke test arranca un AppImage DE VERDAD, pero con un AppRun de
       # prueba: `--appimage-extract-and-run` y un AppRun que solo imprime lo
       # que debe imprimir. Así se prueba el empaquetado —que la imagen se monte
-      # y ejecute— sin mezclarlo con si el Node del runner funciona incrustado,
-      # que es otra cosa. El AppRun real va en el paquete que se publica.
+      # y ejecute— sin mezclarlo con si el Node del runner funciona incrustado.
+      # El AppImage de humo se aparta a /tmp y NO se publica: el publicable se
+      # construye DESPUÉS, sin inyección, con el AppRun real. (Hasta 2.1.18
+      # el humo era la única build y se publicó el AppRun de prueba: la
+      # AppImage impresa en el release salía, no arrancaba.)
       - name: Preparar un AppRun de prueba
         run: |
           printf '#!/bin/sh\necho "AppRun de prueba: el AppImage se ha montado y ejecutado"\nexit 0\n' > /tmp/AppRun-prueba
           chmod +x /tmp/AppRun-prueba
 
-      - name: Empaquetar .AppImage (portable, Node incluido)
+      - name: Empaquetar .AppImage de humo (no publicable)
         env:
           ATHENA_APPIMAGE_APPRUN: /tmp/AppRun-prueba
-        run: bash scripts/package-appimage.sh
-
-      - name: Prueba de humo del AppImage
         run: |
-          APP=$(ls release/Athena-*-x86_64.AppImage)
-          SALIDA=$("$APP" --appimage-extract-and-run 2>&1 || true)
+          bash scripts/package-appimage.sh
+          mv release/Athena-*-x86_64.AppImage /tmp/Athena-smoke.AppImage
+
+      - name: Prueba de humo del AppImage de humo
+        run: |
+          SALIDA=$(/tmp/Athena-smoke.AppImage --appimage-extract-and-run 2>&1 || true)
           echo "$SALIDA" | head -5
           echo "$SALIDA" | grep -q "AppRun de prueba" \
             || { echo "::error::El AppImage no llega a ejecutar su AppRun"; exit 1; }
+
+      - name: Empaquetar .AppImage publicable (AppRun real)
+        run: bash scripts/package-appimage.sh
 
       # El .DirIcon y el metainfo no solo tienen que existir en el AppDir:
       # tienen que viajar dentro de la imagen que se publica.
@@ -122,6 +129,40 @@ jobs:
             fi
           done
           [ -z "$falta" ] || exit 1
+          # El AppRun publicado tiene que ser el REAL (arranca el servidor),
+          # no el de prueba del smoke: se publicó roto hasta 2.1.18 porque
+          # nadie miraba qué AppRun viajaba dentro.
+          if ! grep -q 'server-dist/server.cjs' squashfs-root/AppRun || grep -q 'AppRun de prueba' squashfs-root/AppRun; then
+            echo "::error::el AppRun publicado no es el real"
+            exit 1
+          fi
+          echo "OK  AppRun real (server-dist/server.cjs)"
+
+      # Y el publicable arranca de verdad: sin FUSE en el runner se usa
+      # --appimage-extract-and-run, se espera a que sirva y se mata. Es la
+      # prueba que faltaba: construirlo y mirarlo dentro no dice que sirva.
+      - name: Arrancar el AppImage publicado y servir
+        run: |
+          APP="$PWD/$(ls release/Athena-*-x86_64.AppImage)"
+          PORT=3210 timeout 30 "$APP" --appimage-extract-and-run > /tmp/appimage-boot.log 2>&1 &
+          BOOT_PID=$!
+          ok=""
+          for i in $(seq 1 25); do
+            # raíz Y api: la raíz es la ruta frágil en el mount FUSE del
+            # AppImage (sendFile absoluto moría como dotfile); la api sola
+            # pasaba con la web rota.
+            if curl -fsS "http://127.0.0.1:3210/" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1:3210/api/books" >/dev/null 2>&1; then ok=1; break; fi
+            sleep 1
+          done
+          kill "$BOOT_PID" 2>/dev/null || true
+          wait "$BOOT_PID" 2>/dev/null || true
+          if [ -z "$ok" ]; then
+            echo "::error::el AppImage publicado no sirve en :3210 (no arrancó)"
+            grep -v '^[[:space:]]*$' /tmp/appimage-boot.log | tail -6 \
+              | while IFS= read -r l; do echo "::error::arranque: $l"; done
+            exit 1
+          fi
+          echo "AppImage publicado sirviendo en :3210 (arranque verificado)."
 
       - name: Subir paquetes como artifact del run
         uses: actions/upload-artifact@v7

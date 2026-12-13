@@ -110,8 +110,11 @@ app.use(
   })
 );
 
-app.get("/", (_req, res) => res.sendFile(path.join(WEB, "index.html")));
-app.get("/login", (_req, res) => res.sendFile(path.join(WEB, "login.html")));
+// Con root + ruta relativa, nunca la absoluta: dentro del AppImage la app
+// vive en /tmp/.mount…/ y send() trata ese segmento «.mount…» como dotfile
+// e ignora el fichero (500 en / y /login; la API y los assets sí servían).
+app.get("/", (_req, res) => res.sendFile("index.html", { root: WEB }));
+app.get("/login", (_req, res) => res.sendFile("login.html", { root: WEB }));
 
 // 404 de app: JSON para /api, página simple para el resto
 app.use((req, res) => {

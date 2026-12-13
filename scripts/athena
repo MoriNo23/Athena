@@ -43,6 +43,12 @@ fi
 
 dependencias() { [ -d "$ROOT/node_modules/vite" ]; }
 
+# Node que arranca el servidor: el privado del paquete instalado (.deb) manda
+# sobre el del sistema (puede ser viejo); en el repo no existe y se usa el PATH.
+node_de_athena() {
+  if [ -x "$ROOT/node" ]; then echo "$ROOT/node"; else echo "node"; fi
+}
+
 # --- comandos ---------------------------------------------------------------
 cmd_home() {
   echo "casa:    ${CASA:-<repo> (modo legacy)}${ATHENA_HOME:+  (ATHENA_HOME definida)}"
@@ -137,19 +143,25 @@ cmd_start() {
   # imprescindible cuando la app vive en /opt/athena tras instalar el .deb).
   # En modo legacy queda en el repo como siempre (tee server.log).
   if [ -n "$CASA" ]; then export ATHENA_LOG="$CASA/server.log"; fi
-  if command -v bun >/dev/null 2>&1; then
+  # OJO: el árbol instalado (.deb/AppImage) trae el package.json mínimo del
+  # bundle standalone, SIN scripts: «bun run start» moriría con Script not
+  # found. Bun solo cuando el package.json declara el script (repo dev).
+  if command -v bun >/dev/null 2>&1 && node -e "const p=require('./package.json');process.exit(p.scripts&&p.scripts.start?0:1)" 2>/dev/null; then
     if [ "$lan" = 1 ]; then
       exec bun run start:lan
     else
       exec bun run start
     fi
   fi
-  # sin Bun: el build ya va self-contained, Node directo sirve igual
-  echo "(sin bun en el PATH: arranco con node directo)"
+  # sin Bun (o sin scripts que lanzar): el build ya va self-contained, Node
+  # directo —el privado del paquete si existe— sirve igual
+  echo "(arranque directo con Node)"
+  local NODEBIN
+  NODEBIN="$(node_de_athena)"
   if [ "$lan" = 1 ]; then
-    exec env ATHENA_MODO=lan ATHENA_HOST=0.0.0.0 node "$ROOT/server-dist/server.cjs"
+    exec env ATHENA_MODO=lan ATHENA_HOST=0.0.0.0 "$NODEBIN" "$ROOT/server-dist/server.cjs"
   fi
-  exec env ATHENA_MODO=offline node "$ROOT/server-dist/server.cjs"
+  exec env ATHENA_MODO=offline "$NODEBIN" "$ROOT/server-dist/server.cjs"
 }
 
 cmd_doctor() {
@@ -159,7 +171,9 @@ cmd_doctor() {
   df() { echo "  ❌ $1"; fallos=$((fallos+1)); }
   echo "Athena doctor"
   echo "· Bun"
-  command -v bun >/dev/null && di "bun $(bun --version)" || df "bun no está en el PATH"
+  # Bun es herramienta de desarrollo, no de producción: sin él se arranca con
+  # Node directo (build presente). No es bloqueante.
+  command -v bun >/dev/null && di "bun $(bun --version)" || dw "sin bun (producción arranca con Node directo)"
   echo "· Casa de datos"
   if [ -n "$CASA" ]; then
     di "modo home: $CASA"
@@ -185,12 +199,21 @@ cmd_doctor() {
   fi
   [ -f "$(dirname "$DB")/config.json" ] && di "config.json presente" || dw "config.json aún no existe (se crea al primer uso)"
   echo "· Servidor"
-  dependencias && di "dependencias instaladas (node_modules)" || dw "sin node_modules (bun install)"
-  [ -f "$ROOT/server-dist/server.cjs" ] && di "build de producción presente" || dw "sin build (server-dist) — bun run build"
-  if command -v node >/dev/null; then
-    node -e "const v=process.versions.node.split('.').map(Number); if(v[0]>23||(v[0]===23&&v[1]>=4)) process.exit(0); process.exit(1)" 2>/dev/null \
-      && di "node $(node --version) (SQLite integrado)" \
-      || dw "node $(node --version) viejo para producción (pide ≥ 23.4)"
+  # El árbol instalado (standalone) no lleva node_modules por diseño: con el
+  # build presente no es un aviso, es el estado sano.
+  if [ -f "$ROOT/server-dist/server.cjs" ]; then
+    di "build de producción presente"
+  elif dependencias; then
+    dw "sin build (server-dist) — bun run build"
+  else
+    dw "sin node_modules (bun install)"
+  fi
+  local NODEBIN
+  NODEBIN="$(node_de_athena)"
+  if [ "$NODEBIN" != "node" ] || command -v node >/dev/null; then
+    "$NODEBIN" -e "const v=process.versions.node.split('.').map(Number); if(v[0]>23||(v[0]===23&&v[1]>=4)) process.exit(0); process.exit(1)" 2>/dev/null \
+      && di "node $("$NODEBIN" --version) (SQLite integrado)" \
+      || dw "node $("$NODEBIN" --version) viejo para producción (pide ≥ 23.4)"
   fi
   echo ""
   if [ "$fallos" = 0 ]; then echo "Todo en orden (o nada bloqueante)."; else echo "$fallos problema(s) bloqueante(s)."; exit 1; fi
