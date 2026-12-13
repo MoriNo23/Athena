@@ -44,6 +44,8 @@ export function esNombreSeguro(name: string): boolean {
 
 export interface UndoSnapshot {
   deletedAt: number;
+  /** ausente = borrado (el libro ya no existe); "reset" = reinicio de lecturas (el libro sigue, se revierte el reset) */
+  kind?: "delete" | "reset";
   book: Record<string, unknown>; // fila completa del libro (fechas en ISO)
   badge: Record<string, unknown> | null;
   sessions: { pagesRead: number; minutes: number; date: string }[];

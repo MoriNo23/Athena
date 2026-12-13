@@ -499,6 +499,43 @@
         guardarColeccion("undo", undo);
         return error(410, "Ya es tarde para deshacer");
       }
+      // deshacer un RESET: el libro sigue en su sitio; se revierte el reinicio
+      if (snap.kind === "reset") {
+        var actual = buscarLibro(id);
+        if (!actual) {
+          delete undo[id];
+          guardarColeccion("undo", undo);
+          return error(404, "No hay nada que deshacer");
+        }
+        var sb = snap.book;
+        guardarColeccion("badges", coleccion("badges", []).filter(function (x) { return x.bookId !== id; }));
+        guardarColeccion("sessions", coleccion("sessions", []).filter(function (s) { return s.bookId !== id; }));
+        if (snap.badge) {
+          guardarColeccion("badges", coleccion("badges", []).concat([snap.badge]));
+        }
+        if (snap.sessions && snap.sessions.length > 0) {
+          var sesiones = coleccion("sessions", []);
+          snap.sessions.forEach(function (s) {
+            sesiones.push({
+              id: String(uuid()).replace(/-/g, "").slice(0, 24),
+              bookId: id,
+              pagesRead: s.pagesRead,
+              minutes: s.minutes,
+              date: s.date,
+            });
+          });
+          guardarColeccion("sessions", sesiones);
+        }
+        var restaurado = guardarLibro(Object.assign({}, actual, {
+          currentPage: sb.currentPage,
+          finishedAt: sb.finishedAt,
+          readCount: sb.readCount,
+        }));
+        delete undo[id];
+        guardarColeccion("undo", undo);
+        var badgeR = coleccion("badges", []).find(function (x) { return x.bookId === id; }) || null;
+        return json(200, { ok: true, book: Object.assign({}, restaurado, { badge: badgeR }) });
+      }
       if (buscarLibro(id)) {
         delete undo[id];
         guardarColeccion("undo", undo);
@@ -600,10 +637,23 @@
     function reiniciarLibro(id) {
       var book = buscarLibro(id);
       if (!book) return error(404, "Libro no encontrado");
+      // instantánea ANTES de borrar: el reset se puede deshacer como el borrado
+      sweepExpiredUndo();
+      var undo = coleccion("undo", {});
+      undo[id] = {
+        deletedAt: now().getTime(),
+        kind: "reset",
+        book: book,
+        badge: coleccion("badges", []).find(function (x) { return x.bookId === id; }) || null,
+        sessions: coleccion("sessions", []).filter(function (s) { return s.bookId === id; })
+          .map(function (s) { return { pagesRead: s.pagesRead, minutes: s.minutes, date: s.date }; }),
+        files: { pdf: "" },
+      };
+      guardarColeccion("undo", undo);
       guardarColeccion("badges", coleccion("badges", []).filter(function (x) { return x.bookId !== id; }));
       guardarColeccion("sessions", coleccion("sessions", []).filter(function (s) { return s.bookId !== id; }));
       var actualizado = guardarLibro(Object.assign({}, book, { currentPage: 1, finishedAt: null, readCount: 0 }));
-      return json(200, { book: actualizado });
+      return json(200, { book: actualizado, undoExpiresAt: nowIso(new Date(now().getTime() + UNDO_TTL_MS)) });
     }
 
     function servirFichero(id, search, rangeHeader) {
