@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { useSettings } from "@/lib/settings";
+import { ensureStreakReminder } from "@/lib/streak-reminder";
 import { useI18n } from "@/lib/i18n";
 import { setBackHandler } from "@/lib/back-handler";
 import { HeroMenu } from "@/components/library/HeroMenu";
@@ -61,6 +62,11 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   useEffect(() => {
     fetchBooks();
   }, [fetchBooks]);
+
+  // Aviso de racha (Android): reprograma o cancela según el día de hoy
+  useEffect(() => {
+    void ensureStreakReminder(stats.streak, stats.readToday);
+  }, [stats.streak, stats.readToday]);
 
   const {
     dragOver,
