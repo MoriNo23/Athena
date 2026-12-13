@@ -75,7 +75,7 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
         )}
         {done && (
           <div className="absolute inset-0 flex items-end justify-center bg-gradient-to-t from-black/70 to-transparent pb-2">
-            <span className="bg-primary px-2 py-0.5 text-[10px] font-bold tracking-wide text-primary-foreground">
+            <span className="bg-primary px-2 py-0.5 text-[11px] font-bold tracking-wide text-primary-foreground">
               {t("card.finishedTag")}
             </span>
           </div>
@@ -88,15 +88,25 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
             revela al volar y ENFOCA visible con teclado (crítica Sam). */}
         <div className="flex flex-col items-stretch gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
           <div className="min-w-0">
-            <h3 className="line-clamp-2 font-display text-lg font-semibold leading-snug">{book.title}</h3>
+            <h3 className="line-clamp-2 font-display text-lg font-semibold leading-snug">
+              <button type="button" onClick={onOpen} className="text-left underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={t("card.open", { title: book.title })}>
+                {book.title}
+              </button>
+            </h3>
             <p className="truncate text-sm text-muted-foreground">{book.author || t("card.unknownAuthor")}</p>
             {synopsis && (
               <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground" data-testid="card-synopsis">
                 {synopsis}
               </p>
             )}
-            {(book.badge || sinFichero) && (
+            {(book.badge || sinFichero || (done && !book.badge)) && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {done && !book.badge && (
+                  <span className="badge-chip" data-testid="card-badge-pending">
+                    <Medal className="h-3 w-3" />
+                    {t("card.badgePending")}
+                  </span>
+                )}
                 {book.badge && (
                   <span className={`badge-chip tier-${tierKey}`} data-testid="card-badge-chip">
                     <Medal className="h-3 w-3" />
@@ -121,7 +131,7 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-11 w-11 text-destructive sm:h-8 sm:w-8 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+                className="h-11 w-11 text-destructive sm:h-10 sm:w-10 sm:opacity-50 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
                 onClick={onRelink}
                 aria-label={t("card.relink", { title: book.title })}
                 title={t("card.relinkTitle")}
@@ -133,7 +143,7 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
             <Button
               variant="ghost"
               size="icon"
-              className="h-11 w-11 text-muted-foreground transition-opacity hover:text-foreground sm:h-8 sm:w-8 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+              className="h-11 w-11 text-muted-foreground transition-opacity hover:text-foreground sm:h-10 sm:w-10 sm:opacity-50 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
               onClick={onEdit}
               aria-label={t("card.edit", { title: book.title })}
               title={t("card.editTitle")}
@@ -144,7 +154,7 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
             <Button
               variant="ghost"
               size="icon"
-              className="h-11 w-11 text-muted-foreground transition-opacity hover:text-foreground sm:h-8 sm:w-8 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+              className="h-11 w-11 text-muted-foreground transition-opacity hover:text-foreground sm:h-10 sm:w-10 sm:opacity-50 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
               onClick={onReset}
               aria-label={t("card.reset", { title: book.title })}
               title={t("card.resetTitle")}
@@ -155,7 +165,7 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
             <Button
               variant="ghost"
               size="icon"
-              className="h-11 w-11 shrink-0 text-muted-foreground transition-opacity hover:text-destructive sm:h-8 sm:w-8 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+              className="h-11 w-11 shrink-0 text-muted-foreground transition-opacity hover:text-destructive sm:h-10 sm:w-10 sm:opacity-50 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
               onClick={onDelete}
               aria-label={t("card.delete", { title: book.title })}
             >
@@ -202,7 +212,7 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
         )}
 
         <div className="mt-auto pt-3">
-          <Button onClick={onOpen} className="w-full gap-2" variant={done ? "secondary" : "default"}>
+          <Button onClick={onOpen} className="h-11 w-full gap-2" variant={done ? "secondary" : "default"}>
             <BookOpen className="h-4 w-4" />
             {done ? t("card.reread") : book.currentPage > 1 ? t("card.continue") : t("card.start")}
           </Button>

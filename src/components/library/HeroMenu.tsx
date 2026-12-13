@@ -54,13 +54,13 @@ export function HeroMenu({ onResetAll }: { onResetAll: () => void }) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
-          className="h-10 w-10 text-muted-foreground hover:text-foreground"
+          className="h-11 gap-1.5 px-3 text-muted-foreground hover:text-foreground sm:h-10"
           aria-label={t("lib.moreAria")}
           title={t("lib.moreAria")}
           data-testid="library-more"
         >
           <MoreHorizontal className="h-4.5 w-4.5" />
+          <span className="hidden text-sm font-medium sm:inline">{t("lib.menuLabel")}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">

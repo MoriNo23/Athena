@@ -45,38 +45,41 @@ export function StreakCalendar({ state, today }: { state: StreakState; today: Da
       <span
         key={key}
         data-frozen={frozen || undefined}
+        tabIndex={0}
         aria-label={status ? `${d} · ${status}` : `${d}`}
         title={status || undefined}
-        className={`${base} ${ring} ${
+        className={`${base} relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${ring} ${
           frozen
             ? "border border-primary/60 bg-primary/20 text-primary"
             : read
               ? "bg-primary font-semibold text-primary-foreground"
               : isFuture
-                ? "text-muted-foreground/30"
-                : "text-muted-foreground/45"
+                ? "text-muted-foreground/70"
+                : "text-muted-foreground"
         }`}
       >
-        {frozen ? (
-          <FlameKindling className="h-4 w-4" aria-hidden="true" />
-        ) : read ? (
-          <Flame className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          d
+        {/* el número siempre se lee; la llama es insignia, no sustituto */}
+        <span className="tabular-nums">{d}</span>
+        {frozen && (
+          <FlameKindling className="absolute right-0 top-0 h-2.5 w-2.5" aria-hidden="true" />
+        )}
+        {read && !frozen && (
+          <Flame className="absolute right-0 top-0 h-2.5 w-2.5" aria-hidden="true" />
         )}
       </span>
     );
   }
 
   return (
-    <section data-testid="streak-calendar" className="brutal mb-5 bg-card p-4 sm:mb-8">
+    <section data-testid="streak-calendar" className="brutal mx-auto mb-5 w-full max-w-xl bg-card p-4 sm:mb-8">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="font-display text-base font-semibold">{monthName}</h3>
+        <h2 className="font-display text-base font-semibold">{monthName}</h2>
         <span className="flex items-center gap-1.5 text-sm font-medium text-primary">
           <FlameKindling className="h-4 w-4" aria-hidden="true" />
           {state.rescoldos === 1 ? t("lib.rescoldo1") : t("lib.rescoldos", { n: state.rescoldos })}
         </span>
       </div>
+      <p className="mb-3 text-xs text-muted-foreground">{t("lib.rescoldoHint")}</p>
       <div className="mb-1 grid grid-cols-7 gap-1.5" aria-hidden="true">
         {weekdays.map((w, i) => (
           <span
