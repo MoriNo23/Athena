@@ -9,6 +9,7 @@ import {
   teleprompterPrunableLimit,
   teleprompterRewind,
   teleprompterWordRanges,
+  teleprompterWordSweepMs,
   lastLineFirstIndex,
   headingHoldMs,
   headingFadeMs,
@@ -282,5 +283,39 @@ describe("palabras del karaoke", () => {
   test("texto vacío no tiene palabras; solo espacios es una sola", () => {
     expect(teleprompterWordRanges("")).toEqual([]);
     expect(teleprompterWordRanges("   ")).toEqual([{ start: 0, end: 3 }]);
+  });
+});
+
+describe("barrido de palabra y pausas de puntuación", () => {
+  // porFrase=false: los pasos alinean 1:1 con los caracteres del texto
+  const texto = "Hola, mundo. Fin";
+  const stream = buildTeleprompterStream([{ kind: "p", text: texto }], false);
+  const rangos = teleprompterWordRanges(texto);
+
+  test("la pausa vive en el espacio tras la palabra (supuesto del timeline)", () => {
+    // el paso del espacio tras la coma paga 1+4; el tras el punto, 1+9
+    expect(stream.steps[rangos[0]!.end - 1]!.units).toBe(1 + TELEPROMPTER_COMMA_PAUSE_LETTERS);
+    expect(stream.steps[rangos[1]!.end - 1]!.units).toBe(1 + TELEPROMPTER_PERIOD_PAUSE_LETTERS);
+  });
+
+  test("el barrido no incluye ni el espacio ni la pausa de su propia puntuación", () => {
+    const u = msPorUnidad(4);
+    // "Hola," (0..6): pasos 1..4 (o,l,a,",") → 4 unidades; ni espacio ni coma
+    expect(teleprompterWordSweepMs(stream.steps, rangos[0]!.start, rangos[0]!.end, 4)).toBe(
+      Math.round(4 * u),
+    );
+    // "mundo." (6..13): pasos 7..11 (u,n,d,o,".") → 5 unidades; ni espacio ni punto
+    expect(teleprompterWordSweepMs(stream.steps, rangos[1]!.start, rangos[1]!.end, 4)).toBe(
+      Math.round(5 * u),
+    );
+    // "Fin" (13..16): pasos 14..15 → 2 unidades
+    expect(teleprompterWordSweepMs(stream.steps, rangos[2]!.start, rangos[2]!.end, 4)).toBe(
+      Math.round(2 * u),
+    );
+  });
+
+  test("el barrido escala con el wps activo, como el tempo", () => {
+    const a2 = teleprompterWordSweepMs(stream.steps, rangos[0]!.start, rangos[0]!.end, 2);
+    expect(a2).toBe(Math.round(4 * msPorUnidad(2)));
   });
 });

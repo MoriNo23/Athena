@@ -295,6 +295,31 @@ export function teleprompterWordRanges(text: string): TeleprompterWordRange[] {
   return ranges;
 }
 
+/**
+ * Duración del barrido karaoke de una palabra `[start, end)`: el tiempo que
+ * el timeline tarda en revelar sus letras DESDE la primera (las unidades de
+ * `start+1..últimaLetra`) al wps activo. Ni el espacio que sigue a la palabra
+ * ni la pausa tras su puntuación entran: el timeline los paga en los pasos
+ * del separador y hasta la siguiente palabra, y son silencio ENTRE palabras,
+ * no pronunciación de esta — el barrido llega a completo y la pausa pasa con
+ * el subrayado lleno y quieto.
+ */
+export function teleprompterWordSweepMs(
+  steps: readonly TeleprompterStep[],
+  start: number,
+  end: number,
+  wps: number
+): number {
+  let last = end - 1;
+  while (last > start && steps[last] && /\s/.test(steps[last].char)) last--;
+  let ms = 0;
+  for (let k = start + 1; k <= last; k++) {
+    const paso = steps[k];
+    ms += paso?.holdMs ?? (paso ? paso.units * msPorUnidad(wps) : 0);
+  }
+  return Math.max(1, Math.round(ms));
+}
+
 export function buildTeleprompterStream(
   blocks: readonly TeleprompterBlock[],
   porFrase = true,
