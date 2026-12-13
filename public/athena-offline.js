@@ -536,6 +536,42 @@
         var badgeR = coleccion("badges", []).find(function (x) { return x.bookId === id; }) || null;
         return json(200, { ok: true, book: Object.assign({}, restaurado, { badge: badgeR }) });
       }
+      // deshacer un RESET-ALL: revertir libro a libro (los que ya no existan se saltan)
+      if (snap.kind === "resetAll") {
+        var restored = 0;
+        (snap.all || []).forEach(function (entry) {
+          var bid = entry.book && entry.book.id;
+          var actualB = bid ? buscarLibro(bid) : null;
+          if (!actualB) return;
+          guardarColeccion("badges", coleccion("badges", []).filter(function (x) { return x.bookId !== bid; }));
+          guardarColeccion("sessions", coleccion("sessions", []).filter(function (s) { return s.bookId !== bid; }));
+          if (entry.badge) {
+            guardarColeccion("badges", coleccion("badges", []).concat([entry.badge]));
+          }
+          if (entry.sessions && entry.sessions.length > 0) {
+            var sesionesAll = coleccion("sessions", []);
+            entry.sessions.forEach(function (s) {
+              sesionesAll.push({
+                id: String(uuid()).replace(/-/g, "").slice(0, 24),
+                bookId: bid,
+                pagesRead: s.pagesRead,
+                minutes: s.minutes,
+                date: s.date,
+              });
+            });
+            guardarColeccion("sessions", sesionesAll);
+          }
+          guardarLibro(Object.assign({}, actualB, {
+            currentPage: entry.book.currentPage,
+            finishedAt: entry.book.finishedAt,
+            readCount: entry.book.readCount,
+          }));
+          restored++;
+        });
+        delete undo[id];
+        guardarColeccion("undo", undo);
+        return json(200, { ok: true, books: restored });
+      }
       if (buscarLibro(id)) {
         delete undo[id];
         guardarColeccion("undo", undo);
@@ -899,13 +935,37 @@
 
     function resetearTodo() {
       var sessions = coleccion("sessions", []);
-      var books = coleccion("books", []).map(function (b) {
+      var originales = coleccion("books", []);
+      // instantánea completa ANTES de borrar: deshacer = revertir cada libro (kind "resetAll", id fijo espejado en el servidor)
+      sweepExpiredUndo();
+      if (originales.length > 0) {
+        var undo = coleccion("undo", {});
+        var badges = coleccion("badges", []);
+        undo["resetall01"] = {
+          deletedAt: now().getTime(),
+          kind: "resetAll",
+          book: {},
+          badge: null,
+          sessions: [],
+          files: { pdf: "" },
+          all: originales.map(function (b) {
+            return {
+              book: b,
+              badge: badges.find(function (x) { return x.bookId === b.id; }) || null,
+              sessions: sessions.filter(function (s) { return s.bookId === b.id; })
+                .map(function (s) { return { pagesRead: s.pagesRead, minutes: s.minutes, date: s.date }; }),
+            };
+          }),
+        };
+        guardarColeccion("undo", undo);
+      }
+      var books = originales.map(function (b) {
         return Object.assign({}, b, { currentPage: 1, finishedAt: null, readCount: 0 });
       });
       guardarColeccion("badges", []);
       guardarColeccion("sessions", []);
       guardarColeccion("books", books);
-      return json(200, { ok: true, books: books.length, sessions: sessions.length });
+      return json(200, { ok: true, books: books.length, sessions: sessions.length, undoExpiresAt: nowIso(new Date(now().getTime() + UNDO_TTL_MS)) });
     }
 
     // -------------------------------------------------------- teleprompter

@@ -12,7 +12,7 @@ import path from "node:path";
 import multer from "multer";
 import { db } from "@/lib/db";
 import { archivoUrlDe, tierForReadings } from "@/core/types";
-import { sweepExpiredUndo, moveToTrash, saveSnapshot, readSnapshot, restoreFiles, discardUndo, UNDO_TTL_MS } from "@/core/undo-store";
+import { sweepExpiredUndo, moveToTrash, saveSnapshot, readSnapshot, restoreFiles, discardUndo, UNDO_TTL_MS, RESET_ALL_UNDO_ID } from "@/core/undo-store";
 import { raizUploads } from "@/core/data-home";
 import { COOKIE_SESION, cookieDe, contraseñaEfectiva, igualEnTiempoConstante } from "@/core/access";
 import { escribirAjustes, leerAjustes, saneaAjustes, docPorDefecto } from "@/core/config-file";
@@ -247,22 +247,22 @@ api.post("/books/undo", async (req, res) => {
       return;
     }
 
-    // Deshacer un RESET: el libro nunca salió; se revierte el reinicio
-    // (progreso + insignia + sesiones de la instantánea sustituyen a las actuales).
-    if (snap.kind === "reset") {
-      const actual = await db.book.findUnique({ where: { id } });
-      if (!actual) {
-        await discardUndo(id);
-        res.status(404).json({ error: "No hay nada que deshacer" });
-        return;
-      }
-      const sb = snap.book as { currentPage: number; finishedAt: string | null; readCount: number };
-      const badgePrev = snap.badge as { tier: number; readings: number; earnedAt: string; updatedAt: string } | null;
+    // Deshacer un RESET (de un libro o de toda la biblioteca): el libro nunca
+    // salió; se revierte el reinicio (progreso + insignia + sesiones de la
+    // instantánea sustituyen a las actuales). Devuelve false si el libro ya no existe.
+    const restoreReset = async (
+      bid: string,
+      entry: { book: Record<string, unknown>; badge: Record<string, unknown> | null; sessions: { pagesRead: number; minutes: number; date: string }[] }
+    ): Promise<boolean> => {
+      const actual = await db.book.findUnique({ where: { id: bid } });
+      if (!actual) return false;
+      const sb = entry.book as { currentPage: number; finishedAt: string | null; readCount: number };
+      const badgePrev = entry.badge as { tier: number; readings: number; earnedAt: string; updatedAt: string } | null;
       await db.$transaction([
-        db.badge.deleteMany({ where: { bookId: id } }),
-        db.readingSession.deleteMany({ where: { bookId: id } }),
+        db.badge.deleteMany({ where: { bookId: bid } }),
+        db.readingSession.deleteMany({ where: { bookId: bid } }),
         db.book.update({
-          where: { id },
+          where: { id: bid },
           data: {
             currentPage: sb.currentPage,
             finishedAt: sb.finishedAt ? new Date(sb.finishedAt) : null,
@@ -273,7 +273,7 @@ api.post("/books/undo", async (req, res) => {
       if (badgePrev) {
         await db.badge.create({
           data: {
-            bookId: id,
+            bookId: bid,
             tier: badgePrev.tier,
             readings: badgePrev.readings,
             earnedAt: new Date(badgePrev.earnedAt),
@@ -281,10 +281,30 @@ api.post("/books/undo", async (req, res) => {
           },
         });
       }
-      if (snap.sessions.length > 0) {
+      if (entry.sessions.length > 0) {
         await db.readingSession.createMany({
-          data: snap.sessions.map((s) => ({ bookId: id, pagesRead: s.pagesRead, minutes: s.minutes, date: new Date(s.date) })),
+          data: entry.sessions.map((s) => ({ bookId: bid, pagesRead: s.pagesRead, minutes: s.minutes, date: new Date(s.date) })),
         });
+      }
+      return true;
+    };
+
+    if (snap.kind === "resetAll") {
+      let restored = 0;
+      for (const entry of snap.all ?? []) {
+        const bid = entry.book.id as string;
+        if (bid && (await restoreReset(bid, entry))) restored++;
+      }
+      await discardUndo(id);
+      res.json({ ok: true, books: restored });
+      return;
+    }
+
+    if (snap.kind === "reset") {
+      if (!(await restoreReset(id, snap))) {
+        await discardUndo(id);
+        res.status(404).json({ error: "No hay nada que deshacer" });
+        return;
       }
       await discardUndo(id);
       const book = await db.book.findUnique({
@@ -1106,12 +1126,38 @@ api.post("/library/scan", async (req, res) => {
 // --------------------------------------------------- progress/reset-all ----
 api.post("/progress/reset-all", async (_req, res) => {
   try {
+    // Instantánea completa ANTES de borrar: deshacer = revertir cada libro (kind "resetAll")
+    const [allBooks, allSessions, allBadges] = await Promise.all([
+      db.book.findMany(),
+      db.readingSession.findMany(),
+      db.badge.findMany(),
+    ]);
+    if (allBooks.length > 0) {
+      await saveSnapshot(RESET_ALL_UNDO_ID, {
+        deletedAt: Date.now(),
+        kind: "resetAll",
+        book: {},
+        badge: null,
+        sessions: [],
+        files: { pdf: "" },
+        all: allBooks.map((b) => {
+          const bg = allBadges.find((x) => x.bookId === b.id);
+          return {
+            book: JSON.parse(JSON.stringify(b)),
+            badge: bg ? JSON.parse(JSON.stringify(bg)) : null,
+            sessions: allSessions
+              .filter((s) => s.bookId === b.id)
+              .map((s) => ({ pagesRead: s.pagesRead, minutes: s.minutes, date: s.date.toISOString() })),
+          };
+        }),
+      });
+    }
     const [, sessions, books] = await db.$transaction([
       db.badge.deleteMany({}),
       db.readingSession.deleteMany({}),
       db.book.updateMany({ data: { currentPage: 1, finishedAt: null, readCount: 0 } }),
     ]);
-    res.json({ ok: true, books: books.count, sessions: sessions.count });
+    res.json({ ok: true, books: books.count, sessions: sessions.count, undoExpiresAt: new Date(Date.now() + UNDO_TTL_MS).toISOString() });
   } catch (e) {
     console.error("POST /api/progress/reset-all", e);
     res.status(500).json({ error: "No se pudo reiniciar el progreso" });

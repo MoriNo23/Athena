@@ -22,9 +22,9 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
   const [resettingAll, setResettingAll] = useState(false);
   const [resettingOne, setResettingOne] = useState(false);
 
-  /** Deshacer borrado o reset: la papelera del servidor decide según la instantánea */
+  /** Deshacer borrado, reset o reset-all: la papelera del servidor decide según la instantánea */
   const undoAction = useCallback(
-    async (id: string, kind: "delete" | "reset") => {
+    async (id: string, kind: "delete" | "reset" | "resetAll") => {
       try {
         const res = await fetch("/api/books/undo", {
           method: "POST",
@@ -41,9 +41,11 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
         }
         const data = await res.json();
         toast(
-          kind === "reset"
-            ? { title: t("lib.resetRestoredTitle"), description: t("lib.resetRestoredBody", { title: data.book?.title ?? "" }) }
-            : { title: t("lib.restoredTitle"), description: t("lib.restoredBody", { title: data.book?.title ?? "" }) }
+          kind === "resetAll"
+            ? { title: t("lib.resetAllRestoredTitle"), description: t("lib.resetAllRestoredBody", { n: data.books ?? 0 }) }
+            : kind === "reset"
+              ? { title: t("lib.resetRestoredTitle"), description: t("lib.resetRestoredBody", { title: data.book?.title ?? "" }) }
+              : { title: t("lib.restoredTitle"), description: t("lib.restoredBody", { title: data.book?.title ?? "" }) }
         );
         await onBooksChanged();
       } catch {
@@ -112,6 +114,13 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
       toast({
         title: t("lib.resetAllDoneTitle"),
         description: t("lib.resetAllDoneBody", { n: data.books }),
+        duration: 10000,
+        action: (
+          // id fijo de la instantánea resetAll (espejado en server/api.ts y public/athena-offline.js)
+          <ToastAction altText={t("lib.undoAction")} onClick={() => void undoAction("resetall01", "resetAll")}>
+            {t("lib.undoAction")}
+          </ToastAction>
+        ),
       });
       setResetAllOpen(false);
       await onBooksChanged();
@@ -120,7 +129,7 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
     } finally {
       setResettingAll(false);
     }
-  }, [onBooksChanged, toast, t]);
+  }, [onBooksChanged, toast, undoAction, t]);
 
   return {
     deleteTarget,

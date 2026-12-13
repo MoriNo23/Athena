@@ -337,9 +337,34 @@ describe("motor offline · reseteos", () => {
     await subirLibro(a.handle, { title: "Otro", fileName: "otro.pdf" });
     const r: Resp = await a.handle("POST", "/api/progress/reset-all", "", ctxJson({}));
     expect(r.json).toMatchObject({ ok: true, books: 2, sessions: 0 });
+    expect(r.json.undoExpiresAt).toBeTruthy();
     const lista: Resp = await a.handle("GET", "/api/books", "", ctxJson({}));
     expect(lista.json.books).toHaveLength(2);
     expect(lista.json.books[0].currentPage).toBe(1);
+  });
+
+  test("reset-all → undo restaura progreso, sesiones e insignia de todos los libros", async () => {
+    const a = adaptador();
+    const { json } = await subirLibro(a.handle);
+    const id = json.book.id;
+    await a.handle("PATCH", `/api/books/${id}`, "", ctxJson({ currentPage: 9, pagesRead: 5, minutes: 5 }));
+    await a.handle("POST", `/api/books/${id}/finish`, "", ctxJson({}));
+    const r: Resp = await a.handle("POST", "/api/progress/reset-all", "", ctxJson({}));
+    expect(r.json.books).toBe(1);
+    const trasReset: Resp = await a.handle("GET", "/api/books", "", ctxJson({}));
+    expect(trasReset.json.books[0].currentPage).toBe(1);
+    expect(trasReset.json.books[0].badge).toBeFalsy();
+    expect(trasReset.json.books[0].sessions).toEqual([]);
+    const undo: Resp = await a.handle("POST", "/api/books/undo", "", ctxJson({ id: "resetall01" }));
+    expect(undo.status).toBe(200);
+    expect(undo.json.books).toBe(1);
+    const lista: Resp = await a.handle("GET", "/api/books", "", ctxJson({}));
+    expect(lista.json.books[0].currentPage).toBe(9);
+    expect(lista.json.books[0].badge.tier).toBe(1);
+    expect(lista.json.books[0].sessions[0].pagesRead).toBe(5);
+    // una sola vez: el snapshot se consume
+    const otra: Resp = await a.handle("POST", "/api/books/undo", "", ctxJson({ id: "resetall01" }));
+    expect(otra.status).toBe(404);
   });
 });
 
