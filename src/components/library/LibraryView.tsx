@@ -20,6 +20,7 @@ import { useI18n } from "@/lib/i18n";
 import { setBackHandler } from "@/lib/back-handler";
 import { HeroMenu } from "@/components/library/HeroMenu";
 import { BadgeShelf } from "@/components/library/BadgeShelf";
+import { StreakCalendar } from "@/components/library/StreakCalendar";
 import { EditBookDialog } from "@/components/library/EditBookDialog";
 import { BookCard } from "@/components/library/BookCard";
 import { LibraryConfirmDialogs } from "@/components/library/LibraryConfirmDialogs";
@@ -301,6 +302,9 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         <StatCard icon={<Clock3 className="h-4.5 w-4.5 text-primary" />} label={t("lib.timeToday")} value={formatMinutes(stats.minutesToday)} hint={t("lib.timeHint")} />
         <StatCard icon={<Trophy className="h-4.5 w-4.5 text-primary" />} label={t("lib.finished")} value={String(stats.finished)} hint={t("lib.finishedHint", { n: books?.length ?? 0 })} />
       </section>
+
+      {/* ---- Calendario de la racha ---- */}
+      <StreakCalendar state={stats.streakState} today={new Date()} />
 
       {/* ---- Insignias (colección) ---- */}
       {books !== null && books.length > 0 && <BadgeShelf books={books} onOpen={onOpen} />}

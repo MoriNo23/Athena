@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { computeStreak, groupSessionsByDay, dayKey, shouldMarkPage } from "@/core/reading";
+import { computeStreakState, groupSessionsByDay, dayKey, shouldMarkPage } from "@/core/reading";
 
 type Pending = { pages: number; seconds: number };
 
@@ -193,7 +193,7 @@ export function useReadingSession(opts: {
         const dayMap = groupSessionsByDay(all);
         const today = dayMap.get(dayKey(new Date())) ?? { pages: 0, minutes: 0 };
         setTodayStats({
-          streak: computeStreak(dayMap),
+          streak: computeStreakState(dayMap).streak,
           pagesToday: today.pages,
           minutesToday: today.minutes,
         });

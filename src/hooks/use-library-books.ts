@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/lib/i18n";
-import { computeStreak, dayKey, groupSessionsByDay } from "@/core/reading";
+import { computeStreakState, dayKey, groupSessionsByDay } from "@/core/reading";
 import type { BookDTO } from "@/core/types";
 
 export type BookWithSessions = BookDTO & {
@@ -42,11 +42,19 @@ export function useLibraryBooks() {
   const stats = useMemo(() => {
     const allSessions = (books ?? []).flatMap((b) => b.sessions);
     const dayMap = groupSessionsByDay(allSessions);
-    const today = dayMap.get(dayKey(new Date())) ?? { pages: 0, minutes: 0 };
-    const streak = computeStreak(dayMap);
+    const todayKey = dayKey(new Date());
+    const today = dayMap.get(todayKey) ?? { pages: 0, minutes: 0 };
+    const streakState = computeStreakState(dayMap);
     // libros de carpeta con páginas sin contar (totalPages=0) no cuentan como terminados
     const finished = (books ?? []).filter((b) => b.totalPages > 0 && b.currentPage >= b.totalPages).length;
-    return { streak, pagesToday: today.pages, minutesToday: today.minutes, finished };
+    return {
+      streak: streakState.streak,
+      streakState,
+      readToday: dayMap.has(todayKey),
+      pagesToday: today.pages,
+      minutesToday: today.minutes,
+      finished,
+    };
   }, [books]);
 
   return { books, fetchBooks, updateBook, stats };
