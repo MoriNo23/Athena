@@ -4,7 +4,7 @@
  * Correr con `bun test src/lib/undo-store.test.ts`.
  */
 import { expect, test } from "bun:test";
-import { esIdSeguro, readSnapshot } from "@/core/undo-store";
+import { esIdSeguro, esNombreSeguro, readSnapshot } from "@/core/undo-store";
 
 test("esIdSeguro: cuides/uuid pasan, traversal no", () => {
   expect(esIdSeguro("cm3l0abc123def456ghi789")).toBe(true);
@@ -19,4 +19,13 @@ test("esIdSeguro: cuides/uuid pasan, traversal no", () => {
 test("readSnapshot con id travesío: null, sin leer nada fuera de db/undo", async () => {
   const snap = await readSnapshot("../dialect");
   expect(snap).toBeNull();
+});
+
+test("esNombreSeguro: basenames planos pasan, rutas no", () => {
+  expect(esNombreSeguro("abc123.pdf")).toBe(true);
+  expect(esNombreSeguro("abc123-companion.pdf")).toBe(true);
+  expect(esNombreSeguro("../escape.pdf")).toBe(false);
+  expect(esNombreSeguro("sub/dir.pdf")).toBe(false);
+  expect(esNombreSeguro("..\\escape.pdf")).toBe(false);
+  expect(esNombreSeguro("")).toBe(false);
 });

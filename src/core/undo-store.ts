@@ -27,6 +27,21 @@ export function esIdSeguro(id: string): boolean {
   return /^[a-z0-9][a-z0-9_-]{7,63}$/i.test(id);
 }
 
+/**
+ * Nombre de fichero plano de uploads/ (sin directorios): los que genera el
+ * servidor (`<id>.pdf`, `<id>-companion.pdf`…) son basenames; cualquier valor
+ * con separadores —de una instantánea manipulada o de un llamador nuevo—
+ * sale de uploads/ y no se toca.
+ */
+export function esNombreSeguro(name: string): boolean {
+  return (
+    name.length > 0 &&
+    !name.includes("/") &&
+    !name.includes("\\") &&
+    name === path.basename(name)
+  );
+}
+
 export interface UndoSnapshot {
   deletedAt: number;
   book: Record<string, unknown>; // fila completa del libro (fechas en ISO)
@@ -40,6 +55,7 @@ export async function moveToTrash(bookId: string, names: string[]): Promise<void
   const dest = path.join(dirPapelera(), bookId);
   await mkdir(dest, { recursive: true });
   for (const name of names) {
+    if (!esNombreSeguro(name)) continue;
     try {
       await rename(path.join(dirUploads(), name), path.join(dest, name));
     } catch {
@@ -69,7 +85,7 @@ export async function restoreFiles(bookId: string, files: UndoSnapshot["files"])
   if (!esIdSeguro(bookId)) return;
   const src = path.join(dirPapelera(), bookId);
   for (const name of [files.pdf, files.cover, files.companion]) {
-    if (!name) continue;
+    if (!name || !esNombreSeguro(name)) continue;
     try {
       await rename(path.join(src, name), path.join(dirUploads(), name));
     } catch {
