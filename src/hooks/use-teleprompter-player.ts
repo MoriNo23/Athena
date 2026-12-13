@@ -11,6 +11,7 @@ import {
   headingHoldMs,
   headingFadeMs,
   msPorUnidad,
+  teleprompterWordSweepMs,
   type TeleprompterBlock,
 } from "@/core/teleprompter";
 import { TELEPROMPTER_PAGE_TURN_MS } from "@/core/teleprompter";
@@ -383,15 +384,14 @@ export function useTeleprompterPlayer({
     // el efecto se re-arranca en cada pausa/cruce: retomar la palabra que ya
     // está marcada en el DOM evita dejar una barra huérfana al apagar
     let nowWord = wordEls.findIndex((el) => el.classList.contains("now"));
-    /** Tiempo del barrido: de después del primer carácter al arranque de la
-        palabra siguiente. Incluye el espacio y la pausa que cierra la palabra. */
+    /** Tiempo del barrido de la palabra `wi`: de su primer carácter al
+        último suyo. La pausa tras su puntuación queda fuera (silencio con
+        el subrayado ya completo): ver teleprompterWordSweepMs. */
     const wordMs = (wi: number) => {
-      const from = (wi === 0 ? 0 : (wordEnd[wi - 1] ?? 0)) + 1;
-      const to = wordEnd[wi] ?? from;
-      let units = 0;
-      for (let k = from; k <= to; k++) units += stream.steps[k]?.units ?? 0;
+      const start = wi === 0 ? 0 : (wordEnd[wi - 1] ?? 0);
+      const end = wordEnd[wi] ?? start;
       const vel = wpsRef.current ?? TELEPROMPTER_WPS_DEFAULT;
-      return Math.max(1, Math.round(units * msPorUnidad(vel)));
+      return teleprompterWordSweepMs(stream.steps, start, end, vel);
     };
     const markWord = (wi: number) => {
       if (wi === nowWord) return;
