@@ -20,6 +20,7 @@ import {
   TELEPROMPTER_WPS_DEFAULT,
   wpsDePresetAntiguo,
 } from "@/core/types";
+import { esHoraAvisoValida } from "@/core/reading";
 
 /**
  * Ajustes de lectura: sin presets — la casa es literatura y cada lector
@@ -72,6 +73,7 @@ const defaultSettings: AppSettings = {
     scrollStepPct: 40, // ~2-3 pulsaciones de ↑/↓ por pantalla
     wheelBoost: 1, // rueda nativa del navegador
     font: "literata",
+    streakReminderTime: null, // aviso de racha apagado hasta que la dueña elija hora
   },
   immersion: {
     enabled: true,
@@ -275,7 +277,7 @@ export const useSettings = create<SettingsStore>()(
     },
     {
       name: "riel-settings-v1",
-      version: 19,
+      version: 20,
       migrate: migrateSettings,
       // el vocabulario no persiste aquí: es data, vive en la BD (change
       // cfg-y-biblioteca-por-carpeta); el localStorage queda como caché de
@@ -412,6 +414,8 @@ export function migrateSettings(persisted: unknown, version: number) {
   } as AppSettings & { modes: ModesSettings };
   // el estado viejo queda en `vn`: no debe volver a persistirse
   delete (base as { vn?: unknown }).vn;
+  // v20: hora del aviso de racha — cualquier valor raro vuelve a apagado
+  if (!esHoraAvisoValida(base.reading.streakReminderTime)) base.reading.streakReminderTime = null;
   // v11: el libro sigue al tema por defecto; un preset guardado solo sobrevive
   // si era `custom` (los presets siguen eligiéndose a mano)
   if (version < 11) {

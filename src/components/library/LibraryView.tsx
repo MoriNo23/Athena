@@ -16,10 +16,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { useSettings } from "@/lib/settings";
+import { ensureStreakReminder } from "@/lib/streak-reminder";
 import { useI18n } from "@/lib/i18n";
 import { setBackHandler } from "@/lib/back-handler";
 import { HeroMenu } from "@/components/library/HeroMenu";
 import { BadgeShelf } from "@/components/library/BadgeShelf";
+import { StreakCalendar } from "@/components/library/StreakCalendar";
 import { EditBookDialog } from "@/components/library/EditBookDialog";
 import { BookCard } from "@/components/library/BookCard";
 import { LibraryConfirmDialogs } from "@/components/library/LibraryConfirmDialogs";
@@ -60,6 +62,14 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   useEffect(() => {
     fetchBooks();
   }, [fetchBooks]);
+
+  // Aviso de racha (Android): reprograma o cancela según el día de hoy.
+  // Depende también de la hora guardada: al hidratar desde el fichero el
+  // ajuste llega tarde y sin esta dependencia el aviso nunca se programaba.
+  const reminderTime = useSettings((s) => s.reading.streakReminderTime);
+  useEffect(() => {
+    void ensureStreakReminder(stats.streak, stats.readToday);
+  }, [stats.streak, stats.readToday, reminderTime]);
 
   const {
     dragOver,
@@ -301,6 +311,9 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         <StatCard icon={<Clock3 className="h-4.5 w-4.5 text-primary" />} label={t("lib.timeToday")} value={formatMinutes(stats.minutesToday)} hint={t("lib.timeHint")} />
         <StatCard icon={<Trophy className="h-4.5 w-4.5 text-primary" />} label={t("lib.finished")} value={String(stats.finished)} hint={t("lib.finishedHint", { n: books?.length ?? 0 })} />
       </section>
+
+      {/* ---- Calendario de la racha ---- */}
+      <StreakCalendar state={stats.streakState} today={new Date()} />
 
       {/* ---- Insignias (colección) ---- */}
       {books !== null && books.length > 0 && <BadgeShelf books={books} onOpen={onOpen} />}

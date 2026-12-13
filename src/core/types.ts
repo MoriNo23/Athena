@@ -246,6 +246,8 @@ export interface ReadingSettings {
   wheelBoost: number;
   /** fuente del texto reflowable (EPUB y modo texto) */
   font: ReadingFont;
+  /** hora del aviso de racha en Android ("HH:MM"); null = apagado */
+  streakReminderTime: string | null;
 }
 
 /** Modo inmersión: la interfaz se desvanece si el mouse queda quieto */

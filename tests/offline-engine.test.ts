@@ -479,6 +479,30 @@ describe("motor offline · ajustes", () => {
     const g2: Resp = await a.handle("GET", "/api/settings", "", ctxJson({}));
     expect(g2.json.settings.teleprompter.guideStyle).toBe("barrido");
   });
+
+  test("streakReminderTime: default null; hora válida persiste; inválida se normaliza", async () => {
+    const a = adaptador();
+    const g1: Resp = await a.handle("GET", "/api/settings", "", ctxJson({}));
+    expect(g1.json.settings.reading.streakReminderTime).toBeNull();
+
+    await a.handle(
+      "PUT",
+      "/api/settings",
+      "",
+      ctxJson({ settings: { reading: { streakReminderTime: "07:15" } } })
+    );
+    const g2: Resp = await a.handle("GET", "/api/settings", "", ctxJson({}));
+    expect(g2.json.settings.reading.streakReminderTime).toBe("07:15");
+
+    await a.handle(
+      "PUT",
+      "/api/settings",
+      "",
+      ctxJson({ settings: { reading: { streakReminderTime: "25:00" } } })
+    );
+    const g3: Resp = await a.handle("GET", "/api/settings", "", ctxJson({}));
+    expect(g3.json.settings.reading.streakReminderTime).toBeNull();
+  });
 });
 
 describe("motor offline · vocabulario", () => {

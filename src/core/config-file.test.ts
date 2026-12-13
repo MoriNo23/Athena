@@ -15,7 +15,7 @@ test("saneaAjustes(null): todo a defaults de la casa", () => {
     lang: "es",
     rail: { position: "left", segments: 10, theme: "egeo", showLabels: true, celebrate: true },
     filters: { preset: "auto", brightness: 100, contrast: 100, sepia: 0, saturate: 100, warmth: 0, invert: 0 },
-    reading: { dailyGoal: 20, scrollStepPct: 40, wheelBoost: 1, font: "literata" },
+    reading: { dailyGoal: 20, scrollStepPct: 40, wheelBoost: 1, font: "literata", streakReminderTime: null },
     immersion: { enabled: true, idleSeconds: 6, toggleKey: "h" },
     teleprompter: {
       wps: 2.5,
@@ -83,6 +83,13 @@ test("saneaAjustes: clamps por arriba y por abajo", () => {
   const bajo = saneaAjustes({ rail: { segments: -3 }, reading: { dailyGoal: -3 } });
   expect(bajo.rail.segments).toBe(2); // mínimo 2
   expect(bajo.reading.dailyGoal).toBe(1); // mínimo 1
+});
+
+test("saneaAjustes: streakReminderTime válida se conserva; inválida o ausente → null", () => {
+  expect(saneaAjustes({ reading: { streakReminderTime: "20:30" } }).reading.streakReminderTime).toBe("20:30");
+  expect(saneaAjustes({ reading: { streakReminderTime: "25:00" } }).reading.streakReminderTime).toBeNull();
+  expect(saneaAjustes({ reading: { streakReminderTime: 2030 } }).reading.streakReminderTime).toBeNull();
+  expect(saneaAjustes({}).reading.streakReminderTime).toBeNull();
 });
 
 test("saneaAjustes: listas cerradas — valor no listado cae al default", () => {
