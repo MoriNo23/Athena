@@ -177,16 +177,6 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("tp.sheet.guideStyle")}>
               <Button
                 size="sm"
-                variant={tpSet.guideStyle !== "foco" ? "default" : "outline"}
-                className="h-7 px-2.5 text-xs"
-                onClick={() => setTeleprompter({ guideStyle: "karaoke" })}
-                aria-pressed={tpSet.guideStyle !== "foco"}
-                data-testid="tp-sheet-guide-karaoke"
-              >
-                {t("tp.sheet.guideKaraoke")}
-              </Button>
-              <Button
-                size="sm"
                 variant={tpSet.guideStyle === "foco" ? "default" : "outline"}
                 className="h-7 px-2.5 text-xs"
                 onClick={() => setTeleprompter({ guideStyle: "foco" })}
@@ -194,6 +184,16 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
                 data-testid="tp-sheet-guide-foco"
               >
                 {t("tp.sheet.guideFoco")}
+              </Button>
+              <Button
+                size="sm"
+                variant={tpSet.guideStyle !== "foco" ? "default" : "outline"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setTeleprompter({ guideStyle: "barrido" })}
+                aria-pressed={tpSet.guideStyle !== "foco"}
+                data-testid="tp-sheet-guide-barrido"
+              >
+                {t("tp.sheet.guideBarrido")}
               </Button>
             </div>
           </div>

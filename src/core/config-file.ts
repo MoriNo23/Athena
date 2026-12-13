@@ -73,7 +73,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     fondoFiltro: 55,
     tarjetasPorFrase: true,
     headingStyle: "coreografiados",
-    guideStyle: "karaoke",
+    guideStyle: "foco",
     pausaImagen: true,
     imagenHoldMs: TELEPROMPTER_IMAGEN_HOLD_DEFAULT,
     descansoMin: 0,
@@ -224,7 +224,9 @@ export function saneaAjustes(raw: unknown): AppSettings & { modes: ModesFichero 
       headingStyle:
         T.headingStyle === "texto" ? "texto" : base.teleprompter.headingStyle,
       guideStyle:
-        T.guideStyle === "foco" ? "foco" : base.teleprompter.guideStyle,
+        T.guideStyle === "barrido" || T.guideStyle === "karaoke"
+          ? "barrido"
+          : base.teleprompter.guideStyle,
       pausaImagen: boolIn(T.pausaImagen, base.teleprompter.pausaImagen),
       descansoMin: numIn(T.descansoMin, base.teleprompter.descansoMin, 0, 120),
       imagenHoldMs: numIn(

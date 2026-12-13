@@ -28,7 +28,7 @@ test("saneaAjustes(null): todo a defaults de la casa", () => {
       fondoFiltro: 55,
       tarjetasPorFrase: true,
       headingStyle: "coreografiados",
-      guideStyle: "karaoke",
+      guideStyle: "foco",
       pausaImagen: true,
       imagenHoldMs: 5000,
       descansoMin: 0,
@@ -99,12 +99,14 @@ test("saneaAjustes: listas cerradas — valor no listado cae al default", () => 
   expect(s.filters.preset).toBe("auto");
   expect(s.reading.font).toBe("literata");
   expect(s.teleprompter.fondo).toBe("tema");
-  expect(s.teleprompter.guideStyle).toBe("karaoke");
+  expect(s.teleprompter.guideStyle).toBe("foco");
 });
 
-test("saneaAjustes: guideStyle foco del fichero se respeta", () => {
+test("saneaAjustes: guideStyle foco del fichero se respeta; el valor viejo del barrido se conserva", () => {
   const s = saneaAjustes({ teleprompter: { guideStyle: "foco" } });
   expect(s.teleprompter.guideStyle).toBe("foco");
+  const viejo = saneaAjustes({ teleprompter: { guideStyle: "karaoke" } });
+  expect(viejo.teleprompter.guideStyle).toBe("barrido");
 });
 
 test("saneaAjustes: toggleKey se reduce a una letra minúscula", () => {

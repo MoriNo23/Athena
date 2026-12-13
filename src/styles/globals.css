@@ -648,7 +648,7 @@ html:not(.dark) .athena-hero .seal-glow {
 .tp-block {
   margin: 0 0 1.1em;
 }
-/* Karaoke: cada palabra es una caja propia. Se enciende entera y un barrido
+/* Barrido: cada palabra es una caja propia. Se enciende entera y un barrido
    fino la recorre durante el tiempo REAL que el timeline le concede — el
    movimiento nunca supera su hueco (el fundido fijo de 130 ms se cortaba a
    cualquier velocidad por encima de ~1,3 pal/s). */
@@ -766,7 +766,7 @@ html:not(.dark) .athena-hero .seal-glow {
   opacity: 1;
   color: var(--reader-ink);
   /* sin transición: la palabra entera se enciende de golpe; el movimiento lo
-     lleva el barrido karaoke, cuyo tiempo sale del propio timeline */
+     lleva el barrido, cuyo tiempo sale del propio timeline */
   transition: none;
 }
 /* las letras de un título no se encienden una a una: el bloque entero aparece */

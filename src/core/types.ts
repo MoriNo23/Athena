@@ -278,8 +278,8 @@ export interface TeleprompterSettings {
   tarjetasPorFrase: boolean;
   /** títulos: coreografía con respiro propio o misma cadencia que el texto */
   headingStyle: "coreografiados" | "texto";
-  /** guía visual: barrido karaoke por palabra o foco fijo en la banda (sin barrido) */
-  guideStyle: "karaoke" | "foco";
+  /** guía visual: foco fijo en la banda de lectura o barrido por palabra */
+  guideStyle: "foco" | "barrido";
   /** P2: pausar a mostrar las figuras (EPUB incorporadas, PDF renderizadas) */
   pausaImagen: boolean;
   /** P2: cuánto se muestra cada figura (ms), independiente de la velocidad */

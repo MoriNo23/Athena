@@ -464,6 +464,21 @@ describe("motor offline · ajustes", () => {
     expect(g2.json.settings.teleprompter.wps).toBe(2.5);
     expect(g2.json._doc.rail).toBe("mi nota");
   });
+
+  test("guideStyle: default foco; el valor viejo del barrido se lee con su nombre nuevo", async () => {
+    const a = adaptador();
+    const g1: Resp = await a.handle("GET", "/api/settings", "", ctxJson({}));
+    expect(g1.json.settings.teleprompter.guideStyle).toBe("foco");
+
+    await a.handle(
+      "PUT",
+      "/api/settings",
+      "",
+      ctxJson({ settings: { teleprompter: { guideStyle: "karaoke" } } })
+    );
+    const g2: Resp = await a.handle("GET", "/api/settings", "", ctxJson({}));
+    expect(g2.json.settings.teleprompter.guideStyle).toBe("barrido");
+  });
 });
 
 describe("motor offline · vocabulario", () => {
