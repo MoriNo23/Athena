@@ -42,6 +42,27 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      # Cada push a main publica una release y mueve el tag v<version>: sin
+      # bump, el APK conserva versionCode y los móviles ya actualizados
+      # nunca reciben el cambio como actualización. Lo vigila este paso y
+      # no la memoria de quien mergea.
+      - name: Version bump required for code changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          NEW=$(jq -r .version package.json)
+          OLD=$(git show "FETCH_HEAD:package.json" | jq -r .version)
+          if git diff --quiet FETCH_HEAD HEAD -- src server public tests scripts android index.html login.html vite.config.ts capacitor.config.ts .github/workflows; then
+            echo "No code changes in this PR; version bump not required ($NEW)."
+          elif [ "$NEW" = "$OLD" ]; then
+            echo "::error::Code changes require a version bump in package.json (still $OLD) in the same PR, or the release rewrites the existing tag and installed APKs never update."
+            exit 1
+          else
+            echo "Version bumped: $OLD -> $NEW."
+          fi
+
       - name: Type check
         run: bunx tsc --noEmit
 

@@ -17,4 +17,4 @@
 ## 4. Verificación y publicación
 
 - [x] 4.1 Probar el script con un rango real (`v2.1.13..v2.1.14`) y con un rango vacío; el markdown debe ser legible sin retoques a mano.
-- [ ] 4.2 Publicar junto al próximo cambio real con salto de parche (2.1.14 → 2.1.15), para no gastar un release de tooling suelto; `bunx tsc --noEmit`, `bun run lint`, `bun test` y `bun run build` en verde.
+- [x] 4.2 Publicar junto al próximo cambio real con salto de parche (2.1.14 → 2.1.15), para no gastar un release de tooling suelto; (Hecho en PR #24: el cuerpo de v2.1.15 salió generado del historial sin retoques.) `bunx tsc --noEmit`, `bun run lint`, `bun test` y `bun run build` en verde.

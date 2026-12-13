@@ -228,6 +228,26 @@ la casa revisa lo viejo de forma explícita:
   desconocido cae en «Otros». Se escribe pensando en quien lo lee, sin
   prefijo interno ni jerga de rama.
 
+## Método de trabajo
+
+**Incremental con espiral de medición en lo arriesgado** (pensado para este
+repo: una persona + agentes, release automática en cada push a `main`).
+
+- Todo cambio entra en un PR pequeño a `main`, con su salto de parche en el
+  mismo PR (lo vigila el paso «Version bump» de CI). Si no cabe en un cambio
+  lógico, se parte en varios PRs. Nada de ramas largas ni releases acumuladas.
+- Cambios rutinarios (dependencias, tooling, docs): van directos; la puerta
+  verde de CI (tsc + lint + tests) es su única validación.
+- Cambios en **lectura/teleprompter, esquema de BD, contrato API/offline o
+  empaquetado** hacen la vuelta de espiral: diseño corto (OpenSpec) → spike
+  visual desechable si hay pantalla de por medio → medir en escritorio →
+  medir en APK → corregir → release → **periodo de prueba en uso real antes
+  de promover el delta a spec durable** (archivar con `--skip-specs`).
+- La evidencia va en el PR (números, captura antes/después), no en adjetivos.
+  «Funciona» sin medición no cierra un cambio de lectura.
+- No Scrum, cascada, RUP ni espiral formal: presuponen equipo o presupuesto
+  de análisis que aquí no existe. La ceremonia se paga solo donde hay riesgo.
+
 ## Antes de dar una tarea por terminada
 
 1. `bunx tsc --noEmit` pasa.
