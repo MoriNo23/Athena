@@ -315,7 +315,6 @@ describe("barrido de palabra y pausas de puntuación", () => {
   });
 
   test("el barrido escala con el wps activo, como el tempo", () => {
-    const a4 = teleprompterWordSweepMs(stream.steps, rangos[0]!.start, rangos[0]!.end, 4);
     const a2 = teleprompterWordSweepMs(stream.steps, rangos[0]!.start, rangos[0]!.end, 2);
     expect(a2).toBe(Math.round(4 * msPorUnidad(2)));
   });
