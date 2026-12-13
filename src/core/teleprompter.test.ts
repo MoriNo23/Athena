@@ -253,7 +253,7 @@ describe("última línea visible", () => {
   });
 });
 
-describe("palabras del karaoke", () => {
+describe("palabras del barrido", () => {
   test("cada rango es una palabra con su espacio: los índices cuadran", () => {
     expect(teleprompterWordRanges("Hola, mundo cruel")).toEqual([
       { start: 0, end: 6 },

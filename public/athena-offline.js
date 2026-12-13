@@ -89,7 +89,7 @@
         wps: 2.5, instante: false, sound: true, auto: false, fontScale: 1,
         fondo: "tema", fondoRuta: "", fondoFiltro: 55, tarjetasPorFrase: true,
         headingStyle: "coreografiados",
-        guideStyle: "karaoke",
+        guideStyle: "foco",
         pausaImagen: true, imagenHoldMs: 5000, descansoMin: 0,
       },
       modes: {
@@ -727,8 +727,14 @@
       if (!stored) {
         stored = { settings: ajustesPorDefecto(), biblioteca: { carpeta: "" }, _doc: {} };
       }
+      var settings = Object.assign(ajustesPorDefecto(), stored.settings || {});
+      // la guía se nombra por su concepto: el valor viejo era el barrido
+      var tp = settings.teleprompter || {};
+      if (tp.guideStyle === "karaoke") tp.guideStyle = "barrido";
+      if (tp.guideStyle !== "foco" && tp.guideStyle !== "barrido") tp.guideStyle = "foco";
+      settings.teleprompter = tp;
       return {
-        settings: Object.assign(ajustesPorDefecto(), stored.settings || {}),
+        settings: settings,
         biblioteca: stored.biblioteca || { carpeta: "" },
         _doc: stored._doc || {},
         created: created,

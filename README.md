@@ -5,7 +5,8 @@
 ### Finish your books.
 
 A local-first reading app with a progress rail, streaks, honest ETAs
-and a letter-by-letter teleprompter. Your library never leaves your machine.
+and a teleprompter that carries your eyes with a fixed focus band.
+Your library never leaves your machine.
 
 React 19 · Vite · Express · SQLite (zero-config) · PDF.js · Tesseract OCR
 
@@ -38,13 +39,16 @@ tomorrow. That's the whole product: one more page, today.
 immersion mode where the interface fades away until you touch it again.
 
 **The teleprompter** turns any page into one continuous stream that flows
-letter by letter at your pace. Rewind with `←`, adjust the type from
-`0.8×` to `1.6×`, and let the camera do the scrolling — it yields the
-instant you scroll yourself. Reading becomes a film.
+toward a fixed focus band: the active word lights whole and the text
+moves to meet your eyes, while headings get their own slower entrance.
+Prefer a moving marker? An optional underline sweep follows the word
+instead. Tune the speed and type size, rewind with `←`, and let the
+camera do the scrolling — it yields the instant you scroll yourself.
+Reading becomes a film.
 
-| The reader — serif, quiet, in control | The teleprompter — one stream, letter by letter |
+| The reader — serif, quiet, in control | The teleprompter — flowing into a fixed focus band |
 |:---:|:---:|
-| ![Reader in dark immersion mode](.github/assets/reader-dark.png) | ![Teleprompter stream with the read part lit](.github/assets/teleprompter.png) |
+| ![Reader in dark immersion mode](.github/assets/reader-dark.png) | ![Teleprompter stream with focus markers at the edges and the active word lit](.github/assets/teleprompter.png) |
 
 | Every shortcut, one panel away | The reader toolbar in marble morning |
 |:---:|:---:|
@@ -56,7 +60,8 @@ instant you scroll yourself. Reading becomes a film.
   not a bare percentage. Confetti at every milestone.
 - **EPUB & PDF**, paginated identically. **OCR for scanned PDFs** runs
   in your browser with Tesseract — nothing is uploaded anywhere.
-- **Teleprompter mode** — letter-by-letter pacing with manual rewind.
+- **Teleprompter mode** — fixed focus band (optional underline sweep),
+  headings at their own cadence, manual rewind.
 - **Literature tools** — X-ray, outline, dictionary, natural pauses,
   argument skeleton, locked notes, dual-read.
 - **ES / EN / PT** — the whole interface switches, including dates.
@@ -106,7 +111,7 @@ mode (`ATHENA_PASSWORD` in the shell — never a config file).
 One Vite SPA served by one Express process that also hosts the API —
 a single port, a single `bun run build`. The schema lives inside
 `src/lib/db.ts` and the database boots itself: no ORM, no generated
-client, no migration step, and old Prisma-era libraries keep working as-is.
+client, no migration step — libraries from older builds keep working.
 The APK is the same app with an offline engine (`public/athena-offline.js`)
 that mirrors the whole API over IndexedDB/OPFS.
 
@@ -114,14 +119,7 @@ that mirrors the whole API over IndexedDB/OPFS.
 bun run dev          # develop: web on 3000 + API on 3001
 bun run build        # production: dist/ + server-dist/server.cjs
 bun run start        # serve web + API from one port (Node ≥ 23.4)
-bun run athena       # house CLI: init · start · doctor · backup · bundle · home
-```
-
-```
-index.html · login.html   entries      server/   Express + /api/**
-src/core/                 house rules  src/lib/  sqlite · pdf.js · ocr · i18n
-src/components · hooks/   UI           public/   offline engine · brand
-scripts/                  build+CLI    android/  Capacitor/Gradle
+bun run athena       # project CLI: init · start · doctor · backup · bundle · home
 ```
 
 [MIT](LICENSE) — clone it, modify it, self-host it. Your library stays yours.

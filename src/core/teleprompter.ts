@@ -266,7 +266,7 @@ function tarjetasDeFrases(text: string): string[] {
 }
 
 /** Rango de una palabra dentro de un bloque, en índices de carácter. Incluye
-    el espacio que la sigue (el barrido karaoke lo cubre: es el silencio entre
+    el espacio que la sigue (el barrido lo cubre: es el silencio entre
     palabras) y, en la primera, el espacio inicial. */
 export interface TeleprompterWordRange {
   start: number;
@@ -296,7 +296,7 @@ export function teleprompterWordRanges(text: string): TeleprompterWordRange[] {
 }
 
 /**
- * Duración del barrido karaoke de una palabra `[start, end)`: el tiempo que
+ * Duración del barrido de una palabra `[start, end)`: el tiempo que
  * el timeline tarda en revelar sus letras DESDE la primera (las unidades de
  * `start+1..últimaLetra`) al wps activo. Ni el espacio que sigue a la palabra
  * ni la pausa tras su puntuación entran: el timeline los paga en los pasos

@@ -61,7 +61,7 @@ interface UseTeleprompterPlayerOpts {
   tick: () => void;
 }
 
-/** Apaga la barra karaoke: página completa o rebobinado no tienen palabra activa. */
+/** Apaga la barra del barrido: página completa o rebobinado no tienen palabra activa. */
 function clearActiveWord() {
   document.querySelectorAll(".tp-w.now").forEach((el) => el.classList.remove("now"));
 }
@@ -364,7 +364,7 @@ export function useTeleprompterPlayer({
     if (spans.length === 0) return;
     spansRef.current = spans;
 
-    // ---------- palabras (karaoke) ----------
+    // ---------- palabras (barrido) ----------
     // El overlay envuelve cada palabra en `.tp-w`. La palabra se enciende
     // entera y su barrido dura el tiempo real que el timeline le da: así el
     // movimiento nunca se corta, ni a 4 pal/s (el fundido fijo de 130 ms sí
@@ -412,7 +412,7 @@ export function useTeleprompterPlayer({
     const paint = (n: number) => {
       if (paintedRef.current === n) return;
       // el encendido llega al final de la palabra que contiene el carácter `n`;
-      // la barra karaoke marca dónde va el motor dentro de ella
+      // la barra del barrido marca dónde va el motor dentro de ella
       const wi = n > 0 ? wordOfChar[Math.min(n, spans.length) - 1] : -1;
       const upto = wi >= 0 ? Math.min(wordEnd[wi] ?? n, spans.length) : 0;
       spans.forEach((s, k) => s.classList.toggle("on", k < upto));
@@ -522,7 +522,7 @@ export function useTeleprompterPlayer({
       const heading = headingAt(i);
       const end = heading ? heading.start + heading.length : i + 1;
       for (let k = i; k < end; k++) spans[k]?.classList.add("on");
-      // karaoke: la palabra se enciende entera en cuanto llega su primer
+      // barrido: la palabra se enciende entera en cuanto llega su primer
       // carácter; el timeline sigue carácter a carácter (ritmo y pausas intactos)
       const wi = end > 0 ? wordOfChar[Math.min(end, spans.length) - 1] : -1;
       if (wi >= 0) {
