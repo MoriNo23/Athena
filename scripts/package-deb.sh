@@ -5,8 +5,9 @@
 # (server-dist/ + dist/) ya hecho y lo compila con dpkg-deb. Lo llama
 # .github/workflows/release-linux.yml justo después de `bun run build`.
 #
-#   /opt/athena/                 la app (ficheros rastreados + build)
-#   /usr/bin/athena              el CLI de la casa (copia, no symlink a /opt)
+#   /usr/share/athena               la app (standalone + Node privado)
+#   /opt/athena                     symlink a /usr/share/athena (compat)
+#   /usr/bin/athena                 el CLI de la casa (symlink a la app)
 #   /usr/share/doc/athena/       copyright (MIT) + INICIO-RAPIDO.txt
 #   /usr/share/applications/io.github.morino23.athena.desktop
 #   /usr/share/metainfo/io.github.morino23.athena.appdata.xml
@@ -25,7 +26,7 @@ set -euo pipefail
 
 VERSION=$(node -e "console.log(require('./package.json').version)")
 DEBROOT="release/deb-root"
-APP="$DEBROOT/opt/athena"
+APP="$DEBROOT/usr/share/athena"
 DOC="$DEBROOT/usr/share/doc/athena"
 DEB="release/athena_${VERSION}_amd64.deb"
 
@@ -33,19 +34,16 @@ DEB="release/athena_${VERSION}_amd64.deb"
 command -v dpkg-deb >/dev/null 2>&1 || { echo "Falta dpkg-deb (viene con dpkg en Debian/Ubuntu)."; exit 1; }
 
 rm -rf "$DEBROOT"
-mkdir -p "$APP" "$DEBROOT/DEBIAN" "$DOC"
+mkdir -p "$DEBROOT/DEBIAN" "$DOC"
 
-# 1) App: ficheros rastreados del repo + build de producción precompilado.
-#    (usr/share/athena/ es la ubicación estándar; /opt/athena del paquete
-#    anterior se conserva como enlace para no romper instalaciones previas.)
-git archive --format=tar HEAD | tar -x -C "$APP"
-cp -r server-dist "$APP/server-dist"
-cp -r dist "$APP/dist"
-
+# 1) La app la monta el instalador común en usr/share/athena (standalone +
+#    Node privado en $APP/node). NO se archiva el repo entero en /opt: eso
+#    duplicaba la app (17 MB muertos) y el symlink de abajo nunca se creaba
+#    como tal porque el directorio ya existía.
 # 2) Escritorio, icono y metadatos: la misma jerarquía que el AppImage
 bash scripts/linux-install-tree.sh "$DEBROOT"
-#    /opt/athena se mantiene como enlace a la app real: las instalaciones del
-#    paquete anterior lo esperaban ahí y no cuesta nada no romperlas.
+#    /opt/athena es SOLO un symlink a la app real (compat con el paquete
+#    anterior, que la instalaba ahí).
 mkdir -p "$DEBROOT/opt"
 ln -s /usr/share/athena "$DEBROOT/opt/athena"
 
@@ -54,8 +52,9 @@ cat > "$DOC/INICIO-RAPIDO.txt" <<EOF
 Athena ${VERSION} — inicio rápido
 Manual completo: https://github.com/MoriNo23/Athena
 
-REQUISITO: Node ≥ 23.4 (node --version). El servidor ya va compilado y
-no instala dependencias: descomprime nada, ejecuta y a leer.
+REQUISITO: ninguno en el sistema. El paquete trae su Node privado
+(≥ 23.4) en /usr/share/athena/node y el servidor ya va compilado:
+no instala dependencias, ejecuta y a leer.
 
 ARRANQUE:
   athena start       # → http://localhost:3000   (en tu red: athena start --lan)
@@ -103,7 +102,6 @@ Section: web
 Priority: optional
 Architecture: amd64
 Installed-Size: ${INSTALLED_SIZE}
-Suggests: nodejs (>= 23.4)
 Maintainer: MoriNo23 <MoriNo23@users.noreply.github.com>
 Homepage: https://github.com/MoriNo23/Athena
 Description: Lector local-first de PDF y EPUB — la última página
@@ -112,27 +110,23 @@ Description: Lector local-first de PDF y EPUB — la última página
  PDF compañero, OCR, diccionario y modo teleprompter. Todo corre en tu
  máquina: sin nube, sin cuentas y sin telemetría.
  .
- Instala la app en /opt/athena con el comando «athena» (start, doctor,
- backup). Tu biblioteca vive en ~/.local/share/athena y sobrevive a
- actualizaciones y a desinstalar el paquete.
+ Instala la app en /usr/share/athena (con enlace /opt/athena) con el
+ comando «athena» (start, doctor, backup). Tu biblioteca vive en
+ ~/.local/share/athena y sobrevive a actualizaciones y a desinstalar
+ el paquete.
  .
- Necesita Node ≥ 23.4 en tiempo de ejecución; va todo precompilado y
- sin dependencias que instalar.
+ Trae un Node ≥ 23.4 privado en /usr/share/athena/node (nunca pisa el
+ /usr/bin/node del sistema); va todo precompilado y sin dependencias.
 EOF
 
 cat > "$DEBROOT/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
-# Nada que instalar: el build va self-contained y la BD nace sola.
-# Jamás se tocan los datos del usuario.
+# Nada que instalar: el build va self-contained con su Node privado
+# (/usr/share/athena/node) y la BD nace sola. Jamás se tocan los datos.
 set -e
-if command -v node >/dev/null 2>&1; then
-  echo "Athena instalada en /opt/athena (comando: athena)."
-  echo "  A diario:     athena start     # http://localhost:3000"
-  echo "  En tu red:    athena start --lan"
-else
-  echo "Athena necesita Node ≥ 23.4 y no está en el PATH de la instalación." >&2
-  echo "  Instálalo con el gestor de tu distribución y vuelve a llamar a athena." >&2
-fi
+echo "Athena instalada en /usr/share/athena (comando: athena)."
+echo "  A diario:     athena start     # http://localhost:3000"
+echo "  En tu red:    athena start --lan"
 echo "Tus datos viven en ~/.local/share/athena (o \$ATHENA_HOME):"
 echo "sobreviven a actualizaciones y a desinstalar el paquete."
 exit 0
@@ -143,9 +137,8 @@ cat > "$DEBROOT/DEBIAN/postrm" <<'EOF'
 # Limpia SOLO los ficheros generados por el paquete. Los datos de la
 # persona (ATHENA_HOME o ~/.local/share/athena) no se tocan jamás.
 set -e
-rm -rf /opt/athena/node_modules 2>/dev/null || true
-rmdir /opt/athena 2>/dev/null || true
-rm -rf /usr/share/athena 2>/dev/null || true
+rm -f /opt/athena
+rm -rf /usr/share/athena
 echo "Athena desinstalada. Tus datos siguen en tu casa de datos."
 exit 0
 EOF

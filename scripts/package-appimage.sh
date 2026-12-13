@@ -34,8 +34,9 @@ rm -rf "$APPDIR"
 bash scripts/linux-install-tree.sh "$APPDIR" --atajos-appimage
 
 # 2) AppRun — el servidor sirve dist/ desde cwd, así que se entra al programa.
-#    `ATHENA_APPIMAGE_APPRUN` permite inyectar un AppRun de prueba. Es solo
-#    para el CI: el AppRun real es el de abajo, y aquí no hace falta.
+#    `ATHENA_APPIMAGE_APPRUN` permite inyectar un AppRun de prueba SOLO para
+#    el smoke build del CI (que se aparta a /tmp y jamás se publica). El
+#    AppRun que viaja en el paquete publicado es siempre el de abajo.
 if [ -n "${ATHENA_APPIMAGE_APPRUN:-}" ]; then
   cp "$ATHENA_APPIMAGE_APPRUN" "$APPDIR/AppRun"
 else

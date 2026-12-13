@@ -3,7 +3,9 @@
 #
 # Un solo sitio que sabe cómo se instala Athena en un sistema Linux:
 #
-#   usr/bin/node                    el runtime (Node ≥ 23.4, node:sqlite estable)
+#   usr/bin/node                    el runtime SOLO en el AppImage (privado)
+#   usr/share/athena/node           el runtime privado en el .deb (nunca
+#                                   /usr/bin/node: ahí manda el paquete nodejs)
 #   usr/bin/athena                  el CLI (symlink a la app: ROOT = $0/..)
 #   usr/share/athena/               la app (server-dist + dist + arranque)
 #   usr/share/applications/athena.desktop
@@ -55,9 +57,18 @@ cp scripts/athena "$APP/scripts/athena"
 chmod +x "$APP/scripts/athena"
 
 # 2) el runtime viaja dentro (≥ 23.4: node:sqlite estable, cero dependencias)
+#    En el AppImage va a usr/bin (la imagen es privada y AppRun lo ejecuta de
+#    ahí). En el .deb NO: /usr/bin/node pertenece al paquete nodejs del sistema
+#    y pisarlo rompe dpkg en cualquier Debian/Ubuntu con nodejs instalado.
+#    Ahí viaja privado dentro de la app ($APP/node) y el CLI lo prefiere.
 NODE_BIN="$(command -v node)"
 [ -n "$NODE_BIN" ] || { echo "No hay node en el PATH" >&2; exit 1; }
-cp "$NODE_BIN" "$DESTINO/usr/bin/node"
+if [ "$ATAJOS_APPIMAGE" = si ]; then
+  cp "$NODE_BIN" "$DESTINO/usr/bin/node"
+else
+  cp "$NODE_BIN" "$APP/node"
+  chmod +x "$APP/node"
+fi
 
 # 3) el CLI de la casa. Symlink, no copia: scripts/athena resuelve su raíz con
 #    ROOT="$(dirname "$(readlink -f "$0")")/..", así que una copia en usr/bin
