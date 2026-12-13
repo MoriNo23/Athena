@@ -25,6 +25,7 @@ import "@fontsource/atkinson-hyperlegible/700-italic.css";
 
 import { AppShell } from "@/AppShell";
 import { Home } from "@/Home";
+import { avisarServidorEncendido } from "@/lib/browser-notify";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -33,3 +34,7 @@ createRoot(document.getElementById("root")!).render(
     </AppShell>
   </StrictMode>
 );
+
+// La página solo se sirve si el servidor está encendido: si el permiso del
+// navegador ya estaba dado (lo pide el botón de Ajustes), avisa una vez.
+avisarServidorEncendido();
