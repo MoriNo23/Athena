@@ -3,8 +3,9 @@
 #
 # Orquesta la casa de datos (ATHENA_HOME) y el arranque del servidor:
 #
-#   athena init          crea las carpetas de la casa de datos
+#   athena init          crea las carpetas de la casa de datos (+ autostart)
 #   athena start [--lan] arranca Athena (offline o lan); la BD se crea sola
+#   athena autostart on|off|status  Athena al entrar en el equipo (XDG)
 #   athena doctor        revisa bun, casa de datos, BD, uploads y permisos
 #   athena backup [dest] copia de seguridad completa (db + uploads) en un tar.gz
 #   athena bundle [dest] artefacto standalone (solo Node) en release/, sin tu biblioteca
@@ -71,7 +72,69 @@ cmd_init() {
   mkdir -p "$CASA/db" "$CASA/uploads"
   echo "Casa de datos: $CASA"
   echo "La BD nace sola en el primer arranque ($DB)."
+  # Por defecto, Athena arranca al entrar en el equipo (XDG autostart).
+  # ATHENA_NO_AUTOSTART=1 lo salta; «athena autostart off» lo quita después.
+  if [ -z "${ATHENA_NO_AUTOSTART:-}" ]; then
+    cmd_autostart_on
+  else
+    echo "Autostart: apagado (ATHENA_NO_AUTOSTART). Actívalo con «athena autostart on»."
+  fi
   echo "Listo. Arranca con: scripts/athena start   (o bun run start)"
+}
+
+# --- autostart (XDG): un .desktop en ~/.config/autostart que ejecuta
+# «athena start» al entrar en el equipo. Sin systemd: el estándar XDG lo lee
+# cualquier escritorio Linux, y quitarlo es borrar un archivo.
+autostart_file() {
+  echo "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/io.github.morino23.athena.desktop"
+}
+
+autostart_bin() {
+  # Dentro del AppImage, $ROOT es el montaje efímero: el Exec tiene que apuntar
+  # al .AppImage real, que el runtime anuncia en $APPIMAGE.
+  if [ -n "${APPIMAGE:-}" ]; then echo "$APPIMAGE"; else echo "$ROOT/scripts/athena"; fi
+}
+
+cmd_autostart_on() {
+  local f bin
+  f="$(autostart_file)"
+  bin="$(autostart_bin)"
+  mkdir -p "$(dirname "$f")"
+  cat > "$f" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Athena
+Comment=Finish your books — PDF/EPUB local-first con riel de progreso
+Exec="$bin" start
+Icon=io.github.morino23.athena
+Terminal=false
+Categories=Education;Literature;
+X-GNOME-Autostart-enabled=true
+EOF
+  echo "Autostart: activado ($f → $bin start)"
+  echo "Apágalo con: athena autostart off"
+}
+
+cmd_autostart_off() {
+  rm -f "$(autostart_file)"
+  echo "Autostart: apagado (sin entrada de arranque en $(autostart_file))"
+}
+
+cmd_autostart_status() {
+  if [ -f "$(autostart_file)" ]; then
+    echo "Autostart: activado ($(autostart_file))"
+  else
+    echo "Autostart: apagado"
+  fi
+}
+
+cmd_autostart() {
+  case "${1:-status}" in
+    on) cmd_autostart_on ;;
+    off) cmd_autostart_off ;;
+    status) cmd_autostart_status ;;
+    *) echo "Uso: athena autostart on|off|status"; exit 1 ;;
+  esac
 }
 
 cmd_migrate_home() {
@@ -198,6 +261,11 @@ cmd_doctor() {
     di "uploads: $n fichero(s) ($(du -sh "$UPLOADS" | cut -f1))"
   fi
   [ -f "$(dirname "$DB")/config.json" ] && di "config.json presente" || dw "config.json aún no existe (se crea al primer uso)"
+  if [ -f "$(autostart_file)" ]; then
+    di "autostart activo (Athena arranca al entrar en el equipo) — athena autostart off para quitarlo"
+  else
+    dw "sin autostart — athena autostart on para arrancar al entrar en el equipo"
+  fi
   echo "· Servidor"
   # El árbol instalado (standalone) no lleva node_modules por diseño: con el
   # build presente no es un aviso, es el estado sano.
@@ -232,6 +300,7 @@ cmd_backup() {
 
 case "${1:-}" in
   init) cmd_init ;;
+  autostart) shift; cmd_autostart "$@" ;;
   start) shift; cmd_start "$@" ;;
   doctor) cmd_doctor ;;
   backup) shift; cmd_backup "$@" ;;

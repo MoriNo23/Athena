@@ -93,6 +93,12 @@ sudo apt install ./athena_<version>_amd64.deb
 athena start                   # → http://localhost:3000   (athena start --lan for LAN)
 ```
 
+**Autostart at login (Linux):** `athena autostart on` (on by default after
+`athena init`; `ATHENA_NO_AUTOSTART=1 athena init` to skip). The server pops
+a desktop notification when it comes up (`notify-send`; `ATHENA_NOTIFICAR=0`
+to silence) and the browser can warn you too — Settings → your habit →
+*Test browser notification*.
+
 **Other Linux:** grab `Athena-<version>-x86_64.AppImage` from
 [releases](https://github.com/MoriNo23/Athena/releases) — one file with
 Node inside, `chmod +x` and run (your library lives in

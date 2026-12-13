@@ -23,6 +23,11 @@ import {
   isStreakReminderNative,
   requestReminderPermission,
 } from "@/lib/streak-reminder";
+import {
+  browserNotifySupported,
+  fireBrowserNotify,
+  requestBrowserNotify,
+} from "@/lib/browser-notify";
 import { computeStreakState, dayKey, groupSessionsByDay } from "@/core/reading";
 import {
   BookDTO,
@@ -505,7 +510,29 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                   <p className="text-xs text-muted-foreground">{t("config.reminderHint")}</p>
                 </>
               ) : (
-                <p className="text-xs text-muted-foreground">{t("config.reminderNativeOnly")}</p>
+                <>
+                  <p className="text-xs text-muted-foreground">{t("config.reminderNativeOnly")}</p>
+                  {/* web/escritorio: el aviso de racha no existe, pero el navegador sí avisa («Athena está encendida») */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!browserNotifySupported()}
+                      onClick={async () => {
+                        const ok = await requestBrowserNotify();
+                        if (!ok) {
+                          toast({ title: t("config.browserNotifyDenied"), variant: "destructive" });
+                          return;
+                        }
+                        fireBrowserNotify(t("config.browserNotifyTest"), t("config.browserNotifyBody"));
+                      }}
+                    >
+                      {t("config.browserNotifyTest")}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{t("config.browserNotifyHint")}</p>
+                </>
               )}
             </div>
           </section>

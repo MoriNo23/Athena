@@ -22,6 +22,7 @@
  * del propio runtime (node:sqlite / bun:sqlite) — ver src/lib/db.ts.
  */
 import express from "express";
+import { execFile } from "node:child_process";
 import path from "node:path";
 import {
   COOKIE_SESION,
@@ -175,4 +176,14 @@ if (bd.creada) {
 }
 app.listen(PORT, hostEscucha(), () => {
   console.log(`Athena escuchando en http://${hostEscucha()}:${PORT}`);
+  // Aviso de escritorio al encender: con autostart, Athena ya está lista al
+  // entrar en el equipo aunque no haya navegador abierto. Best-effort: si no
+  // hay notify-send o sesión D-Bus, el error se ignora. ATHENA_NOTIFICAR=0 lo apaga.
+  if (process.env.ATHENA_NOTIFICAR !== "0") {
+    execFile(
+      "notify-send",
+      ["-a", "Athena", "Athena está encendida", `http://${hostEscucha()}:${PORT}`],
+      () => {},
+    );
+  }
 });

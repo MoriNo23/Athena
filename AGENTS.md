@@ -129,6 +129,17 @@ icono y el `.deb` no, así que la app no aparecía con cara en ningún menú.
   verde, o sea un release que se caería solo sin tocar el código.
 - El CLI **no** está en `standalone/`; se copia de `scripts/athena`. Sin él el
   symlink de `usr/bin/athena` queda roto y el paquete no tiene `athena start`.
+- **Autostart al entrar en el equipo**: `athena autostart on|off|status` deja
+  un `.desktop` XDG en `~/.config/autostart/` (sin systemd: lo lee cualquier
+  escritorio y quitarlo es borrar un archivo). `athena init` lo activa por
+  defecto (`ATHENA_NO_AUTOSTART=1` lo salta). Dentro del AppImage el `Exec`
+  apunta a `$APPIMAGE`, nunca al montaje efímero. Al arrancar, el servidor
+  dispara `notify-send` best-effort (`ATHENA_NOTIFICAR=0` lo apaga) y el
+  navegador puede avisar con la Notification API (`src/lib/browser-notify.ts`,
+  permiso a cargo del botón de Ajustes). **Icono de bandeja: no** — exige una
+  implementación StatusNotifierItem por D-Bus (dependencia nueva) y GNOME lo
+  oculta por defecto; el autostart + aviso cubren la entrada rápida. Si se
+  pide otra vez, va con `dbus-next` justificado en el PR.
 - **El Node del `.deb` es privado** (`/usr/share/athena/node`, lo prefiere el
   CLI con `node_de_athena`): jamás a `/usr/bin/node`, que pertenece al paquete
   `nodejs` del sistema y pisarlo rompe `dpkg`. En el AppImage sí va a
