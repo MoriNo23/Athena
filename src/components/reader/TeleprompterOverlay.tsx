@@ -520,7 +520,7 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
       { keys: "←", action: t("ghost.tp.rewind") },
       { keys: "Shift+→ / ←", action: t("ghost.tp.page") },
       { keys: "↑", action: t("ghost.tp.up") },
-      { keys: "Espacio", action: t("ghost.tp.pause") },
+      { keys: t("config.keySpace"), action: t("ghost.tp.pause") },
       { keys: "−/+", action: t("ghost.tp.font") },
       { keys: "A", action: t("ghost.tp.settings") },
       ...(fullscreenDisponible ? [{ keys: "M", action: t("ghost.tp.fullscreen") }] : []),
@@ -948,11 +948,28 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
         ) : !win || totalChars === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-6 text-center">
             <div className="max-w-md" data-testid="tp-empty">
-              <p className="font-display text-lg font-semibold">{t("tp.emptyTitle")}</p>
-              <p className="mt-2 text-sm text-muted-foreground">{t("tp.emptyBody")}</p>
-              <Button variant="outline" size="sm" className="mt-4" onClick={onClose}>
-                {t("tp.backToReader")}
-              </Button>
+              {/* EPUB/texto nunca es «escaneado»: el consejo OCR solo vale para PDF-imagen */}
+              <p className="font-display text-lg font-semibold">
+                {getPageBlocks ? t("tp.emptyEpubTitle") : t("tp.emptyTitle")}
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {getPageBlocks ? t("tp.emptyEpubBody") : t("tp.emptyBody")}
+              </p>
+              <div className="mt-4 flex items-center justify-center gap-2">
+                {getPageBlocks && pageNum < numPages && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onGoToPage(pageNum + 1)}
+                    data-testid="tp-empty-next"
+                  >
+                    {t("tp.nextPage")}
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" onClick={onClose}>
+                  {t("tp.backToReader")}
+                </Button>
+              </div>
             </div>
           </div>
         ) : (

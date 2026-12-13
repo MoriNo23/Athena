@@ -8,7 +8,16 @@ import { useBookExtras } from "@/hooks/use-book-extras";
 import { searchSynopsis } from "@/lib/book-metadata";
 import { useBookMilestones } from "@/hooks/use-book-milestones";
 import { useReadingSession } from "@/hooks/use-reading-session";
-import { useFinishBadge } from "@/hooks/use-finish-badge";
+import { useFinishBadge, type FinishBadgeInfo } from "@/hooks/use-finish-badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { useMilestoneCelebration } from "@/hooks/use-milestone-celebration";
 import { usePeekGesture } from "@/hooks/use-peek-gesture";
 import { useImmerseHint } from "@/hooks/use-immerse-hint";
@@ -43,7 +52,7 @@ import { useI18n, formatDate } from "@/lib/i18n";
 import { useEpubBook } from "@/hooks/use-epub-book";
 import { epubPageText, type EpubPage } from "@/core/epub";
 import type { TeleprompterBlock } from "@/core/teleprompter";
-import { clampTeleprompterFontScale, archivoUrlDe, TELEPROMPTER_FONT_STEP } from "@/core/types";
+import { BADGE_TIERS, clampTeleprompterFontScale, archivoUrlDe, TELEPROMPTER_FONT_STEP } from "@/core/types";
 import type { BookDTO } from "@/core/types";
 import type { RailPosition } from "@/core/types";
 import type { BookWithSessions } from "@/hooks/use-library-books";
@@ -320,11 +329,14 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
     };
   }, [book.id, book.title, book.author, extras.synopsis, patchExtras]);
 
+  // Pantalla de fin persistente (F15): el toast se va, el cierre se queda.
+  const [finishSheet, setFinishSheet] = useState<FinishBadgeInfo | null>(null);
   const { registerFinish } = useFinishBadge({
     bookId: book.id,
     bookTitle: book.title,
     bookRef,
     onBookChange,
+    onBadge: setFinishSheet,
   });
 
   const handleFinish = useCallback(() => {
@@ -587,7 +599,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
   // vez POR DISPOSITIVO que el chrome se esconde solo, cómo vuelve. El encendido
   // es solo por auto-ocultado de inactividad — el mensaje «mover el mouse»
   // sería falso si la UI la escondió la tecla (ahí el mouse no despierta).
-  const immerseHint = useImmerseHint(chromeHidden, hiddenByKeyRef);
+  const immerseHint = useImmerseHint(chromeHidden, hiddenByKeyRef, `riel-immerse-hint-${book.id}`);
   // Pista de inmersión según el puntero real: en táctil «mover el mouse» es
   // un consejo imposible — el tap es el que despierta el chrome (hook).
   const coarsePointer = useMemo(
@@ -677,13 +689,15 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
   const railNode = (
     <RailBar
       totalPages={numPages}
-      currentPage={pageNum}
+      currentPage={numPages > 0 ? Math.min(pageNum, numPages) : pageNum}
       settings={{ ...rail, segments }}
       onSeek={silentJumpTo}
     />
   );
 
-  const pct = numPages > 0 ? Math.round((pageNum / numPages) * 100) : 0;
+  // Clampear: pageNum puede venir en unidades de libro contra páginas
+  // virtuales EPUB (o de una edición anterior más larga) — un % >100 miente.
+  const pct = numPages > 0 ? Math.min(100, Math.max(0, Math.round((pageNum / numPages) * 100))) : 0;
   const sessionMin = Math.floor(sessionSeconds / 60);
   // «Hoy» de ESTE libro (base de montaje + contador vivo) contra su meta efectiva:
   // la meta propia del libro manda; sin ella, el mínimo global de ajustes.
@@ -1013,6 +1027,46 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
         isFullscreen={isFullscreen}
         entries={readerGhostEntries}
       />
+
+      {/* Cierre de libro: pantalla persistente, no un toast que se va */}
+      <Dialog open={finishSheet !== null} onOpenChange={(o) => !o && setFinishSheet(null)}>
+        <DialogContent className="sm:max-w-md" data-testid="finish-sheet">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">
+              {finishSheet?.kind === "pending"
+                ? t("fb.pendingTitle")
+                : t(finishSheet?.kind === "upgraded" ? "fb.upgradedTitle" : "fb.earnedTitle", {
+                    tier: t(`badge.${(BADGE_TIERS[finishSheet?.tier ?? 1] ?? BADGE_TIERS[1]).key}`),
+                  })}
+            </DialogTitle>
+            <DialogDescription>
+              {finishSheet?.kind === "pending"
+                ? t("fb.pendingBody")
+                : t(finishSheet?.kind === "upgraded" ? "fb.upgradedBody" : "fb.earnedBody", {
+                    title: book.title,
+                    n: finishSheet?.readings ?? 1,
+                  })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            {finishSheet?.kind === "pending" ? (
+              <Button
+                onClick={() => {
+                  setFinishSheet(null);
+                  onBack();
+                }}
+                data-testid="finish-sheet-library"
+              >
+                {t("fb.sheetLibrary")}
+              </Button>
+            ) : (
+              <Button onClick={() => setFinishSheet(null)} data-testid="finish-sheet-continue">
+                {t("fb.sheetContinue")}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Indicador sutil de guardado */}
       {busy && (
