@@ -1,7 +1,7 @@
 {
   "name": "athena",
-  "version": "2.1.23",
-  "description": "Finish your books. Local-first reading app with a progress rail, streaks, finish badges and a letter-by-letter teleprompter mode.",
+  "version": "2.1.24",
+  "description": "Finish your books. Local-first reading app with a progress rail, streaks, finish badges and focus/sweep teleprompter modes.",
   "private": true,
   "scripts": {
     "dev": "ATHENA_MODO=offline node scripts/dev.mjs",
