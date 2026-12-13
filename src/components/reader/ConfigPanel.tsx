@@ -52,7 +52,7 @@ import { RESERVED_HOTKEYS } from "@/hooks/use-reader-hotkeys";
 import type { BookPatch } from "@/hooks/use-book-milestones";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LanguageMenu } from "@/components/library/LanguageMenu";
-import { Bell, BookMarked, Check, Eye, EyeOff, Keyboard, LayoutPanelLeft, MonitorPlay, Palette, Sparkles, Target } from "lucide-react";
+import { Bell, BookMarked, Check, ChevronDown, Eye, EyeOff, Keyboard, LayoutPanelLeft, MonitorPlay, Palette, Sparkles, Target } from "lucide-react";
 
 interface ConfigPanelProps {
   open: boolean;
@@ -182,11 +182,12 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
 
         <div className="grid gap-7 px-4 pb-10">
           {/* ---------- Apariencia ---------- */}
-          <section aria-label={t("config.appearanceAria")}>
-            <div className="mb-3 flex items-center gap-2">
+          <details aria-label={t("config.appearanceAria")} className="group" open>
+            <summary className="mb-3 flex cursor-pointer list-none items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
               <Palette className="h-4 w-4 text-primary" />
               <h3 className="text-sm font-semibold uppercase tracking-wide">{t("config.appearance")}</h3>
-            </div>
+              <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium">{t("config.theme")}</p>
@@ -205,14 +206,15 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
               </div>
               <LanguageMenu />
             </div>
-          </section>
+          </details>
 
           {/* ---------- El riel ---------- */}
-          <section aria-label={t("config.railAria")}>
-            <div className="mb-3 flex items-center gap-2">
+          <details aria-label={t("config.railAria")} className="group" open>
+            <summary className="mb-3 flex cursor-pointer list-none items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
               <LayoutPanelLeft className="h-4 w-4 text-primary" />
               <h3 className="text-sm font-semibold uppercase tracking-wide">{t("config.rail")}</h3>
-            </div>
+              <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
 
             <div className="grid gap-5">
               {/* --- Hitos individuales de este libro --- */}
@@ -348,16 +350,17 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                 />
               </div>
             </div>
-          </section>
+          </details>
 
           <Separator />
 
           {/* ---------- Comodidad visual ---------- */}
-          <section aria-label={t("config.comfortAria")}>
-            <div className="mb-3 flex items-center gap-2">
+          <details aria-label={t("config.comfortAria")} className="group" open>
+            <summary className="mb-3 flex cursor-pointer list-none items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
               <Eye className="h-4 w-4 text-primary" />
               <h3 className="text-sm font-semibold uppercase tracking-wide">{t("config.comfort")}</h3>
-            </div>
+              <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
 
             <div className="grid gap-5">
               <div className="grid gap-2">
@@ -428,16 +431,17 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                 </div>
               </div>
             </div>
-          </section>
+          </details>
 
           <Separator />
 
           {/* ---------- Hábito ---------- */}
-          <section aria-label={t("config.habitAria")}>
-            <div className="mb-3 flex items-center gap-2">
+          <details aria-label={t("config.habitAria")} className="group">
+            <summary className="mb-3 flex cursor-pointer list-none items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
               <Target className="h-4 w-4 text-primary" />
               <h3 className="text-sm font-semibold uppercase tracking-wide">{t("config.habit")}</h3>
-            </div>
+              <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
 
             {/* --- Meta propia de este libro (espejo del control de hitos) --- */}
             <BookGoalCard book={book} globalGoal={dailyGoal} onPatchBook={onPatchBook} />
@@ -536,16 +540,17 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                 </>
               )}
             </div>
-          </section>
+          </details>
 
           <Separator />
 
           {/* ---------- Teleprompter ---------- */}
-          <section aria-label={t("config.teleprompterAria")}>
-            <div className="mb-3 flex items-center gap-2">
+          <details aria-label={t("config.teleprompterAria")} className="group">
+            <summary className="mb-3 flex cursor-pointer list-none items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
               <MonitorPlay className="h-4 w-4 text-primary" />
               <h3 className="text-sm font-semibold uppercase tracking-wide">{t("config.teleprompter")}</h3>
-            </div>
+              <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
 
             <div className="grid gap-5">
               {/* velocidad DIRECTA: sin presets, la dueña manda (24-10) */}
@@ -746,7 +751,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                 )}
               </div>
             </div>
-          </section>
+          </details>
         </div>
       </SheetContent>
     </Sheet>
