@@ -6,6 +6,11 @@
 
 <!-- Concrete steps: commands, pages, expected results. -->
 
+## Evidence
+
+<!-- Numbers, screenshots or measurements — not adjectives. Required when
+reading UI changes: desktop + APK. Delete this section only for docs/tooling. -->
+
 ## Checklist
 
 - [ ] `bunx tsc --noEmit` passes
