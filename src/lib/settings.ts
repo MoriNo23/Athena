@@ -89,6 +89,7 @@ const defaultSettings: AppSettings = {
     fondoFiltro: TELEPROMPTER_FONDO_FILTRO_DEFAULT,
     tarjetasPorFrase: true,
     headingStyle: "coreografiados",
+    guideStyle: "karaoke",
     pausaImagen: true, // P2: el teleprompter se detiene a mostrar las figuras
     imagenHoldMs: TELEPROMPTER_IMAGEN_HOLD_DEFAULT,
     descansoMin: 0, // aviso de descanso: apagado por defecto (la dueña decide)
@@ -274,7 +275,7 @@ export const useSettings = create<SettingsStore>()(
     },
     {
       name: "riel-settings-v1",
-      version: 17,
+      version: 18,
       migrate: migrateSettings,
       // el vocabulario no persiste aquí: es data, vive en la BD (change
       // cfg-y-biblioteca-por-carpeta); el localStorage queda como caché de
@@ -484,6 +485,9 @@ function teleprompterMigrado(viejo: unknown): typeof defaultSettings.teleprompte
   delete out.flujoContinuo; // jubilado: el cruce ya no se anuncia, sin opción
   if (out.headingStyle !== "coreografiados" && out.headingStyle !== "texto") {
     out.headingStyle = "coreografiados";
+  }
+  if (out.guideStyle !== "karaoke" && out.guideStyle !== "foco") {
+    out.guideStyle = "karaoke";
   }
   return out as unknown as typeof defaultSettings.teleprompter;
 }

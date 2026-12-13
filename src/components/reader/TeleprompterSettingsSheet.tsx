@@ -170,6 +170,34 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
             </div>
           </div>
           <div className="grid gap-2">
+            <div>
+              <Label className="text-xs">{t("tp.sheet.guideStyle")}</Label>
+              <p className="text-[11px] text-muted-foreground">{t("tp.sheet.guideStyleHint")}</p>
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("tp.sheet.guideStyle")}>
+              <Button
+                size="sm"
+                variant={tpSet.guideStyle !== "foco" ? "default" : "outline"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setTeleprompter({ guideStyle: "karaoke" })}
+                aria-pressed={tpSet.guideStyle !== "foco"}
+                data-testid="tp-sheet-guide-karaoke"
+              >
+                {t("tp.sheet.guideKaraoke")}
+              </Button>
+              <Button
+                size="sm"
+                variant={tpSet.guideStyle === "foco" ? "default" : "outline"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setTeleprompter({ guideStyle: "foco" })}
+                aria-pressed={tpSet.guideStyle === "foco"}
+                data-testid="tp-sheet-guide-foco"
+              >
+                {t("tp.sheet.guideFoco")}
+              </Button>
+            </div>
+          </div>
+          <div className="grid gap-2">
             <div className="flex items-center justify-between">
               <Label className="text-xs">{t("config.tpFont")}</Label>
               <span className="text-xs font-medium tabular-nums text-foreground">
