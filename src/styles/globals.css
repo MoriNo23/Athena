@@ -1302,7 +1302,7 @@ html:not(.dark) .athena-hero .seal-glow {
    ilegible (~1.5:1): la tinta baja a su valor medido ≥4.5:1 sobre el tinte */
 html:not(.dark) .badge-chip.tier-bronce { color: oklch(0.47 0.1 60); }
 html:not(.dark) .badge-chip.tier-plata { color: oklch(0.52 0.01 95); }
-html:not(.dark) .badge-chip.tier-oro { color: oklch(0.55 0.12 85); }
+html:not(.dark) .badge-chip.tier-oro { color: oklch(0.52 0.12 85); }
 html:not(.dark) .badge-chip.tier-diamante { color: oklch(0.5 0.06 205); }
 
 /* Fuente de lectura elegida por el lector: el atributo lo pone la raíz del
