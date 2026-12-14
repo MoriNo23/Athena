@@ -295,6 +295,7 @@ export const pt: Record<string, string> = {
   "rv.loadingPage": "carregando página…",
 
   // ---------- visor EPUB ----------
+  "rail.pageAria": "Progresso: página {n} de {m}",
   "epub.opening": "Abrindo o livro…",
   "epub.viewport": "Visor do livro",
   "epub.page": "Página {n}",
@@ -648,6 +649,9 @@ export const pt: Record<string, string> = {
   "ghost.reader.fitOptimal": "zoom ideal",
   "ghost.reader.fullscreen": "tela cheia",
   "ghost.reader.hideUi": "ocultar ou mostrar a interface",
+  "ghost.reader.rail": "saltar com o trilho (Tab até ele, depois ←/→)",
+  "ghost.reader.peekKey": "Toque ↑",
+  "ghost.reader.peek": "folhear páginas (arraste da borda inferior)",
   "ghost.tp.next": "avançar um passo",
   "ghost.tp.rewind": "voltar um passo",
   "ghost.tp.page": "mudar de página",

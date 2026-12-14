@@ -298,7 +298,7 @@ export function PdfViewport({
       {loading ? (
         <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
           <Loader2 className="h-7 w-7 animate-spin text-primary" />
-          <p className="text-sm">Abriendo el libro…</p>
+          <p className="text-sm">{t("epub.opening")}</p>
         </div>
       ) : (
         <div
