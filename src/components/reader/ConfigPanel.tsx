@@ -333,6 +333,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                   id="labels-switch"
                   checked={rail.showLabels}
                   onCheckedChange={(v) => setRail({ showLabels: v })}
+                  aria-label={t("config.showNumbers")}
                 />
               </div>
 
@@ -347,6 +348,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                   id="celebrate-switch"
                   checked={rail.celebrate}
                   onCheckedChange={(v) => setRail({ celebrate: v })}
+                  aria-label={t("config.celebrate")}
                 />
               </div>
             </div>
@@ -400,6 +402,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                     id="immersion-switch"
                     checked={immersion.enabled}
                     onCheckedChange={(v) => setImmersion({ enabled: v })}
+                    aria-label={t("config.immersion")}
                     data-testid="immersion-switch"
                   />
                 </div>
@@ -410,6 +413,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook }: ConfigPan
                     </Label>
                     <Button
                       id="toggle-key-button"
+                      aria-label={`${t("config.toggleKey")}: ${capturing ? t("config.pressKey") : keyLabel(immersion.toggleKey)}`}
                       variant={capturing ? "default" : "outline"}
                       size="sm"
                       className="h-11 min-w-16 tabular-nums sm:h-7"

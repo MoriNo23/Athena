@@ -28,6 +28,7 @@ export function StreakCalendar({ state, today }: { state: StreakState; today: Da
     weekdayFmt.format(new Date(2024, 0, 1 + i)).toUpperCase()
   );
 
+  let readThisMonth = 0;
   const cells: React.ReactNode[] = [];
   for (let b = 0; b < blanks; b++) cells.push(<span key={`b${b}`} aria-hidden="true" />);
   for (let d = 1; d <= daysInMonth; d++) {
@@ -37,7 +38,7 @@ export function StreakCalendar({ state, today }: { state: StreakState; today: Da
     const isFuture = date.getTime() > todayStart;
     const frozen = state.frozenDays.has(key);
     const read = state.readDays.has(key);
-    const status = frozen ? t("streak.frozen") : read ? t("streak.read") : isFuture ? "" : t("streak.missed");
+    if (read && !isFuture) readThisMonth++;
     const base =
       "flex aspect-square items-center justify-center rounded-full text-sm tabular-nums";
     const ring = isToday ? "ring-2 ring-primary ring-inset" : "";
@@ -45,10 +46,7 @@ export function StreakCalendar({ state, today }: { state: StreakState; today: Da
       <span
         key={key}
         data-frozen={frozen || undefined}
-        tabIndex={0}
-        aria-label={status ? `${d} · ${status}` : `${d}`}
-        title={status || undefined}
-        className={`${base} relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${ring} ${
+        className={`${base} relative ${ring} ${
           frozen
             ? "border border-primary/60 bg-primary/20 text-primary"
             : read
@@ -90,7 +88,10 @@ export function StreakCalendar({ state, today }: { state: StreakState; today: Da
           </span>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-1.5">{cells}</div>
+      {/* El grid es decorativo (31 paradas de tab no informan): el resumen en
+          texto cuenta el mes para lectores de pantalla; la leyenda sigue visible. */}
+      <p className="sr-only">{t("streak.monthSummary", { n: readThisMonth })}</p>
+      <div className="grid grid-cols-7 gap-1.5" aria-hidden="true">{cells}</div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <Flame className="h-3.5 w-3.5 text-primary" aria-hidden="true" /> {t("streak.read")}

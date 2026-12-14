@@ -189,6 +189,29 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
   /** P4: ajustes del teleprompter DENTRO del modo (tecla A) */
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  // Hint táctil una sola vez (sin teclado no hay cómo descubrir los gestos:
+  // tap pausa, arrastrar arriba relee). Se descarta al primer tap o a los 8 s.
+  const [touchHint, setTouchHint] = useState<boolean>(() => {
+    try {
+      return window.matchMedia("(pointer: coarse)").matches && !localStorage.getItem("tp-touch-hint");
+    } catch {
+      return false;
+    }
+  });
+  const dismissTouchHint = useCallback(() => {
+    setTouchHint(false);
+    try {
+      localStorage.setItem("tp-touch-hint", "1");
+    } catch {
+      /* noop */
+    }
+  }, []);
+  useEffect(() => {
+    if (!touchHint) return;
+    const id = window.setTimeout(dismissTouchHint, 8000);
+    return () => window.clearTimeout(id);
+  }, [touchHint, dismissTouchHint]);
+
   // Aviso de página leída: cuando el contador de hoy sube, una píldora efímera
   // lo confirma. No captura el puntero, no mueve el texto y no pausa el flujo.
   const [prevToday, setPrevToday] = useState(todayPages);
@@ -912,6 +935,7 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
           gestoRef.current = null;
           if (!g) return;
           if (esTap(g, e.clientX, e.clientY, e.timeStamp)) {
+            dismissTouchHint();
             // mismo contrato que la barra espaciadora: en el corte de página
             // (pageDone) el tap CRUZA como el botón; fuera de él, pausa/reanuda
             if (pageDone || bookDone) forward();
@@ -1007,6 +1031,13 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
           cabecera (peticion de la duena: armonia arriba y abajo). En el centro,
           pausa/reanudar GRANDE: en el APK es el gesto del día a día y el botón
           pequeño de la cabecera se quedaba corto para el pulgar (44 px+). */}
+      {touchHint && win && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-24 z-30 flex justify-center px-5" data-testid="tp-touch-hint">
+          <span className="rounded-full border border-primary/40 bg-card/95 px-4 py-1.5 text-xs font-medium shadow-lg">
+            {t("tp.touchHint")}
+          </span>
+        </div>
+      )}
       <div className="tp-chrome tp-footer absolute inset-x-0 bottom-0 z-20 flex items-center justify-center gap-2 px-5 pb-4">
         <Button
           variant="outline"
