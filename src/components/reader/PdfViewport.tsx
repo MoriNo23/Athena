@@ -310,9 +310,10 @@ export function PdfViewport({
           )}
         >
           <div className="relative page-frame rounded-sm" style={{ filter: cssFilter === "none" ? undefined : cssFilter }}>
-            <canvas ref={canvasRef} className="block rounded-sm bg-white" aria-label={`Página ${pageNum}`} />
-            {/* Capa de texto invisible: habilita selección de palabras (diccionario) */}
-            <div ref={textLayerRef} className="textLayer" aria-hidden />
+            <canvas ref={canvasRef} className="block rounded-sm bg-white" aria-hidden="true" />
+            {/* Capa de texto: selección de palabras (diccionario) y texto del
+                lector de pantalla en modo página (fuera de aria-hidden) */}
+            <div ref={textLayerRef} className="textLayer" />
 
             <OcrOverlay
               ocrActive={ocr.ocrActive}

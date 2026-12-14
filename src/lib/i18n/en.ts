@@ -759,6 +759,7 @@ export const en: Record<string, string> = {
   "scan.body": "This page is an image (no digital text). Press the “OCR” button over the page to recognize its text: you'll be able to select words, copy them and look them up in the dictionary.",
   "lib.errorTitle": "Error",
   "lib.errorBody": "Couldn't load the library",
+  "lib.retryLoad": "Try again",
   "lib.lockTitle": "Library locked",
   "lib.lockBody": "This library is protected with a password. Enter it to continue.",
   "lib.lockPlaceholder": "Password",

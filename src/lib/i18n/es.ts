@@ -760,6 +760,7 @@ export const es: Record<string, string> = {
   "scan.body": "Esta página es una imagen (sin texto digital). Pulsa el botón «OCR» sobre la página para reconocer su texto: podrás seleccionar palabras, copiarlas y buscarlas en el diccionario.",
   "lib.errorTitle": "Error",
   "lib.errorBody": "No se pudo cargar la biblioteca",
+  "lib.retryLoad": "Reintentar",
   "lib.lockTitle": "Biblioteca bloqueada",
   "lib.lockBody": "Esta biblioteca está protegida con contraseña. Introdúcela para continuar.",
   "lib.lockPlaceholder": "Contraseña",
