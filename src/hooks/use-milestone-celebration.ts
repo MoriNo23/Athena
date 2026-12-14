@@ -58,7 +58,7 @@ function celebrateMilestone(opts: {
   toast: ReturnType<typeof useToast>["toast"];
   t: Translator;
 }) {
-  const { finished, page, numPages, segments, passedNow, bookTitle, t } = opts;
+  const { finished, page, numPages, segments, passedNow, t } = opts;
   if (finished) {
     // Sin toast: la hoja de cierre (insignia) es la confirmación tranquila;
     // aquí solo va la salva de confeti — una señal por cosa.
