@@ -1088,6 +1088,21 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
         </Button>
         <span className="ml-2 hidden text-xs text-muted-foreground sm:inline">{t("tp.hint")}</span>
       </div>
+
+      {/* Salida siempre visible: con el chrome inmerso, salir no depende de
+          adivinar un gesto ni de la tecla Escape */}
+      {uiHidden && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-40 h-10 w-10 border border-border/60 bg-card/70 backdrop-blur"
+          onClick={onClose}
+          aria-label={t("tp.exitAria")}
+          data-testid="tp-close-immersed"
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      )}
     </div>
   );
 });

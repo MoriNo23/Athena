@@ -53,7 +53,8 @@ export function StreakCalendar({ state, today }: { state: StreakState; today: Da
               ? "bg-primary font-semibold text-primary-foreground"
               : isFuture
                 ? "text-muted-foreground/70"
-                : "text-muted-foreground"
+                : // círculo tenue como en los días leídos: hoy no parece 3× mayor
+                  "bg-muted/60 text-muted-foreground"
         }`}
       >
         {/* el número siempre se lee; la llama es insignia, no sustituto */}

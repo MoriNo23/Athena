@@ -146,7 +146,7 @@
   --secondary: oklch(0.27 0.015 75);
   --secondary-foreground: oklch(0.93 0.008 85);
   --muted: oklch(0.25 0.012 75);
-  --muted-foreground: oklch(0.7 0.015 80);
+  --muted-foreground: oklch(0.76 0.015 80);
   --accent: oklch(0.29 0.018 75);
   --accent-foreground: oklch(0.93 0.008 85);
   --destructive: oklch(0.65 0.19 25);
@@ -1266,6 +1266,22 @@ html:not(.dark) .athena-hero .seal-glow {
   background: linear-gradient(135deg, oklch(0.72 0.09 210), oklch(0.95 0.035 200));
   box-shadow: 0 0 22px oklch(0.85 0.07 200 / 48%), 0 2px 6px oklch(0 0 0 / 40%);
 }
+/* Movimiento reducido global: la cascada fade-up de la biblioteca, el
+   shimmer y el hover-lift no bailan si el sistema pide calma (el
+   teleprompter y el confeti ya lo respetaban por su cuenta) */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .shimmer {
+    animation: none;
+  }
+  .brutal-hover {
+    transition: none;
+  }
+  .brutal-hover:hover {
+    transform: none;
+  }
+}
+
 /* Chip de tier compacto para las tarjetas de la biblioteca */
 .badge-chip {
   display: inline-flex;
@@ -1282,6 +1298,12 @@ html:not(.dark) .athena-hero .seal-glow {
 .badge-chip.tier-plata { background: oklch(0.85 0.008 95 / 14%); border-color: oklch(0.85 0.008 95 / 40%); color: oklch(0.9 0.006 95); }
 .badge-chip.tier-oro { background: oklch(0.8 0.13 85 / 16%); border-color: oklch(0.8 0.13 85 / 45%); color: oklch(0.85 0.13 88); }
 .badge-chip.tier-diamante { background: oklch(0.85 0.06 200 / 14%); border-color: oklch(0.85 0.06 200 / 45%); color: oklch(0.88 0.06 205); }
+/* En mañana de mármol los tintes casi blancos dejan el texto de tier
+   ilegible (~1.5:1): la tinta baja a su valor medido ≥4.5:1 sobre el tinte */
+html:not(.dark) .badge-chip.tier-bronce { color: oklch(0.47 0.1 60); }
+html:not(.dark) .badge-chip.tier-plata { color: oklch(0.52 0.01 95); }
+html:not(.dark) .badge-chip.tier-oro { color: oklch(0.55 0.12 85); }
+html:not(.dark) .badge-chip.tier-diamante { color: oklch(0.5 0.06 205); }
 
 /* Fuente de lectura elegida por el lector: el atributo lo pone la raíz del
    lector (ReaderView) para que SSR y cliente coincidan desde el primer trazo. */
