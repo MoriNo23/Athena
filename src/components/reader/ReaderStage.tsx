@@ -42,7 +42,7 @@ export function ReaderStage({
 }: ReaderStageProps) {
   const { t } = useI18n();
   return (
-    <main className="papel-pergamino relative min-h-0 min-w-0 flex-1 bg-[var(--reader-bg)]">
+    <div className="papel-pergamino relative min-h-0 min-w-0 flex-1 bg-[var(--reader-bg)]">
       {error ? (
         <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
           <BookOpen className="h-8 w-8 text-muted-foreground" />
@@ -85,6 +85,6 @@ export function ReaderStage({
           {t("stage.pauseBanner")}
         </button>
       )}
-    </main>
+    </div>
   );
 }

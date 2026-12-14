@@ -84,6 +84,7 @@ export const en: Record<string, string> = {
   "lib.dropChoose": "choose a file",
   "lib.dropPost": " · your progress saves itself",
   "lib.emptyTitle": "Your library is empty",
+  "lib.yourBooks": "Your books",
   "lib.emptyBody":
     "Upload your first PDF or EPUB and split it into segments: you'll see the rail fill with every page, milestones worth celebrating, and a finish date at your own pace. Starting is the hard part; the rail does the rest.",
   "lib.newBook": "New book on the rail",

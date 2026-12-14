@@ -374,6 +374,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
 
       {/* ---- Biblioteca ---- */}
       <section>
+        <h2 className="sr-only">{t("lib.yourBooks")}</h2>
         {books === null ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {Array.from({ length: 4 }).map((_, i) => (

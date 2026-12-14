@@ -148,12 +148,12 @@ export function ReaderHeader({
           </Button>
         </Tip>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-display text-sm font-semibold leading-tight">
+          <h1 className="truncate font-display text-base font-semibold leading-tight">
             {book.title}
-          </h2>
+          </h1>
           <p className="truncate text-xs text-muted-foreground">
             {book.author || "—"}
-            {etaLabel && <span className="text-foreground/80"> · {etaLabel}</span>}
+            {etaLabel && <span> · {etaLabel}</span>}
           </p>
         </div>
 
@@ -226,10 +226,10 @@ export function ReaderHeader({
                 </DropdownMenuItem>
               </>
             )}
-            <DropdownMenuSeparator className="sm:hidden" />
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() => onSyncOpenChange(true)}
-              className="gap-2 sm:hidden"
+              className="gap-2"
               data-testid="sync-open-menu"
             >
               <History className="h-4 w-4" />
@@ -325,8 +325,9 @@ export function ReaderHeader({
           </Tip>
 
           {/* Sincronizar progreso: lo leía en otro lado (papel/otra app).
-              En móvil vive en el menú «⋯» — la fila no da para más. */}
-          <div className="hidden items-center sm:flex">
+              Vive en el menú «⋯» en TODOS los anchos (componente montado
+              pero oculto: el popover se abre desde el ítem del menú) */}
+          <div className="hidden">
             <SyncProgressPopover
               open={syncOpen}
               onOpenChange={onSyncOpenChange}

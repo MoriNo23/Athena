@@ -84,6 +84,7 @@ export const pt: Record<string, string> = {
   "lib.dropChoose": "escolha um arquivo",
   "lib.dropPost": " · seu progresso se salva sozinho",
   "lib.emptyTitle": "Sua biblioteca está vazia",
+  "lib.yourBooks": "Seus livros",
   "lib.emptyBody":
     "Envie seu primeiro PDF ou EPUB e divida-o em trechos: você verá o trilho encher a cada página, marcos celebrados e uma data de término no seu ritmo. Começar é a parte difícil; o trilho faz o resto.",
   "lib.newBook": "Novo livro no trilho",

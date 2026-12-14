@@ -84,6 +84,7 @@ export const es: Record<string, string> = {
   "lib.dropChoose": "elige un archivo",
   "lib.dropPost": " · tu progreso se guarda solo",
   "lib.emptyTitle": "Tu biblioteca está vacía",
+  "lib.yourBooks": "Tus libros",
   "lib.emptyBody":
     "Sube tu primer PDF o EPUB y divídelo en tramos: verás el riel llenarse a cada página, hitos que se celebran y una fecha de finalización a tu ritmo. Empezar es la parte difícil; el riel hace el resto.",
   "lib.newBook": "Nuevo libro en el riel",
