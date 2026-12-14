@@ -614,17 +614,18 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
                 placeholder={t("lib.folderPlaceholder")}
                 className="font-mono text-sm"
                 aria-invalid={carpetaDraft.trim() !== "" && !/^[/~]/.test(carpetaDraft.trim())}
+                aria-describedby={carpetaDraft.trim() !== "" && !/^[/~]/.test(carpetaDraft.trim()) ? "folder-path-error" : "folder-path-hint"}
                 data-testid="folder-input"
               />
               <p className="text-xs text-muted-foreground">
                 {carpetaActual ? t("lib.folderCurrent", { path: carpetaActual }) : t("lib.folderNone")}
               </p>
               {carpetaDraft.trim() !== "" && !/^[/~]/.test(carpetaDraft.trim()) ? (
-                <p className="text-xs font-medium text-destructive" role="alert">
+                <p id="folder-path-error" className="text-xs font-medium text-destructive" role="alert">
                   {t("lib.folderPathError")}
                 </p>
               ) : (
-                <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
+                <p id="folder-path-hint" className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
               )}
             </div>
           </div>
@@ -669,14 +670,15 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
               placeholder={t("lib.relinkPlaceholder")}
               className="font-mono text-sm"
               aria-invalid={relinkDraft.trim() !== "" && !/^[/~]/.test(relinkDraft.trim())}
+              aria-describedby={relinkDraft.trim() !== "" && !/^[/~]/.test(relinkDraft.trim()) ? "relink-path-error" : "relink-path-hint"}
               data-testid="relink-input"
             />
             {relinkDraft.trim() !== "" && !/^[/~]/.test(relinkDraft.trim()) ? (
-              <p className="text-xs font-medium text-destructive" role="alert">
+              <p id="relink-path-error" className="text-xs font-medium text-destructive" role="alert">
                 {t("lib.folderPathError")}
               </p>
             ) : (
-              <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
+              <p id="relink-path-hint" className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
             )}
           </div>
           <DialogFooter>

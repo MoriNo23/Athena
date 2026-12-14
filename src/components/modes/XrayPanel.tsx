@@ -103,7 +103,7 @@ export function XrayPanel({ extras, onPatch, goToPage, pageNum }: ModePanelProps
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-6 w-6 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive"
+                    className="h-6 w-6 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive"
                     onClick={() => remove(c.id)}
                     aria-label={t("xray.deleteCard", { name: c.name })}
                   >

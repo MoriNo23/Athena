@@ -1271,10 +1271,15 @@ html:not(.dark) .athena-hero .seal-glow {
    teleprompter y el confeti ya lo respetaban por su cuenta) */
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
-  .shimmer {
+  .shimmer,
+  .spoiler-reveal,
+  .dict-pop,
+  .animate-spin {
     animation: none;
   }
-  .brutal-hover {
+  .brutal-hover,
+  .tp-img img,
+  .today-ring-fg {
     transition: none;
   }
   .brutal-hover:hover {
