@@ -85,6 +85,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
   const dailyGoal = useSettings((s) => s.reading.dailyGoal);
   const setReading = useSettings((s) => s.setReading);
   const streakReminderTime = useSettings((s) => s.reading.streakReminderTime);
+  const epubContinuous = useSettings((s) => s.reading.epubContinuous);
   const { toast } = useToast();
   const [reminderDraft, setReminderDraft] = useState(streakReminderTime ?? "20:00");
   const [goalDraft, setGoalDraft] = useState<string | null>(null);
@@ -438,6 +439,19 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
               <p className="text-xs text-muted-foreground">
                 {t("config.dailyGoalHint")} (1–500)
               </p>
+            </div>
+
+            {/* --- Vista continua EPUB (opt-in): todo el libro en un scroll --- */}
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between">
+                <Label>{t("config.epubContinuous")}</Label>
+                <Switch
+                  checked={epubContinuous}
+                  onCheckedChange={(v) => setReading({ epubContinuous: v })}
+                  aria-label={t("config.epubContinuous")}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">{t("config.epubContinuousHint")}</p>
             </div>
 
             {/* --- Aviso de racha (Android): la hora la elige la dueña --- */}

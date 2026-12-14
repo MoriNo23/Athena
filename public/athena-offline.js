@@ -83,7 +83,7 @@
       lang: "es",
       rail: { position: "left", segments: 10, theme: "egeo", showLabels: true, celebrate: true },
       filters: { preset: "auto", brightness: 100, contrast: 100, sepia: 0, saturate: 100, warmth: 0, invert: 0 },
-      reading: { dailyGoal: 20, scrollStepPct: 40, wheelBoost: 1, font: "literata", streakReminderTime: null },
+      reading: { dailyGoal: 20, scrollStepPct: 40, wheelBoost: 1, font: "literata", streakReminderTime: null, epubContinuous: false },
       immersion: { enabled: true, idleSeconds: 4, toggleKey: "h" },
       teleprompter: {
         wps: 2.5, instante: false, sound: true, auto: false, fontScale: 1,
@@ -824,6 +824,7 @@
       if (typeof rd.streakReminderTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(rd.streakReminderTime)) {
         rd.streakReminderTime = null;
       }
+      rd.epubContinuous = rd.epubContinuous === true;
       settings.reading = rd;
       return {
         settings: settings,

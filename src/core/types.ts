@@ -248,6 +248,8 @@ export interface ReadingSettings {
   font: ReadingFont;
   /** hora del aviso de racha en Android ("HH:MM"); null = apagado */
   streakReminderTime: string | null;
+  /** EPUB en vista continua (todo el libro en un desplazamiento); solo EPUB */
+  epubContinuous: boolean;
 }
 
 /** Modo inmersión: la interfaz se desvanece si el mouse queda quieto */
