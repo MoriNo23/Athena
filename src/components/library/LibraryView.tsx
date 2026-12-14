@@ -26,6 +26,8 @@ import { EditBookDialog } from "@/components/library/EditBookDialog";
 import { BookCard } from "@/components/library/BookCard";
 import { LibraryConfirmDialogs } from "@/components/library/LibraryConfirmDialogs";
 import { useLibraryBooks } from "@/hooks/use-library-books";
+import { LanguageMenu } from "@/components/library/LanguageMenu";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { useBookUpload } from "@/hooks/use-book-upload";
 import { useBookActions } from "@/hooks/use-book-actions";
 import { formatMinutes } from "@/core/reading";
@@ -333,6 +335,8 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
             </div>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <LanguageMenu compact />
+            <ThemeToggle />
             <Button size="lg" variant="outline" className="gap-2" onClick={() => void abrirCarpeta()} data-testid="lib-carpeta">
               <FolderOpen className="h-5 w-5" /> {t("lib.folder")}
             </Button>

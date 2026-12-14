@@ -27,8 +27,8 @@ function useMounted(): boolean {
 }
 
 /** Menú «⋯» del hero de la biblioteca: copia de la casa (solo APK), teclas y
- *  «Reiniciar todo el progreso». Idioma y tema viven en UNA sola casa — los
- *  ajustes de lectura del lector (F9): aquí ya no se duplican. */
+ *  «Reiniciar todo el progreso». Idioma y tema viven junto a este menú en el
+ *  hero (mismos componentes que en el lector) — sin abrir un libro. */
 export function HeroMenu({ onResetAll }: { onResetAll: () => void }) {
   const { t } = useI18n();
   const mounted = useMounted();
