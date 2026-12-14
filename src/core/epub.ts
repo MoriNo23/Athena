@@ -189,6 +189,22 @@ export function splitLongTextBlocks(blocks: EpubBlock[]): EpubBlock[] {
 }
 
 /** Texto plano de una página virtual: párrafos separados por «\n\n» (formato del motor VN). */
+/**
+ * Vista continua: página (1-based) que contiene el punto medio del visor,
+ * dados los inicios (offsetTop) de cada página virtual. El punto medio
+ * reparte el empate sin parpadear al rozar un borde scrolleando.
+ */
+export function paginaVisibleEnScroll(tops: number[], scrollTop: number, viewportHeight: number): number {
+  if (tops.length === 0) return 1;
+  const medio = scrollTop + viewportHeight / 2;
+  let pagina = 1;
+  for (let i = 0; i < tops.length; i++) {
+    if (tops[i] <= medio) pagina = i + 1;
+    else break;
+  }
+  return pagina;
+}
+
 export function epubPageText(page: EpubPage | undefined): string {
   if (!page) return "";
   return page.blocks

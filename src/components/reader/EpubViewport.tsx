@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { reflowFilterCss, useSettings } from "@/lib/settings";
 import { useI18n } from "@/lib/i18n";
-import type { EpubPage } from "@/core/epub";
+import { paginaVisibleEnScroll, type EpubPage } from "@/core/epub";
 import { TextBlocks } from "@/components/reader/TextBlocks";
 import { useTheme } from "next-themes";
 import { animarGiroPagina } from "@/lib/utils";
@@ -17,6 +17,10 @@ interface EpubViewportProps {
   fontScale: number;
   /** Ctrl+rueda y teclas +/− ajustan la letra en vez del zoom */
   onFontDelta: (dir: 1 | -1) => void;
+  /** vista continua: todas las páginas en un desplazamiento (opt-in) */
+  continuous?: boolean;
+  /** la página bajo el punto medio del visor cambió por scroll (solo continuo) */
+  onVisiblePage?: (page: number) => void;
 }
 
 /**
@@ -25,7 +29,7 @@ interface EpubViewportProps {
  * el visor de PDF. Reutiliza data-viewport="pdf" para que los atajos, el
  * salto de ↑/↓ y el cierre del diccionario al hacer scroll funcionen igual.
  */
-export function EpubViewport({ pages, pageNum, fontScale, onFontDelta }: EpubViewportProps) {
+export function EpubViewport({ pages, pageNum, fontScale, onFontDelta, continuous = false, onVisiblePage }: EpubViewportProps) {
   const filters = useSettings((s) => s.filters);
   const wheelBoost = useSettings((s) => s.reading.wheelBoost);
   const { t } = useI18n();
@@ -47,12 +51,13 @@ export function EpubViewport({ pages, pageNum, fontScale, onFontDelta }: EpubVie
   // una subida suave compitiendo con ese desliz era dos movimientos a la vez.
   const prevPageRef = useRef<number | null>(null);
   useEffect(() => {
+    if (continuous) return; // en continuo manda el ancla de página, no el reset
     const el = containerRef.current;
     const prev = prevPageRef.current;
     prevPageRef.current = pageNum;
     if (!el || prev === null || prev === pageNum) return;
     el.scrollTop = 0;
-  }, [pageNum]);
+  }, [pageNum, continuous]);
 
   // ---- Cambio de página: fundido corto del texto nuevo ----
   // El texto reflowable también merece un giro sin sobresalto: la página
@@ -62,7 +67,7 @@ export function EpubViewport({ pages, pageNum, fontScale, onFontDelta }: EpubVie
   const primeraRef = useRef(false);
   const giroPrevioRef = useRef<number | null>(null);
   useEffect(() => {
-    if (!pages) return;
+    if (!pages || continuous) return;
     const el = pageRef.current;
     if (!el) return;
     const previo = giroPrevioRef.current;
@@ -73,7 +78,41 @@ export function EpubViewport({ pages, pageNum, fontScale, onFontDelta }: EpubVie
     }
     const direccion: 1 | -1 = previo !== null && pageNum < previo ? -1 : 1;
     animarGiroPagina(el, oscuro, direccion);
-  }, [pageNum, pages, oscuro]);
+  }, [pageNum, pages, oscuro, continuous]);
+
+  // ---- Vista continua: anclas por página, salto externo e informe de scroll ----
+  // shortcut: sin virtualización (el libro entero en el DOM, como ya viene
+  // parseado en memoria); si un libro enorme pesa en el APK, virtualizar por
+  // ventana de páginas con el mismo contrato onVisiblePage.
+  const pageRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const lastReportedRef = useRef(0);
+  const rafRef = useRef(0);
+
+  // salto que NO viene del scroll (riel, cabecera, atajos, restauración):
+  // desplaza al ancla de la página. El que viene del scroll ya está ahí.
+  useEffect(() => {
+    if (!continuous || !pages) return;
+    if (pageNum === lastReportedRef.current) return;
+    const el = containerRef.current;
+    const anchor = pageRefs.current[pageNum - 1];
+    if (el && anchor) el.scrollTop = anchor.offsetTop;
+  }, [continuous, pages, pageNum]);
+
+  const onScrollContinuous = () => {
+    if (!continuous || rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const el = containerRef.current;
+      if (!el) return;
+      const tops = pageRefs.current.filter(Boolean).map((n) => n!.offsetTop);
+      if (tops.length === 0) return;
+      const pagina = paginaVisibleEnScroll(tops, el.scrollTop, el.clientHeight);
+      if (pagina !== lastReportedRef.current) {
+        lastReportedRef.current = pagina;
+        onVisiblePage?.(pagina);
+      }
+    });
+  };
 
   // ---- Rueda: Ctrl = tamaño de letra; boost configurable para el resto ----
   useEffect(() => {
@@ -101,7 +140,10 @@ export function EpubViewport({ pages, pageNum, fontScale, onFontDelta }: EpubVie
     <div
       ref={containerRef}
       className="relative h-full w-full overflow-auto"
-      onScroll={(e) => e.stopPropagation()}
+      onScroll={(e) => {
+        e.stopPropagation();
+        onScrollContinuous();
+      }}
       data-viewport="pdf"
       data-viewport-kind="epub"
       tabIndex={0}
@@ -114,34 +156,67 @@ export function EpubViewport({ pages, pageNum, fontScale, onFontDelta }: EpubVie
           <p className="text-sm">{t("epub.opening")}</p>
         </div>
       ) : (
-        <div className="relative h-full w-full">
+        <div className={"relative w-full" + (continuous ? "" : " h-full")}>
           {/* frame de contenido: filtros + tinte cálido, igual que la página del PDF */}
-          <div
-            ref={pageRef}
-            className="epub-page relative"
-            style={{
-              filter: cssFilter === "none" ? undefined : cssFilter,
-              ["--tp-font-scale" as string]: fontScale,
-            }}
-            data-testid="epub-page"
-            data-page={pageNum}
-          >
-            <div className="epubLayer" aria-label={t("epub.page", { n: pageNum })}>
-              <TextBlocks blocks={page.blocks} />
-            </div>
-
-            {warmth > 0 && (
+          {continuous ? (
+            pages.map((p, i) => (
               <div
-                className="pointer-events-none absolute inset-0 z-[3]"
-                style={{
-                  background: "rgb(255 158 61)",
-                  mixBlendMode: "multiply",
-                  opacity: (warmth / 100) * 0.55,
+                key={i}
+                ref={(el) => {
+                  pageRefs.current[i] = el;
                 }}
-                aria-hidden
-              />
-            )}
-          </div>
+                className={"epub-page relative" + (i > 0 ? " border-t border-border/40" : "")}
+                style={{
+                  filter: cssFilter === "none" ? undefined : cssFilter,
+                  ["--tp-font-scale" as string]: fontScale,
+                }}
+                data-testid="epub-page"
+                data-page={i + 1}
+              >
+                <div className="epubLayer" aria-label={t("epub.page", { n: i + 1 })}>
+                  <TextBlocks blocks={p.blocks} />
+                </div>
+                {warmth > 0 && (
+                  <div
+                    className="pointer-events-none absolute inset-0 z-[3]"
+                    style={{
+                      background: "rgb(255 158 61)",
+                      mixBlendMode: "multiply",
+                      opacity: (warmth / 100) * 0.55,
+                    }}
+                    aria-hidden
+                  />
+                )}
+              </div>
+            ))
+          ) : (
+            <div
+              ref={pageRef}
+              className="epub-page relative"
+              style={{
+                filter: cssFilter === "none" ? undefined : cssFilter,
+                ["--tp-font-scale" as string]: fontScale,
+              }}
+              data-testid="epub-page"
+              data-page={pageNum}
+            >
+              <div className="epubLayer" aria-label={t("epub.page", { n: pageNum })}>
+                <TextBlocks blocks={page.blocks} />
+              </div>
+
+              {warmth > 0 && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-[3]"
+                  style={{
+                    background: "rgb(255 158 61)",
+                    mixBlendMode: "multiply",
+                    opacity: (warmth / 100) * 0.55,
+                  }}
+                  aria-hidden
+                />
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

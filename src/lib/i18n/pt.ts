@@ -392,6 +392,8 @@ export const pt: Record<string, string> = {
   "config.habitAria": "Meta diária",
   "config.dailyGoal": "Meta diária (páginas)",
   "config.dailyGoalHint": "Cumprir alimenta sua ofensiva. Com 20 pág/dia você termina um livro de 300 em 15 dias.",
+  "config.epubContinuous": "Vista contínua no EPUB",
+  "config.epubContinuousHint": "O livro inteiro num só deslocamento, como um rolo. Só EPUB; o PDF não muda.",
   "config.reminderTitle": "Aviso da ofensiva",
   "config.reminderTime": "Avisar-me às",
   "config.reminderHint": "Um aviso a essa hora se hoje não leste e a tua ofensiva continua viva. Só na app Android.",

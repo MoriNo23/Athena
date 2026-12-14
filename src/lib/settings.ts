@@ -74,6 +74,7 @@ const defaultSettings: AppSettings = {
     wheelBoost: 1, // rueda nativa del navegador
     font: "literata",
     streakReminderTime: null, // aviso de racha apagado hasta que la dueña elija hora
+    epubContinuous: false, // EPUB paginado hasta que la dueña elija continuo
   },
   immersion: {
     enabled: true,
@@ -277,7 +278,7 @@ export const useSettings = create<SettingsStore>()(
     },
     {
       name: "riel-settings-v1",
-      version: 20,
+      version: 21,
       migrate: migrateSettings,
       // el vocabulario no persiste aquí: es data, vive en la BD (change
       // cfg-y-biblioteca-por-carpeta); el localStorage queda como caché de
@@ -416,6 +417,8 @@ export function migrateSettings(persisted: unknown, version: number) {
   delete (base as { vn?: unknown }).vn;
   // v20: hora del aviso de racha — cualquier valor raro vuelve a apagado
   if (!esHoraAvisoValida(base.reading.streakReminderTime)) base.reading.streakReminderTime = null;
+  // v21: vista continua EPUB — solo true explícito enciende
+  base.reading.epubContinuous = base.reading.epubContinuous === true;
   // v11: el libro sigue al tema por defecto; un preset guardado solo sobrevive
   // si era `custom` (los presets siguen eligiéndose a mano)
   if (version < 11) {

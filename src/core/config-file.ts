@@ -61,7 +61,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   lang: "es",
   rail: { position: "left", segments: 10, theme: "egeo", showLabels: true, celebrate: true },
   filters: { preset: "auto", brightness: 100, contrast: 100, sepia: 0, saturate: 100, warmth: 0, invert: 0 },
-  reading: { dailyGoal: 20, scrollStepPct: 40, wheelBoost: 1, font: "literata", streakReminderTime: null },
+  reading: { dailyGoal: 20, scrollStepPct: 40, wheelBoost: 1, font: "literata", streakReminderTime: null, epubContinuous: false },
   immersion: { enabled: true, idleSeconds: 6, toggleKey: "h" },
   teleprompter: {
     wps: TELEPROMPTER_WPS_DEFAULT,
@@ -114,7 +114,7 @@ export function docPorDefecto(): Record<string, string> {
     filters:
       'Filtros de imagen: "preset" auto|normal|papel|sepia|noche|calido|custom · brightness/contrast (0-200) · sepia/saturate/warmth/invert (0-100). "auto" sigue al tema.',
     reading:
-      'Lectura: "dailyGoal" páginas/día (1-500) · "scrollStepPct" salto de ↑/↓ como % del visor (10-100) · "wheelBoost" multiplicador de rueda (1-5) · "font" literata|garamond|atkinson · "streakReminderTime" hora del aviso de racha en Android ("HH:MM") o null si está apagado.',
+      'Lectura: "dailyGoal" páginas/día (1-500) · "scrollStepPct" salto de ↑/↓ como % del visor (10-100) · "wheelBoost" multiplicador de rueda (1-5) · "font" literata|garamond|atkinson · "streakReminderTime" hora del aviso de racha en Android ("HH:MM") o null si está apagado · "epubContinuous" true = EPUB en vista continua (un solo desplazamiento).',
     immersion:
       'Inmersión: "enabled" esconde la UI si el mouse queda quieto · "idleSeconds" 2-12 · "toggleKey" la tecla que la muestra al instante.',
     teleprompter:
@@ -187,6 +187,7 @@ export function saneaAjustes(raw: unknown): AppSettings & { modes: ModesFichero 
       wheelBoost: numIn(RD.wheelBoost, base.reading.wheelBoost, 1, 5),
       font: listIn<ReadingFont>(RD.font, FONTS, base.reading.font),
       streakReminderTime: esHoraAvisoValida(RD.streakReminderTime) ? RD.streakReminderTime : null,
+      epubContinuous: RD.epubContinuous === true,
     },
     immersion: {
       enabled: boolIn(I.enabled, base.immersion.enabled),

@@ -825,6 +825,18 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
   );
 
   // EPUB: visor de páginas virtuales (el zoom de PDF no aplica; la letra manda)
+  // En vista continua el scroll manda la página: se adopta en silencio (sin
+  // giro ni hitos por tick) y solo se persiste el progreso, como un salto mudo.
+  const epubContinuous = useSettings((s) => s.reading.epubContinuous);
+  const onVisiblePageContinuous = useCallback(
+    (p: number) => {
+      if (p === pageNumRef.current) return;
+      pageNumRef.current = p;
+      setPageNum(p);
+      scheduleSave(p);
+    },
+    [scheduleSave],
+  );
   const epubViewport = (
     <EpubViewport
       key={book.filePath}
@@ -832,6 +844,8 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
       pageNum={pageNum}
       fontScale={tpFontScale}
       onFontDelta={fontDelta}
+      continuous={epubContinuous}
+      onVisiblePage={onVisiblePageContinuous}
     />
   );
 

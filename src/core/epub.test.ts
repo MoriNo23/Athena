@@ -8,7 +8,7 @@
  * y solo los topes de palabras y el anti-huérfano cortan la página.
  */
 import { expect, test } from "bun:test";
-import { paginateEpub, EPUB_WORDS_PER_PAGE } from "@/core/epub";
+import { paginateEpub, paginaVisibleEnScroll, EPUB_WORDS_PER_PAGE } from "@/core/epub";
 import type { EpubBlock, EpubTextBlock } from "@/core/epub";
 
 function p(words: number): EpubTextBlock {
@@ -51,4 +51,21 @@ test("el título que abre el capítulo va con el texto que lo sigue", () => {
   const pages = paginateEpub([[bloque(h(10)), bloque(p(300))]]);
   expect(pages).toHaveLength(1);
   expect(pages[0].blocks.map((b) => b.kind)).toEqual(["h2", "p"]);
+});
+
+// ---- Vista continua: la página visible es la del punto medio del visor ----
+const tops = [0, 800, 1700, 2600];
+
+test("scroll 0 → página 1; con el medio ya en la segunda → 2", () => {
+  expect(paginaVisibleEnScroll(tops, 0, 800)).toBe(1);
+  expect(paginaVisibleEnScroll(tops, 500, 800)).toBe(2); // medio en 900
+});
+
+test("pasado el final se queda en la última; sin páginas, la 1", () => {
+  expect(paginaVisibleEnScroll(tops, 99999, 800)).toBe(4);
+  expect(paginaVisibleEnScroll([], 0, 800)).toBe(1);
+});
+
+test("el borde exacto cuenta como la página que empieza ahí", () => {
+  expect(paginaVisibleEnScroll(tops, 400, 800)).toBe(2); // medio en 800 = inicio p2
 });

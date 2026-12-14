@@ -392,6 +392,8 @@ export const en: Record<string, string> = {
   "config.habitAria": "Daily goal",
   "config.dailyGoal": "Daily goal (pages)",
   "config.dailyGoalHint": "Meeting it feeds your streak. At 20 pg/day you finish a 300-page book in 15 days.",
+  "config.epubContinuous": "Continuous view for EPUB",
+  "config.epubContinuousHint": "The whole book in a single scroll, like a roll. EPUB only; PDFs are unchanged.",
   "config.reminderTitle": "Streak reminder",
   "config.reminderTime": "Remind me at",
   "config.reminderHint": "A nudge at that time if you haven't read today and your streak is alive. Android app only.",
