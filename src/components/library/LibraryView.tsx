@@ -26,6 +26,8 @@ import { EditBookDialog } from "@/components/library/EditBookDialog";
 import { BookCard } from "@/components/library/BookCard";
 import { LibraryConfirmDialogs } from "@/components/library/LibraryConfirmDialogs";
 import { useLibraryBooks } from "@/hooks/use-library-books";
+import { LanguageMenu } from "@/components/library/LanguageMenu";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { useBookUpload } from "@/hooks/use-book-upload";
 import { useBookActions } from "@/hooks/use-book-actions";
 import { formatMinutes } from "@/core/reading";
@@ -59,7 +61,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   const setReading = useSettings((s) => s.setReading);
   const { t } = useI18n();
 
-  const { books, fetchBooks, updateBook, stats } = useLibraryBooks();
+  const { books, fetchBooks, updateBook, stats, failed } = useLibraryBooks();
 
   // Búsqueda en la biblioteca + «sigue primero»: lo último leído encabeza.
   const [query, setQuery] = useState("");
@@ -333,6 +335,8 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
             </div>
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <LanguageMenu compact />
+            <ThemeToggle />
             <Button size="lg" variant="outline" className="gap-2" onClick={() => void abrirCarpeta()} data-testid="lib-carpeta">
               <FolderOpen className="h-5 w-5" /> {t("lib.folder")}
             </Button>
@@ -370,11 +374,22 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
 
       {/* ---- Biblioteca ---- */}
       <section>
+        <h2 className="sr-only">{t("lib.yourBooks")}</h2>
         {books === null ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-36 rounded-xl" />
             ))}
+          </div>
+        ) : books.length === 0 && failed ? (
+          <div className="brutal-flat bg-card/40 px-6 py-14 text-center animate-fade-up" role="alert" data-testid="library-load-error">
+            <h2 className="font-display text-2xl font-medium">{t("lib.errorTitle")}</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+              {t("lib.errorBody")}
+            </p>
+            <Button className="mt-5 gap-2" variant="outline" onClick={() => void fetchBooks()}>
+              {t("lib.retryLoad")}
+            </Button>
           </div>
         ) : books.length === 0 ? (
           <div className="brutal-flat bg-card/40 px-6 py-14 text-center animate-fade-up">

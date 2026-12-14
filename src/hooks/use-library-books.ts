@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { useToast } from "@/hooks/use-toast";
-import { useI18n } from "@/lib/i18n";
 import { computeStreakState, dayKey, groupSessionsByDay, isBookFinished } from "@/core/reading";
 import type { BookDTO } from "@/core/types";
 
@@ -12,9 +10,8 @@ export type BookWithSessions = BookDTO & {
 
 /** Biblioteca: carga de libros, fusión de parches y stats globales de hoy */
 export function useLibraryBooks() {
-  const { toast } = useToast();
-  const { t } = useI18n();
   const [books, setBooks] = useState<BookWithSessions[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const fetchBooks = useCallback(async () => {
     try {
@@ -27,12 +24,15 @@ export function useLibraryBooks() {
         return;
       }
       const data = await res.json();
+      setFailed(false);
       setBooks(data.books ?? []);
     } catch {
-      toast({ title: t("lib.errorTitle"), description: t("lib.errorBody"), variant: "destructive" });
+      // Error ≠ vacío: la vista muestra el panel con Reintentar, nunca el
+      // estado «biblioteca vacía» (eso parece pérdida de datos)
+      setFailed(true);
       setBooks([]);
     }
-  }, [toast, t]);
+  }, []);
 
   /** fusiona cambios parciales de un libro (ficha/portada/insignia) en el estado local */
   const updateBook = useCallback((patch: Partial<BookWithSessions> & { id: string }) => {
@@ -58,5 +58,5 @@ export function useLibraryBooks() {
     };
   }, [books]);
 
-  return { books, fetchBooks, updateBook, stats };
+  return { books, fetchBooks, updateBook, stats, failed };
 }

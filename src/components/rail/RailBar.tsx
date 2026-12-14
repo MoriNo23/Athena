@@ -5,6 +5,7 @@ import { RailLabels, RailTrack } from "@/components/rail/RailTrack";
 import { RailSettings, RAIL_THEMES } from "@/core/types";
 import { Milestone } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 
 interface RailBarProps {
   totalPages: number;
@@ -34,6 +35,41 @@ export function RailBar({
   const done = totalPages > 0 && currentPage >= totalPages;
   const progress = totalPages > 0 ? (done ? 1 : Math.min(1, Math.max(0, (currentPage - 1) / totalPages))) : 0;
   const vertical = settings.position === "left" || settings.position === "right";
+  const { t } = useI18n();
+  const interactive = !!onSeek && !compact;
+  const seekable = interactive && totalPages > 0;
+
+  // Teclado = slider: mismas páginas que el scrub con puntero (salto silencioso)
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const step = Math.max(1, Math.round(totalPages * 0.1));
+    let next: number | null = null;
+    switch (e.key) {
+      case "ArrowRight":
+      case "ArrowUp":
+        next = currentPage + 1;
+        break;
+      case "ArrowLeft":
+      case "ArrowDown":
+        next = currentPage - 1;
+        break;
+      case "PageUp":
+        next = currentPage + step;
+        break;
+      case "PageDown":
+        next = currentPage - step;
+        break;
+      case "Home":
+        next = 1;
+        break;
+      case "End":
+        next = totalPages;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    onSeek?.(Math.max(1, Math.min(totalPages, next)));
+  };
 
   // ---------- Scrub: presionar y arrastrar sobre el riel para saltar ----------
   const { trackRef, scrubbing, scrubPage, handlers } = useRailScrub({
@@ -99,12 +135,19 @@ export function RailBar({
   if (!vertical) {
     return (
       <div
-        role="progressbar"
+        role={seekable ? "slider" : "progressbar"}
+        tabIndex={seekable ? 0 : undefined}
+        onKeyDown={seekable ? onKeyDown : undefined}
         aria-valuemin={0}
         aria-valuemax={totalPages}
         aria-valuenow={currentPage}
-        aria-label={`Progreso: página ${currentPage} de ${totalPages}`}
-        className={cn("rail-main relative select-none", !scrubbing && "rail-anim")}
+        aria-label={t("rail.pageAria", { n: currentPage, m: totalPages })}
+        aria-valuetext={seekable ? t("rail.pageAria", { n: currentPage, m: totalPages }) : undefined}
+        className={cn(
+          "rail-main relative select-none",
+          !scrubbing && "rail-anim",
+          seekable && "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        )}
       >
         <div className="flex items-end gap-2">
           <div className="relative min-w-0 flex-1">
@@ -129,12 +172,19 @@ export function RailBar({
   // ---------- Riel vertical (left / right) ----------
   return (
     <div
-      role="progressbar"
+      role={seekable ? "slider" : "progressbar"}
+      tabIndex={seekable ? 0 : undefined}
+      onKeyDown={seekable ? onKeyDown : undefined}
       aria-valuemin={0}
       aria-valuemax={totalPages}
       aria-valuenow={currentPage}
-      aria-label={`Progreso: página ${currentPage} de ${totalPages}`}
-      className={cn("rail-main rail-vertical relative h-full select-none", !scrubbing && "rail-anim")}
+      aria-label={t("rail.pageAria", { n: currentPage, m: totalPages })}
+      aria-valuetext={seekable ? t("rail.pageAria", { n: currentPage, m: totalPages }) : undefined}
+      className={cn(
+        "rail-main rail-vertical relative h-full select-none",
+        !scrubbing && "rail-anim",
+        seekable && "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      )}
     >
       <div className="flex h-full flex-col items-center gap-2">
         {/* Meta arriba: con el llenado de abajo hacia arriba, el final del libro queda arriba */}

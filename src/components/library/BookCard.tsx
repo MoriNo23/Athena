@@ -44,8 +44,6 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
   const atEnd = !sinContar && book.currentPage >= book.totalPages;
   const sinAutor = !(book.author ?? "").trim();
   const sinFichero = Boolean(book.fileMissingAt);
-  const synopsis = book.extras?.synopsis?.text?.trim();
-
   const rate = useMemo(() => pickDailyRate(groupSessionsByDay(book.sessions)), [book.sessions]);
   const eta = useMemo(() => (rate ? estimateFinishDate(book, rate.pages) : null), [book, rate]);
   const tierKey = BADGE_TIERS[book.badge?.tier ?? 1]?.key ?? "bronce";
@@ -100,11 +98,6 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
               {book.title}
             </h3>
             <p className="truncate text-sm text-muted-foreground">{book.author || t("card.unknownAuthor")}</p>
-            {synopsis && (
-              <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground" data-testid="card-synopsis">
-                {synopsis}
-              </p>
-            )}
             {(book.badge || sinFichero || (!done && atEnd) || sinAutor) && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 {!done && atEnd && (
@@ -191,8 +184,11 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
             {sinContar ? t("card.pagesUnknown") : t("card.pages", { cur: book.currentPage, total: book.totalPages })}{" "}
             {!sinContar && <>· <span className="font-medium text-foreground">{pct}%</span></>}
           </span>
-          {eta && !done && !atEnd && (
-            <span className="italic">{t("card.eta", { date: formatDate(eta, lang) })}</span>
+          {eta && !done && !atEnd && rate && (
+            <span className="italic">
+              {t("card.eta", { date: formatDate(eta, lang) })} · ~{Math.round(rate.pages)} {t("card.pgDay")} (
+              {t(rate.source === "7d" ? "card.eta7" : rate.source === "30d" ? "card.eta30" : "card.etaTotal")})
+            </span>
           )}
         </div>
 

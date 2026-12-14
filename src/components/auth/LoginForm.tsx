@@ -55,17 +55,24 @@ export function LoginForm({ destino }: { destino: string }) {
           }}
         >
           <Input
+            id="login-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder={t("lib.lockPlaceholder")}
             autoFocus
+            aria-invalid={!!error}
+            aria-describedby={error ? "login-error" : undefined}
           />
           <Button type="submit" disabled={loading || !password}>
             {t("lib.lockButton")}
           </Button>
         </form>
-        {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
+        {error && (
+          <p id="login-error" role="alert" className="mt-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
       </div>
     </main>
   );

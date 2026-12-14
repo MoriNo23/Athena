@@ -6,17 +6,45 @@ import { useToast } from "@/hooks/use-toast";
 import { useI18n, type Translator } from "@/lib/i18n";
 import { milestonePages } from "@/core/reading";
 
-/** Confeti dorado de la app: grande al terminar el libro, corto en hitos */
+/** Confeti dorado de la app: grande al terminar el libro, corto en hitos.
+ *  El grande es una salva de tres tiempos — centro + dos cañones laterales —
+ *  con la paleta de la casa (bronce/oro), no arcoíris genérico. */
 export function fireConfetti(big = false) {
   const colors = ["#e0a94e", "#f2d49b", "#b58a3a", "#ffffff", "#8fbf9f"];
-  confetti({
-    particleCount: big ? 160 : 60,
-    spread: big ? 100 : 60,
-    startVelocity: big ? 45 : 32,
-    origin: { y: 0.25 },
-    colors,
-    disableForReducedMotion: true,
-  });
+  const base = { colors, disableForReducedMotion: true, zIndex: 9999 };
+  if (!big) {
+    confetti({ ...base, particleCount: 55, spread: 62, startVelocity: 34, origin: { x: 0.5, y: 0.35 } });
+    return;
+  }
+  confetti({ ...base, particleCount: 130, spread: 100, startVelocity: 46, gravity: 0.9, ticks: 230, origin: { x: 0.5, y: 0.3 } });
+  window.setTimeout(
+    () =>
+      confetti({
+        ...base,
+        particleCount: 70,
+        angle: 60,
+        spread: 58,
+        startVelocity: 52,
+        gravity: 0.9,
+        ticks: 210,
+        origin: { x: 0, y: 0.75 },
+      }),
+    140
+  );
+  window.setTimeout(
+    () =>
+      confetti({
+        ...base,
+        particleCount: 70,
+        angle: 120,
+        spread: 58,
+        startVelocity: 52,
+        gravity: 0.9,
+        ticks: 210,
+        origin: { x: 1, y: 0.75 },
+      }),
+    280
+  );
 }
 
 /** Tostada + confeti del hito alcanzado (última página = libro terminado) */
@@ -30,14 +58,11 @@ function celebrateMilestone(opts: {
   toast: ReturnType<typeof useToast>["toast"];
   t: Translator;
 }) {
-  const { finished, page, numPages, segments, passedNow, bookTitle, t } = opts;
+  const { finished, page, numPages, segments, passedNow, t } = opts;
   if (finished) {
+    // Sin toast: la hoja de cierre (insignia) es la confirmación tranquila;
+    // aquí solo va la salva de confeti — una señal por cosa.
     fireConfetti(true);
-    opts.toast({
-      title: t("mile.finishedTitle"),
-      description: t("mile.finishedBody", { title: bookTitle }),
-      duration: 8000,
-    });
     return;
   }
   fireConfetti(false);

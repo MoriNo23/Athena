@@ -350,6 +350,42 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
     void registerFinish();
   }, [registerFinish]);
 
+  // Pendiente de metadatos: se completa AQUÍ (título/autor) y se reintenta el
+  // fin — sin expulsar a la biblioteca ni perder el cierre (A7)
+  const [pendingTitle, setPendingTitle] = useState("");
+  const [pendingAuthor, setPendingAuthor] = useState("");
+  const [pendingSaving, setPendingSaving] = useState(false);
+  const [pendingError, setPendingError] = useState(false);
+  const pendingKind = finishSheet?.kind === "pending";
+  useEffect(() => {
+    if (!pendingKind) return;
+    setPendingTitle(book.title ?? "");
+    setPendingAuthor(book.author ?? "");
+    setPendingError(false);
+  }, [pendingKind, book.id, book.title, book.author]);
+
+  const savePendingMeta = useCallback(async () => {
+    const title = pendingTitle.trim();
+    if (!title || pendingSaving) return;
+    setPendingSaving(true);
+    setPendingError(false);
+    try {
+      const res = await fetch(`/api/books/${book.id}/meta`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, author: pendingAuthor.trim() || null, dailyGoal: book.dailyGoal ?? null }),
+      });
+      const data = (await res.json().catch(() => null)) as { book?: BookDTO } | null;
+      if (!res.ok || !data?.book) throw new Error("meta");
+      onBookChange?.(data.book);
+      void registerFinish(true);
+    } catch {
+      setPendingError(true);
+    } finally {
+      setPendingSaving(false);
+    }
+  }, [book.id, book.dailyGoal, pendingTitle, pendingAuthor, pendingSaving, onBookChange, registerFinish]);
+
   const { commit: commitMilestones } = useMilestoneCelebration({
     bookTotalPages: book.totalPages,
     bookCurrentPage: book.currentPage,
@@ -1081,17 +1117,51 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
                   })}
             </DialogDescription>
           </DialogHeader>
+          {pendingKind && (
+            <div className="grid gap-3">
+              <div className="grid gap-1.5">
+                <label htmlFor="finish-pending-title" className="text-sm font-medium">
+                  {t("lib.title")}
+                </label>
+                <input
+                  id="finish-pending-title"
+                  value={pendingTitle}
+                  onChange={(e) => setPendingTitle(e.target.value)}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <label htmlFor="finish-pending-author" className="text-sm font-medium">
+                  {t("lib.authorOptional")}
+                </label>
+                <input
+                  id="finish-pending-author"
+                  value={pendingAuthor}
+                  onChange={(e) => setPendingAuthor(e.target.value)}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                />
+              </div>
+              {pendingError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {t("fb.failedBody")}
+                </p>
+              )}
+            </div>
+          )}
           <DialogFooter>
             {finishSheet?.kind === "pending" ? (
-              <Button
-                onClick={() => {
-                  setFinishSheet(null);
-                  onBack();
-                }}
-                data-testid="finish-sheet-library"
-              >
-                {t("fb.sheetLibrary")}
-              </Button>
+              <>
+                <Button variant="ghost" onClick={() => setFinishSheet(null)} data-testid="finish-sheet-keep">
+                  {t("fb.sheetContinue")}
+                </Button>
+                <Button
+                  onClick={() => void savePendingMeta()}
+                  disabled={!pendingTitle.trim() || pendingSaving}
+                  data-testid="finish-sheet-save"
+                >
+                  {t("fb.sheetSaveFinish")}
+                </Button>
+              </>
             ) : (
               <Button onClick={() => setFinishSheet(null)} data-testid="finish-sheet-continue">
                 {t("fb.sheetContinue")}

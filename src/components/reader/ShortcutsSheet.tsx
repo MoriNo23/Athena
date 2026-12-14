@@ -29,6 +29,8 @@ export function ShortcutsSheet({
     ["+/−", t("ghost.reader.zoom")],
     ["F", t("ghost.reader.fitPage")],
     ["O", t("ghost.reader.fitOptimal")],
+    ["Tab ←/→", t("ghost.reader.rail")],
+    [t("ghost.reader.peekKey"), t("ghost.reader.peek")],
   ];
   if (fullscreenDisponible) lector.push(["M", t("ghost.reader.fullscreen")]);
   if (toggleKey) lector.push([toggleKey.toUpperCase(), t("ghost.reader.hideUi")]);
