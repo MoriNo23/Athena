@@ -895,7 +895,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
 
           {/* --- Visor + dock de modos --- */}
           <div className="flex min-h-0 flex-1">
-            <Suspense fallback={null}>
+            <Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-muted-foreground" role="status">{t("common.loading")}</div>}>
               <ReaderStage
                 error={error}
                 onBack={onBack}

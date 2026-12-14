@@ -334,7 +334,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
               </p>
             </div>
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <LanguageMenu compact />
             <ThemeToggle />
             <Button size="lg" variant="outline" className="gap-2" onClick={() => void abrirCarpeta()} data-testid="lib-carpeta">
@@ -357,20 +357,6 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
           }}
         />
       </header>
-
-      {!sinLibros && (
-      <>
-      {/* ---- Franja de hábitos ---- */}
-      {/* 2×2 en pantallas angostas: las etiquetas largas («Libros terminados»)
-           no caben en un cuarto de 390px y desbordaban la tarjeta */}
-      <section className="mb-5 grid grid-cols-2 gap-4 animate-fade-up sm:mb-8 sm:grid-cols-4" style={{ animationDelay: "60ms" }}>
-        <StatCard icon={<Flame className="h-4.5 w-4.5 text-primary" />} label={t("lib.streak")} value={`${stats.streak} ${stats.streak === 1 ? t("lib.day1") : t("dayN")}`} hint={stats.readToday ? t("lib.streakToday") : stats.streak > 0 ? t("lib.streakKeep") : t("lib.streakStart")} />
-        <StatCard icon={<Target className="h-4.5 w-4.5 text-primary" />} label={t("lib.dailyGoal")} value={`${stats.pagesToday}/${dailyGoal} ${t("lib.pagesShort")}`} hint={stats.pagesToday >= dailyGoal ? t("lib.goalDone") : t("lib.goalLeft", { n: Math.max(0, dailyGoal - stats.pagesToday) })} onClick={() => { setGoalDraft(String(dailyGoal)); setGoalOpen(true); }} />
-        <StatCard icon={<Clock3 className="h-4.5 w-4.5 text-primary" />} label={t("lib.timeToday")} value={formatMinutes(stats.minutesToday)} hint={t("lib.timeHint")} />
-        <StatCard icon={<Trophy className="h-4.5 w-4.5 text-primary" />} label={t("lib.finished")} value={String(stats.finished)} hint={t("lib.finishedHint", { n: books?.length ?? 0 })} />
-      </section>
-      </>
-    )}
 
       {/* ---- Biblioteca ---- */}
       <section>
@@ -403,6 +389,14 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
           </div>
         ) : (
           <>
+          {failed && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" role="alert" data-testid="library-refresh-error">
+              <span className="flex-1">{t("lib.errorBody")}</span>
+              <Button variant="outline" size="sm" onClick={() => void fetchBooks()}>
+                {t("lib.retryLoad")}
+              </Button>
+            </div>
+          )}
           {books.length > 1 && (
             <div className="mb-4 flex gap-2">
               <div className="relative flex-1">
@@ -413,9 +407,12 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t("lib.searchPh")}
                   aria-label={t("lib.searchPh")}
-                  className="h-11 pl-9"
+                  className="h-11 pl-9 pr-11"
                   data-testid="library-search"
                 />
+                <kbd aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border border-border bg-card px-1.5 font-mono text-[11px] text-muted-foreground">
+                  /
+                </kbd>
               </div>
               <select
                 value={sortMode}
@@ -458,6 +455,18 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
           </>
         )}
       </section>
+
+      {/* ---- Franja de hábitos (bajo los libros: retomar manda) ---- */}
+      {!sinLibros && (
+      <>
+      <section className="mb-5 grid grid-cols-2 gap-4 animate-fade-up sm:mb-8 sm:grid-cols-4" style={{ animationDelay: "60ms" }}>
+        <StatCard icon={<Flame className="h-4.5 w-4.5 text-primary" />} label={t("lib.streak")} value={`${stats.streak} ${stats.streak === 1 ? t("lib.day1") : t("dayN")}`} hint={stats.readToday ? t("lib.streakToday") : stats.streak > 0 ? t("lib.streakKeep") : t("lib.streakStart")} />
+        <StatCard icon={<Target className="h-4.5 w-4.5 text-primary" />} label={t("lib.dailyGoal")} value={`${stats.pagesToday}/${dailyGoal} ${t("lib.pagesShort")}`} hint={stats.pagesToday >= dailyGoal ? t("lib.goalDone") : t("lib.goalLeft", { n: Math.max(0, dailyGoal - stats.pagesToday) })} onClick={() => { setGoalDraft(String(dailyGoal)); setGoalOpen(true); }} />
+        <StatCard icon={<Clock3 className="h-4.5 w-4.5 text-primary" />} label={t("lib.timeToday")} value={formatMinutes(stats.minutesToday)} hint={t("lib.timeHint")} />
+        <StatCard icon={<Trophy className="h-4.5 w-4.5 text-primary" />} label={t("lib.finished")} value={String(stats.finished)} hint={t("lib.finishedHint", { n: books?.length ?? 0 })} />
+      </section>
+      </>
+    )}
 
       {!sinLibros && (
         <>
@@ -605,17 +614,18 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
                 placeholder={t("lib.folderPlaceholder")}
                 className="font-mono text-sm"
                 aria-invalid={carpetaDraft.trim() !== "" && !/^[/~]/.test(carpetaDraft.trim())}
+                aria-describedby={carpetaDraft.trim() !== "" && !/^[/~]/.test(carpetaDraft.trim()) ? "folder-path-error" : "folder-path-hint"}
                 data-testid="folder-input"
               />
               <p className="text-xs text-muted-foreground">
                 {carpetaActual ? t("lib.folderCurrent", { path: carpetaActual }) : t("lib.folderNone")}
               </p>
               {carpetaDraft.trim() !== "" && !/^[/~]/.test(carpetaDraft.trim()) ? (
-                <p className="text-xs font-medium text-destructive" role="alert">
+                <p id="folder-path-error" className="text-xs font-medium text-destructive" role="alert">
                   {t("lib.folderPathError")}
                 </p>
               ) : (
-                <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
+                <p id="folder-path-hint" className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
               )}
             </div>
           </div>
@@ -660,14 +670,15 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
               placeholder={t("lib.relinkPlaceholder")}
               className="font-mono text-sm"
               aria-invalid={relinkDraft.trim() !== "" && !/^[/~]/.test(relinkDraft.trim())}
+              aria-describedby={relinkDraft.trim() !== "" && !/^[/~]/.test(relinkDraft.trim()) ? "relink-path-error" : "relink-path-hint"}
               data-testid="relink-input"
             />
             {relinkDraft.trim() !== "" && !/^[/~]/.test(relinkDraft.trim()) ? (
-              <p className="text-xs font-medium text-destructive" role="alert">
+              <p id="relink-path-error" className="text-xs font-medium text-destructive" role="alert">
                 {t("lib.folderPathError")}
               </p>
             ) : (
-              <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
+              <p id="relink-path-hint" className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
             )}
           </div>
           <DialogFooter>

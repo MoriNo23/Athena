@@ -28,9 +28,11 @@ export function useLibraryBooks() {
       setBooks(data.books ?? []);
     } catch {
       // Error ≠ vacío: la vista muestra el panel con Reintentar, nunca el
-      // estado «biblioteca vacía» (eso parece pérdida de datos)
+      // estado «biblioteca vacía» (eso parece pérdida de datos). Si ya había
+      // libros cargados, se quedan en pantalla (un re-fetch fallido no vacía
+      // la estantería): la vista muestra un aviso inline con Reintentar.
       setFailed(true);
-      setBooks([]);
+      setBooks((prev) => prev ?? []);
     }
   }, []);
 

@@ -56,7 +56,7 @@ export function TodayRing({
             strokeWidth={stroke}
             strokeLinecap="round"
             strokeDasharray={`${c * pct} ${c}`}
-            className={cn("transition-[stroke-dasharray] duration-500", cumplida ? "stroke-emerald-500" : "stroke-primary")}
+            className={cn("today-ring-fg transition-[stroke-dasharray] duration-500", cumplida ? "stroke-emerald-500" : "stroke-primary")}
           />
         )}
       </svg>

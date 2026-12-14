@@ -2,10 +2,6 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Slider } from "@/components/ui/slider";
 import { Tip } from "@/components/reader/ZoomControls";
 import { ShortcutGhost, type ShortcutGhostEntry } from "@/components/reader/ShortcutGhost";
 import {
@@ -43,9 +39,6 @@ import {
   TELEPROMPTER_FONT_MAX,
   TELEPROMPTER_FONT_MIN,
   TELEPROMPTER_FONT_STEP,
-  TELEPROMPTER_WPS_MAX,
-  TELEPROMPTER_WPS_MIN,
-  TELEPROMPTER_WPS_STEP,
   fondoUrlDe,
 } from "@/core/types";
 import type { BookDTO } from "@/core/types";
@@ -192,7 +185,6 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
   // En el APK `disponible` es false: el WebView ya ocupa toda la pantalla.
   const { isFullscreen, toggleFullscreen, disponible: fullscreenDisponible } = useFullscreen();
   const [uiHidden, setUiHidden] = useState(false);
-  const [speedOpen, setSpeedOpen] = useState(false);
   /** P4: ajustes del teleprompter (tecla A). Controlado desde ReaderView si
       viene por props; si no, estado local (compat). */
   const [settingsOpenLocal, setSettingsOpenLocal] = useState(false);
@@ -250,7 +242,6 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const speedOpenRef = useRef(false);
   const settingsOpenRef = useRef(false);
   // ---------- tacto (APK): tap = pausa/reanuda, arrastrar atrás = pausa -----
   // Decisiones puras en lib/touch-gestures (testeado); aquí solo registro
@@ -450,11 +441,6 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
     rootRef.current?.focus({ preventScroll: true });
   }, []);
 
-  // ---------- inmersión propia ----------
-  useEffect(() => {
-    speedOpenRef.current = speedOpen;
-  }, [speedOpen]);
-
   useEffect(() => {
     let hideTimer = 0;
     const arm = () => {
@@ -462,11 +448,14 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
       hideTimer = window.setTimeout(() => {
         // con la sheet de ajustes abierta la UI no se esconde (sería niebla
         // para quien está tocando controles)
-        if (!speedOpenRef.current && !settingsOpenRef.current) setUiHidden(true);
+        if (!settingsOpenRef.current) setUiHidden(true);
         else arm();
       }, TP_IDLE_MS);
     };
-    const wake = () => {
+    const wake = (e: Event) => {
+      // The immersed close chip must receive its first click: waking on its
+      // pointerdown unmounts it before the click lands (critique #15).
+      if ((e.target as Element | null)?.closest?.('[data-testid="tp-close-immersed"]')) return;
       setUiHidden(false);
       arm();
     };
@@ -790,51 +779,17 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
             <Repeat className="h-4 w-4" /> {t("tp.auto")}
           </Button>
         </Tip>
-        <Popover open={speedOpen} onOpenChange={setSpeedOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="tap-44 h-8 gap-1.5 text-xs"
-              aria-label={t("tp.speedAria")}
-              data-testid="tp-speed"
-            >
-              <Gauge className="h-4 w-4" /> {speedLabel}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent side="bottom" align="end" className="z-[80] w-72 p-3" data-testid="tp-speed-menu">
-            <p className="pb-2 text-[11px] font-medium text-muted-foreground">
-              {t("tp.speedTitle")}
-            </p>
-            <div className="grid gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs">{t("tp.instant")}</Label>
-                <Switch
-                  checked={instante}
-                  onCheckedChange={(v) => setTeleprompter({ instante: v })}
-                  aria-label={t("tp.instantAria")}
-                  data-testid="tp-instant-switch"
-                />
-              </div>
-              <div className={cn("grid gap-1.5", instante && "pointer-events-none opacity-40")}>
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs">{t("tp.wps")}</Label>
-                  <span className="text-xs font-medium tabular-nums text-foreground">{speedLabel}</span>
-                </div>
-                <Slider
-                  min={TELEPROMPTER_WPS_MIN}
-                  max={TELEPROMPTER_WPS_MAX}
-                  step={TELEPROMPTER_WPS_STEP}
-                  value={[wps]}
-                  onValueChange={([v]) => setTeleprompter({ wps: clampTeleprompterWps(v) })}
-                  aria-label={t("tp.wpsAria")}
-                  data-testid="tp-wps-slider"
-                />
-                <p className="text-[11px] text-muted-foreground">{t("tp.wpsHint")}</p>
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="tap-44 h-8 gap-1.5 text-xs"
+          onClick={() => setSettingsOpen(true)}
+          aria-label={t("tp.speedAria")}
+          aria-haspopup="dialog"
+          data-testid="tp-speed"
+        >
+          <Gauge className="h-4 w-4" /> {speedLabel}
+        </Button>
         <Tip label={t("tp.settingsTip")}>
           <Button
             variant="ghost"

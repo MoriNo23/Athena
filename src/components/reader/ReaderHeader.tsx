@@ -8,15 +8,24 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SyncProgressPopover } from "@/components/reader/SyncProgressPopover";
-import { EpubFontControls } from "@/components/reader/EpubFontControls";
-import { ReaderFontPicker } from "@/components/reader/ReaderFontPicker";
-import { Tip, ZoomControls } from "@/components/reader/ZoomControls";
+import { Tip } from "@/components/reader/ZoomControls";
 import { useI18n } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
-import type { BookDTO, ReadingFont, ZoomPresetId } from "@/core/types";
+import {
+  READING_FONTS,
+  TELEPROMPTER_FONT_MAX,
+  TELEPROMPTER_FONT_MIN,
+  clampTeleprompterFontScale,
+  type BookDTO,
+  type ReadingFont,
+  type ZoomPresetId,
+} from "@/core/types";
+import { ZOOM_TARGETS } from "@/hooks/use-zoom-preset";
 import {
   ArrowLeft,
   BookOpenText,
@@ -29,9 +38,13 @@ import {
   Languages,
   Maximize,
   Minimize2,
+  Minus,
   MoreHorizontal,
   PanelRightOpen,
+  Plus,
   Settings2,
+  Type,
+  ZoomIn,
 } from "lucide-react";
 import { useState, type RefObject } from "react";
 import { ShortcutsSheet } from "@/components/reader/ShortcutsSheet";
@@ -83,12 +96,11 @@ interface ReaderHeaderProps {
   onFlushSave: (page: number) => void;
 }
 
-/** Cabecera del lector: identidad, navegación, sync, fullscreen, zoom y hábito.
-    Dos filas fijas en todos los anchos — identidad arriba, lectura abajo — sin
-    la fila huérfana del wrap frágil (crítica 1440 y sociedad 390: hasta 8 filas).
-    Lo de baja frecuencia (vocabulario, ajustes del riel, y en móvil el modo
-    Página/Texto) vive tras el solo menú «⋯». Los toques dan el área táctil de
-    44 px con .tap-44 sin agrandar el dibujo (32–36px: spec de Components). */
+/** Reader header: ONE row — back, title, page jump, habit telemetry (sm+),
+    fullscreen and the ⋯ menu. Everything else (prev/next page, panels,
+    teleprompter, PDF mode, font/zoom, sync, vocabulary, rail settings,
+    shortcuts) lives in the ⋯ menu at every width. Taps get the 44px area
+    via .tap-44 without enlarging the drawing (32–36px). */
 export function ReaderHeader({
   book,
   numPages,
@@ -132,10 +144,15 @@ export function ReaderHeader({
   /** borrador de "ir a página": solo comitea en Enter/blur, no por tecla */
   const [draftPagina, setDraftPagina] = useState<string | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const fontScaleClamped = clampTeleprompterFontScale(epubFontScale ?? 1);
+  const currentFont = READING_FONTS.find((f) => f.id === (readerFont ?? "literata")) ?? READING_FONTS[0];
+  const zoomLabel =
+    activeZoom === "optimal" || activeZoom === "page"
+      ? t(`zoom.${activeZoom}Short`)
+      : `${Math.round(effectiveScale * 100)}%`;
   return (
-    <header data-chrome data-chrome-kind="header" className="chrome-safe-top-sm flex min-h-14 shrink-0 flex-col border-b border-border/60 bg-card/40 px-3 py-1.5">
-      {/* Fila 1 — identidad: volver, título, (escritorio: telemetría), vista y «⋯» */}
-      <div className="flex items-center gap-1">
+    <header data-chrome data-chrome-kind="header" className="chrome-safe-top-sm flex min-h-14 shrink-0 items-center border-b border-border/60 bg-card/40 px-3 py-1.5">
+      <div className="flex w-full items-center gap-1">
         <Tip label={t("reader.back")}>
           <Button
             variant="ghost"
@@ -155,6 +172,40 @@ export function ReaderHeader({
             {book.author || "—"}
             {etaLabel && <span> · {etaLabel}</span>}
           </p>
+        </div>
+
+        {/* Page jump: draft locally, commit on Enter/blur (typing "152" must
+            not pass through 1 and 15); Escape cancels the draft. */}
+        <div className="flex shrink-0 items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2 py-1">
+          <Input
+            type="number"
+            min={1}
+            max={numPages}
+            value={draftPagina ?? (numPages > 0 ? Math.min(pageNum, numPages) : pageNum)}
+            onChange={(e) => setDraftPagina(e.target.value)}
+            onBlur={() => {
+              const v = parseInt(draftPagina ?? "", 10);
+              if (Number.isFinite(v)) goToPage(v, { silent: true });
+              setDraftPagina(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === "Escape") {
+                e.preventDefault();
+                if (e.key === "Enter") {
+                  const v = parseInt(draftPagina ?? "", 10);
+                  if (Number.isFinite(v)) goToPage(v, { silent: true });
+                }
+                setDraftPagina(null);
+                e.currentTarget.blur();
+                document.querySelector<HTMLElement>('[data-viewport="pdf"]')?.focus({ preventScroll: true });
+              }
+            }}
+            className="h-6 w-14 border-0 bg-transparent p-0 text-center text-sm tabular-nums focus-visible:ring-0"
+            aria-label={t("reader.pageNumber")}
+          />
+          <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
+            {t("reader.ofPages", { n: numPages })}
+          </span>
         </div>
 
         {/* Hábito: telemetría pasiva, solo donde hay sitio. En el móvil el riel
@@ -204,13 +255,42 @@ export function ReaderHeader({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuItem
+              onClick={() => goToPage(pageNum - 1)}
+              disabled={pageNum <= 1}
+              className="gap-2"
+              data-testid="reader-prev-page-menu"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              {t("reader.prevPage")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => goToPage(pageNum + 1)}
+              disabled={pageNum >= numPages}
+              className="gap-2"
+              data-testid="reader-next-page-menu"
+            >
+              <ChevronRight className="h-4 w-4" />
+              {t("reader.nextPage")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onToggleDock} className="gap-2" data-testid="toggle-dock">
+              <PanelRightOpen className="h-4 w-4" />
+              {t("reader.settings")}
+              {dockVisible && <Check className="ml-auto h-3.5 w-3.5 text-primary" />}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onToggleTeleprompter} className="gap-2" data-testid="tp-toggle">
+              <BookOpenText className="h-4 w-4" />
+              {t("reader.teleprompter")}
+              {tpOpen && <Check className="ml-auto h-3.5 w-3.5 text-primary" />}
+            </DropdownMenuItem>
             {pdfMode && (
               <>
-                <DropdownMenuSeparator className="sm:hidden" />
-                <DropdownMenuLabel className="sm:hidden">{t("reader.modeAria")}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{t("reader.modeAria")}</DropdownMenuLabel>
                 <DropdownMenuItem
                   onClick={() => onPdfModeChange?.("page")}
-                  className="gap-2 sm:hidden"
+                  className="gap-2"
                   data-testid="reader-mode-page-menu"
                 >
                   {t("reader.modePage")}
@@ -218,13 +298,80 @@ export function ReaderHeader({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => onPdfModeChange?.("text")}
-                  className="gap-2 sm:hidden"
+                  className="gap-2"
                   data-testid="reader-mode-text-menu"
                 >
                   {t("reader.modeText")}
                   {pdfMode === "text" && <Check className="ml-auto h-3.5 w-3.5 text-primary" />}
                 </DropdownMenuItem>
               </>
+            )}
+            <DropdownMenuSeparator />
+            {isEpub || pdfMode === "text" ? (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="gap-2">
+                  <Type className="h-4 w-4" />
+                  {currentFont.label}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {READING_FONTS.map((f) => (
+                    <DropdownMenuItem
+                      key={f.id}
+                      onClick={() => onReaderFontChange?.(f.id)}
+                      className="gap-2 py-2"
+                      data-testid={`reader-font-${f.id}`}
+                    >
+                      <span className="flex-1 text-sm" style={{ fontFamily: `var(${f.cssVar})` }}>
+                        {f.label}
+                      </span>
+                      {f.id === (readerFont ?? "literata") && <Check className="h-3.5 w-3.5 text-primary" />}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => onEpubFontDelta?.(-1)}
+                    disabled={fontScaleClamped <= TELEPROMPTER_FONT_MIN}
+                    className="gap-2"
+                    data-testid="epub-font-minus"
+                  >
+                    <Minus className="h-4 w-4" />
+                    {t("epub.fontMinusAria")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => onEpubFontDelta?.(1)}
+                    disabled={fontScaleClamped >= TELEPROMPTER_FONT_MAX}
+                    className="gap-2"
+                    data-testid="epub-font-plus"
+                  >
+                    <Plus className="h-4 w-4" />
+                    {t("epub.fontPlusAria")}
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ) : (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="gap-2">
+                  <ZoomIn className="h-4 w-4" />
+                  {zoomLabel}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-64">
+                  {ZOOM_TARGETS.map((z) => (
+                    <DropdownMenuItem key={z.id} onClick={() => onPreset(z.id)} className="gap-2" data-testid={`zoom-${z.id}`}>
+                      <span className="flex-1">{t(`zoom.${z.id}`)}</span>
+                      {activeZoom === z.id && <Check className="h-3.5 w-3.5 text-primary" />}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => onZoomBy(1 / 1.12)} className="gap-2" data-testid="zoom-minus">
+                    <Minus className="h-4 w-4" />
+                    {t("zoom.minusAria")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onZoomBy(1.12)} className="gap-2" data-testid="zoom-plus">
+                    <Plus className="h-4 w-4" />
+                    {t("zoom.plusAria")}
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -235,7 +382,7 @@ export function ReaderHeader({
               <History className="h-4 w-4" />
               {t("sync.openAria")}
             </DropdownMenuItem>
-            <DropdownMenuSeparator className={cn(pdfMode && "sm:hidden")} />
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onOpenVocabulary} className="gap-2" data-testid="open-vocabulary">
               <Languages className="h-4 w-4" />
               {t("vocab.title")}
@@ -258,153 +405,21 @@ export function ReaderHeader({
 
         {/* Apartado de teclas de acceso: consultable en cualquier plataforma */}
         <ShortcutsSheet open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      </div>
 
-      {/* Fila 2 — lectura: navegar (izquierda) + vista y modos (derecha) */}
-      <div className="mt-1 flex items-center justify-between gap-1">
-        <div className="flex items-center gap-1">
-          <Tip label={t("reader.prevPage")}>
-            <Button
-              variant="outline"
-              size="icon"
-              className="tap-44 h-8 w-8"
-              onClick={() => goToPage(pageNum - 1)}
-              disabled={pageNum <= 1}
-              aria-label={t("reader.prevPage")}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-          </Tip>
-          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2 py-1">
-            <Input
-              type="number"
-              min={1}
-              max={numPages}
-              // borrador local: mientras se teclea SOLO se edita el texto; el
-              // salto se comitea en Enter/blur (teclear "152" no pasa por 1 y 15)
-              value={draftPagina ?? (numPages > 0 ? Math.min(pageNum, numPages) : pageNum)}
-              onChange={(e) => setDraftPagina(e.target.value)}
-              onBlur={() => {
-                const v = parseInt(draftPagina ?? "", 10);
-                if (Number.isFinite(v)) goToPage(v, { silent: true });
-                setDraftPagina(null);
-              }}
-              // Enter/Escape devuelven el foco al libro: si se queda aquí dentro,
-              // los atajos (flechas, zoom, H) quedan «muertos» hasta click en la página
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === "Escape") {
-                  e.preventDefault();
-                  // Enter va; Escape CANCELA el borrador (no salta) y devuelve el foco al libro
-                  if (e.key === "Enter") {
-                    const v = parseInt(draftPagina ?? "", 10);
-                    if (Number.isFinite(v)) goToPage(v, { silent: true });
-                  }
-                  setDraftPagina(null);
-                  e.currentTarget.blur();
-                  document.querySelector<HTMLElement>('[data-viewport="pdf"]')?.focus({ preventScroll: true });
-                }
-              }}
-              className="h-6 w-14 border-0 bg-transparent p-0 text-center text-sm tabular-nums focus-visible:ring-0"
-              aria-label={t("reader.pageNumber")}
-            />
-            <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
-              {t("reader.ofPages", { n: numPages })}
-            </span>
-          </div>
-          <Tip label={t("reader.nextPage")}>
-            <Button
-              variant="outline"
-              size="icon"
-              className="tap-44 h-8 w-8"
-              onClick={() => goToPage(pageNum + 1)}
-              disabled={pageNum >= numPages}
-              aria-label={t("reader.nextPage")}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </Tip>
-
-          {/* Sincronizar progreso: lo leía en otro lado (papel/otra app).
-              Vive en el menú «⋯» en TODOS los anchos (componente montado
-              pero oculto: el popover se abre desde el ítem del menú) */}
-          <div className="hidden">
-            <SyncProgressPopover
-              open={syncOpen}
-              onOpenChange={onSyncOpenChange}
-              numPages={numPages}
-              currentPageRef={currentPageRef}
-              onSilentJump={onSilentJump}
-              onCancelScheduledSave={onCancelScheduledSave}
-              onFlushSave={onFlushSave}
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1">
-          {/* Modo de lectura del PDF: página tal cual o texto reflowable.
-              Solo escritorio: en móvil lo lleva el menú «⋯» de arriba. */}
-          {pdfMode && (
-            <div
-              className="hidden shrink-0 items-center rounded-md border border-border/60 bg-background/60 p-0.5 sm:flex"
-              role="group"
-              aria-label={t("reader.modeAria")}
-            >
-              <Button
-                variant={pdfMode === "page" ? "secondary" : "ghost"}
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={() => onPdfModeChange?.("page")}
-                data-testid="reader-mode-page"
-              >
-                {t("reader.modePage")}
-              </Button>
-              <Button
-                variant={pdfMode === "text" ? "secondary" : "ghost"}
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={() => onPdfModeChange?.("text")}
-                data-testid="reader-mode-text"
-              >
-                {t("reader.modeText")}
-              </Button>
-            </div>
-          )}
-
-          {/* Tipografía (EPUB o texto del PDF) o zoom fino (PDF en modo página) */}
-          {isEpub || pdfMode === "text" ? (
-            <div className="flex items-center gap-0.5">
-              <ReaderFontPicker font={readerFont ?? "literata"} onChange={onReaderFontChange ?? (() => {})} />
-              <EpubFontControls fontScale={epubFontScale ?? 1} onDelta={onEpubFontDelta ?? (() => {})} />
-            </div>
-          ) : (
-            <ZoomControls effectiveScale={effectiveScale} activeZoom={activeZoom} onZoomBy={onZoomBy} onPreset={onPreset} />
-          )}
-
-          {/* Paneles: modos de lectura + teleprompter (icono en móvil) */}
-          <Button
-            variant={dockVisible ? "secondary" : "ghost"}
-            size="sm"
-            className="tap-44 h-8 shrink-0 gap-1.5 text-xs"
-            onClick={onToggleDock}
-            aria-label={dockVisible ? t("reader.closeSettings") : t("reader.openSettings")}
-            data-testid="toggle-dock"
-          >
-            <PanelRightOpen className="h-4 w-4" />
-            <span className="hidden sm:inline">{t("reader.settings")}</span>
-          </Button>
-          <Button
-            variant={tpOpen ? "secondary" : "ghost"}
-            size="sm"
-            className="tap-44 h-8 shrink-0 gap-1.5 text-xs"
-            onClick={onToggleTeleprompter}
-            aria-label={t("reader.teleprompterAria")}
-            data-testid="tp-toggle"
-          >
-            <BookOpenText className="h-4 w-4" />
-            <span className="hidden sm:inline">{t("reader.teleprompter")}</span>
-          </Button>
+        {/* Sync popover mount: opened from the ⋯ item, rendered hidden */}
+        <div className="hidden">
+          <SyncProgressPopover
+            open={syncOpen}
+            onOpenChange={onSyncOpenChange}
+            numPages={numPages}
+            currentPageRef={currentPageRef}
+            onSilentJump={onSilentJump}
+            onCancelScheduledSave={onCancelScheduledSave}
+            onFlushSave={onFlushSave}
+          />
         </div>
       </div>
+
     </header>
   );
 }
