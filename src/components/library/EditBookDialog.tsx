@@ -145,6 +145,7 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
   const [goalValue, setGoalValue] = useState<number | null>(null);
   const [synopsisDraft, setSynopsisDraft] = useState("");
   const [searchingSynopsis, setSearchingSynopsis] = useState(false);
+  const [synopsisMsg, setSynopsisMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // evita re-buscar la portada en cada guardado si la ficha no cambió
   const metaSnapshot = useRef<{ title: string; author: string }>({ title: "", author: "" });
@@ -179,12 +180,25 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
   const buscarSinopsis = async () => {
     if (!title.trim()) return;
     setSearchingSynopsis(true);
+    setSynopsisMsg(null);
     try {
       const hit = await searchSynopsis(title, author);
       if (hit) {
         setSynopsisDraft(hit.text);
         synopsisSourceRef.current = hit.source;
         manualSynopsisRef.current = false;
+        setSynopsisMsg(
+          t("edit.synopsisFound", {
+            source:
+              hit.source === "googlebooks"
+                ? "Google Books"
+                : hit.source === "openlibrary"
+                  ? "Open Library"
+                  : hit.source,
+          }),
+        );
+      } else {
+        setSynopsisMsg(t("edit.synopsisNotFound"));
       }
     } finally {
       setSearchingSynopsis(false);
@@ -342,6 +356,11 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
               placeholder={t("edit.synopsisPlaceholder")}
               data-testid="edit-synopsis"
             />
+            {synopsisMsg && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {synopsisMsg}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

@@ -230,6 +230,8 @@ export const pt: Record<string, string> = {
   "edit.synopsisPlaceholder": "Um resumo breve do livro…",
   "edit.searchSynopsis": "Buscar sinopse",
   "edit.searchingSynopsis": "Buscando…",
+  "edit.synopsisFound": "Sinopse encontrada em {source}. Revise-a antes de salvar.",
+  "edit.synopsisNotFound": "Nenhuma sinopse encontrada para este título.",
   "edit.uploadImage": "Enviar imagem…",
   "edit.save": "Salvar ficha",
 
@@ -743,7 +745,7 @@ export const pt: Record<string, string> = {
   "fb.upgradedTitle": "Medalha melhorada para {tier}",
   "fb.upgradedBody": "Leitura nº {n} de «{title}» completada.",
   "fb.pendingTitle": "Leitura terminada — medalha pendente",
-  "fb.pendingBody": "Adicione o título e o autor deste livro (lápis no cartão) para as leituras renderem medalhas.",
+  "fb.pendingBody": "Adicione o título ou o autor que falta abaixo para que esta leitura ganhe a medalha.",
   "fb.pendingFieldTitle": "o título",
   "fb.pendingFieldAuthor": "o autor",
   "fb.pendingNeedsFields": "Falta neste livro: {fields}.",

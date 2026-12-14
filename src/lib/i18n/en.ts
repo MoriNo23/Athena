@@ -230,6 +230,8 @@ export const en: Record<string, string> = {
   "edit.synopsisPlaceholder": "A short summary of the book…",
   "edit.searchSynopsis": "Find synopsis",
   "edit.searchingSynopsis": "Searching…",
+  "edit.synopsisFound": "Found on {source}. Review it before saving.",
+  "edit.synopsisNotFound": "No synopsis found for this title.",
   "edit.uploadImage": "Upload image…",
   "edit.save": "Save details",
 
@@ -743,7 +745,7 @@ export const en: Record<string, string> = {
   "fb.upgradedTitle": "Badge upgraded to {tier}",
   "fb.upgradedBody": "Reading no. {n} of “{title}” completed.",
   "fb.pendingTitle": "Reading finished — badge pending",
-  "fb.pendingBody": "Add this book's title and author (pencil on its card) so readings earn badges.",
+  "fb.pendingBody": "Add the missing title/author below so this reading earns its badge.",
   "fb.pendingFieldTitle": "the title",
   "fb.pendingFieldAuthor": "the author",
   "fb.pendingNeedsFields": "This book is missing: {fields}.",
