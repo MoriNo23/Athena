@@ -2,20 +2,16 @@
 
 import { useState } from "react";
 import { useSyncExternalStore } from "react";
-import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Check, Keyboard, Languages, MoreHorizontal, RotateCcw, Sun } from "lucide-react";
-import { LANGUAGES, useI18n } from "@/lib/i18n";
+import { Keyboard, MoreHorizontal, RotateCcw } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import { SyncDialog } from "@/components/library/SyncDialog";
 import { ShortcutsSheet } from "@/components/reader/ShortcutsSheet";
 
@@ -30,15 +26,12 @@ function useMounted(): boolean {
   );
 }
 
-/** Menú «⋯» del hero de la biblioteca: idioma y tema («Noche o mañana»)
-    con su estado a la vista, y «Reiniciar todo el progreso» fuera de la cara
-    del hero — el único botón destructivo del cuidado nunca debió vivir a
-    24px de «Añadir libro» (crítica, observaciones menores). */
+/** Menú «⋯» del hero de la biblioteca: copia de la casa (solo APK), teclas y
+ *  «Reiniciar todo el progreso». Idioma y tema viven en UNA sola casa — los
+ *  ajustes de lectura del lector (F9): aquí ya no se duplican. */
 export function HeroMenu({ onResetAll }: { onResetAll: () => void }) {
-  const { lang, setLang, t } = useI18n();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { t } = useI18n();
   const mounted = useMounted();
-  const isDark = !mounted || resolvedTheme !== "light";
   const [syncOpen, setSyncOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // la copia de la casa solo existe en la build del APK (motor offline instalado)
@@ -64,65 +57,17 @@ export function HeroMenu({ onResetAll }: { onResetAll: () => void }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        {/* Idioma de la casa: cada lengua se nombra en sí misma */}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="gap-2" data-testid="language-menu">
-            <Languages className="h-4 w-4" />
-            {t("config.language")}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-44" data-testid="language-options">
-            {LANGUAGES.map((l) => (
-              <DropdownMenuItem
-                key={l.id}
-                onClick={() => setLang(l.id)}
-                className="gap-2"
-                data-testid={`language-${l.id}`}
-              >
-                <span className="flex-1">{l.label}</span>
-                {l.id === lang && <Check className="h-3.5 w-3.5 text-primary" />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-
-        {/* Tema: el azul del focus, noche egea o mañana de mármol */}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="gap-2" data-testid="theme-menu">
-            <Sun className="h-4 w-4" />
-            {t("config.theme")}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-48">
-            <DropdownMenuItem
-              onClick={() => setTheme("dark")}
-              className="gap-2"
-              data-testid="theme-night"
-            >
-              <span className="flex-1">{t("lib.themeNight")}</span>
-              {isDark && <Check className="h-3.5 w-3.5 text-primary" />}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => setTheme("light")}
-              className="gap-2"
-              data-testid="theme-morning"
-            >
-              <span className="flex-1">{t("lib.themeMorning")}</span>
-              {mounted && !isDark && <Check className="h-3.5 w-3.5 text-primary" />}
-            </DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-
         {/* Copia de la casa: solo en la app, siempre a mano (Enmienda 1) */}
         {esApk && (
           <>
-            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setSyncOpen(true)} data-testid="sync-open">
               <span className="flex-1">{t("copia.menu")}</span>
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
           </>
         )}
 
         {/* Teclas de acceso: consultables en cualquier plataforma */}
-        <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => setShortcutsOpen(true)} className="gap-2" data-testid="shortcuts-open">
           <Keyboard className="h-4 w-4" />
           {t("shortcuts.title")}

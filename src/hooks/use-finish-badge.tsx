@@ -2,6 +2,7 @@
 
 import { useCallback, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import { BADGE_TIERS, type BookDTO } from "@/core/types";
 import { useI18n, type Translator } from "@/lib/i18n";
 
@@ -73,16 +74,34 @@ export function useFinishBadge(opts: {
     const now = Date.now();
     if (now - lastFinishCallRef.current < 4000) return;
     lastFinishCallRef.current = now;
+    // Lectura no registrada: se dice, con reintento (la hoja de cierre no aparece)
+    const failToast = () =>
+      toast({
+        title: t("fb.failedTitle"),
+        description: t("fb.failedBody"),
+        variant: "destructive",
+        duration: 10000,
+        action: (
+          <ToastAction
+            altText={t("fb.retry")}
+            onClick={() => {
+              lastFinishCallRef.current = 0;
+              void registerFinish();
+            }}
+          >
+            {t("fb.retry")}
+          </ToastAction>
+        ),
+      });
     try {
       const res = await fetch(`/api/books/${bookId}/finish`, { method: "POST" });
-      if (!res.ok) return;
+      if (!res.ok) {
+        failToast();
+        return;
+      }
       const data = (await res.json()) as FinishResponse;
       if (data.reason === "missing-metadata") {
-        toast({
-          title: t("fb.pendingTitle"),
-          description: t("fb.pendingBody"),
-          duration: 10000,
-        });
+        // Solo la hoja persistente anuncia el pendiente: el toast duplicaba el mensaje
         onBadge?.({ kind: "pending", tier: 1, readings: 0 });
         return;
       }
@@ -96,7 +115,7 @@ export function useFinishBadge(opts: {
         readings: data.badge.readings,
       });
     } catch {
-      // sin conexión: no interrumpe la lectura
+      failToast();
     }
   }, [bookId, bookTitle, onBookChange, bookRef, toast, t, onBadge]);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,6 +34,7 @@ import {
   Flame,
   FolderOpen,
   Loader2,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -62,15 +63,20 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
 
   // Búsqueda en la biblioteca + «sigue primero»: lo último leído encabeza.
   const [query, setQuery] = useState("");
+  const [sortMode, setSortMode] = useState<"continue" | "title" | "added">("continue");
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
   const [goalDraft, setGoalDraft] = useState("20");
   const sinLibros = books !== null && books.length === 0;
   const visibleBooks = useMemo(() => {
     if (!books) return books;
-    const ordenados = [...books].sort(
-      (a, b) =>
-        (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "") ||
-        Number(b.currentPage > 1) - Number(a.currentPage > 1)
+    const ordenados = [...books].sort((a, b) =>
+      sortMode === "title"
+        ? a.title.localeCompare(b.title)
+        : sortMode === "added"
+          ? (b.createdAt ?? "").localeCompare(a.createdAt ?? "")
+          : (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "") ||
+            Number(b.currentPage > 1) - Number(a.currentPage > 1)
     );
     const q = query.trim().toLowerCase();
     return q
@@ -78,12 +84,30 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
           (b) => b.title.toLowerCase().includes(q) || (b.author ?? "").toLowerCase().includes(q)
         )
       : ordenados;
-  }, [books, query]);
+  }, [books, query, sortMode]);
 
   // Carga inicial de la biblioteca
   useEffect(() => {
     fetchBooks();
   }, [fetchBooks]);
+
+  // «/» enfoca la búsqueda (fuera de campos de texto): atajo visible en la fila (F28)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)
+      )
+        return;
+      if (!books || books.length <= 1) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [books]);
 
   // Aviso de racha (Android): reprograma o cancela según el día de hoy.
   // Depende también de la hora guardada: al hidratar desde el fichero el
@@ -245,7 +269,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         error?: string;
       };
       if (!res.ok || !data.resumen) {
-        toast({ title: t("lib.scanErrorTitle"), description: data.error ?? t("lib.scanErrorBody"), variant: "destructive" });
+        toast({ title: t("lib.scanErrorTitle"), description: t("lib.scanErrorBody"), variant: "destructive" });
         return;
       }
       toast({
@@ -273,7 +297,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
       });
       const data = (await res.json()) as { book?: BookDTO; error?: string };
       if (!res.ok || !data.book) {
-        toast({ title: t("lib.relinkErrorTitle"), description: data.error ?? t("lib.relinkErrorBody"), variant: "destructive" });
+        toast({ title: t("lib.relinkErrorTitle"), description: t("lib.relinkErrorBody"), variant: "destructive" });
         return;
       }
       updateBook({ id: data.book.id, fileMissingAt: null, filePath: data.book.filePath, fileName: data.book.fileName });
@@ -336,7 +360,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
       {/* 2×2 en pantallas angostas: las etiquetas largas («Libros terminados»)
            no caben en un cuarto de 390px y desbordaban la tarjeta */}
       <section className="mb-5 grid grid-cols-2 gap-4 animate-fade-up sm:mb-8 sm:grid-cols-4" style={{ animationDelay: "60ms" }}>
-        <StatCard icon={<Flame className="h-4.5 w-4.5 text-primary" />} label={t("lib.streak")} value={`${stats.streak} ${stats.streak === 1 ? t("lib.day1") : t("dayN")}`} hint={stats.streak > 1 ? t("lib.streakKeep") : t("lib.streakStart")} />
+        <StatCard icon={<Flame className="h-4.5 w-4.5 text-primary" />} label={t("lib.streak")} value={`${stats.streak} ${stats.streak === 1 ? t("lib.day1") : t("dayN")}`} hint={stats.readToday ? t("lib.streakToday") : stats.streak > 0 ? t("lib.streakKeep") : t("lib.streakStart")} />
         <StatCard icon={<Target className="h-4.5 w-4.5 text-primary" />} label={t("lib.dailyGoal")} value={`${stats.pagesToday}/${dailyGoal} ${t("lib.pagesShort")}`} hint={stats.pagesToday >= dailyGoal ? t("lib.goalDone") : t("lib.goalLeft", { n: Math.max(0, dailyGoal - stats.pagesToday) })} onClick={() => { setGoalDraft(String(dailyGoal)); setGoalOpen(true); }} />
         <StatCard icon={<Clock3 className="h-4.5 w-4.5 text-primary" />} label={t("lib.timeToday")} value={formatMinutes(stats.minutesToday)} hint={t("lib.timeHint")} />
         <StatCard icon={<Trophy className="h-4.5 w-4.5 text-primary" />} label={t("lib.finished")} value={String(stats.finished)} hint={t("lib.finishedHint", { n: books?.length ?? 0 })} />
@@ -365,22 +389,39 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         ) : (
           <>
           {books.length > 1 && (
-            <div className="relative mb-4">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t("lib.searchPh")}
-                aria-label={t("lib.searchPh")}
-                className="h-11 pl-9"
-                data-testid="library-search"
-              />
+            <div className="mb-4 flex gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  ref={searchRef}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t("lib.searchPh")}
+                  aria-label={t("lib.searchPh")}
+                  className="h-11 pl-9"
+                  data-testid="library-search"
+                />
+              </div>
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as "continue" | "title" | "added")}
+                aria-label={t("lib.sortAria")}
+                className="h-11 shrink-0 rounded-md border border-input bg-background px-2 text-sm"
+                data-testid="library-sort"
+              >
+                <option value="continue">{t("lib.sortContinue")}</option>
+                <option value="title">{t("lib.sortTitle")}</option>
+                <option value="added">{t("lib.sortAdded")}</option>
+              </select>
             </div>
           )}
           {(visibleBooks ?? []).length === 0 ? (
-            <p className="mb-4 text-center text-sm text-muted-foreground" data-testid="library-search-empty">
-              {t("lib.searchEmpty")}
-            </p>
+            <div className="mb-4 flex flex-col items-center gap-3 text-center" data-testid="library-search-empty">
+              <p className="text-sm text-muted-foreground">{t("lib.searchEmpty")}</p>
+              <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9" onClick={() => setQuery("")}>
+                {t("lib.searchClear")}
+              </Button>
+            </div>
           ) : (
           <div className="mb-5 grid grid-cols-1 gap-4 sm:mb-8 lg:grid-cols-2">
             {(visibleBooks ?? []).map((book, idx) => (
@@ -548,12 +589,19 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
                 onChange={(e) => setCarpetaDraft(e.target.value)}
                 placeholder={t("lib.folderPlaceholder")}
                 className="font-mono text-sm"
+                aria-invalid={carpetaDraft.trim() !== "" && !/^[/~]/.test(carpetaDraft.trim())}
                 data-testid="folder-input"
               />
               <p className="text-xs text-muted-foreground">
                 {carpetaActual ? t("lib.folderCurrent", { path: carpetaActual }) : t("lib.folderNone")}
               </p>
-              <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
+              {carpetaDraft.trim() !== "" && !/^[/~]/.test(carpetaDraft.trim()) ? (
+                <p className="text-xs font-medium text-destructive" role="alert">
+                  {t("lib.folderPathError")}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
+              )}
             </div>
           </div>
           <DialogFooter>
@@ -596,9 +644,16 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
               onChange={(e) => setRelinkDraft(e.target.value)}
               placeholder={t("lib.relinkPlaceholder")}
               className="font-mono text-sm"
+              aria-invalid={relinkDraft.trim() !== "" && !/^[/~]/.test(relinkDraft.trim())}
               data-testid="relink-input"
             />
-            <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
+            {relinkDraft.trim() !== "" && !/^[/~]/.test(relinkDraft.trim()) ? (
+              <p className="text-xs font-medium text-destructive" role="alert">
+                {t("lib.folderPathError")}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("lib.folderPathHint")}</p>
+            )}
           </div>
           <DialogFooter>
             <div className="flex justify-end gap-2">
@@ -689,6 +744,7 @@ function StatCard({
       <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         <span className="shrink-0">{icon}</span>
         <span className="min-w-0 leading-snug">{label}</span>
+        {onClick && <Pencil className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
       </div>
       <div className="mt-auto font-display text-2xl font-semibold tabular-nums">{value}</div>
       <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>

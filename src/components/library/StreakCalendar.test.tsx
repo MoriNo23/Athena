@@ -24,7 +24,8 @@ test("StreakCalendar: marca el día salvado por el rescoldo y muestra el saldo",
   expect(screen.getByTestId("streak-calendar")).not.toBeNull();
   const frozen = container.querySelectorAll('[data-frozen="true"]');
   expect(frozen.length).toBe(1);
-  expect(frozen[0].getAttribute("aria-label")).toContain("rescoldo");
+  // el grid es decorativo: el mes se cuenta en el resumen en texto (7 días leídos)
+  expect(screen.getByText(/: 7$/)).not.toBeNull();
   // el único rescoldo ganado se gastó en el día 11: el saldo vuelve a 0
   expect(screen.getByText(/0 rescoldos/)).not.toBeNull();
 });

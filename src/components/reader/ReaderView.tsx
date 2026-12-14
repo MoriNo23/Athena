@@ -46,6 +46,7 @@ import { ReaderHeader } from "@/components/reader/ReaderHeader";
 const ReaderStage = lazy(() => import("@/components/reader/ReaderStage").then((m) => ({ default: m.ReaderStage })));
 import { PauseDialog } from "@/components/reader/PauseDialog";
 import { TeleprompterOverlay } from "@/components/reader/TeleprompterOverlay";
+import { TeleprompterSettingsSheet } from "@/components/reader/TeleprompterSettingsSheet";
 import { ShortcutGhost, type ShortcutGhostEntry } from "@/components/reader/ShortcutGhost";
 import { useSettings } from "@/lib/settings";
 import { useI18n, formatDate } from "@/lib/i18n";
@@ -331,6 +332,12 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
 
   // Pantalla de fin persistente (F15): el toast se va, el cierre se queda.
   const [finishSheet, setFinishSheet] = useState<FinishBadgeInfo | null>(null);
+  // Hoja de ajustes del teleprompter: única casa (overlay y ConfigPanel la abren)
+  const [tpSettingsOpen, setTpSettingsOpen] = useState(false);
+  // Remontar el visor PDF al reintentar tras un error (stage.tryAgain)
+  const [viewerEpoch, setViewerEpoch] = useState(0);
+  // Lanzar el OCR desde el teleprompter en páginas escaneadas (tp.openOcr)
+  const [ocrEpoch, setOcrEpoch] = useState(0);
   const { registerFinish } = useFinishBadge({
     bookId: book.id,
     bookTitle: book.title,
@@ -642,13 +649,16 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
       setChromeHidden(false);
       wakeRearmRef.current?.();
     } else {
-      // con paneles/diálogos abiertos no escondemos nada por tecla
-      if (overlaysOpenRef.current) return;
+      // con paneles/diálogos abiertos no escondemos nada por tecla — y se dice (F30)
+      if (overlaysOpenRef.current) {
+        toast({ title: t("rv.closePanelsFirst"), duration: 2500 });
+        return;
+      }
       hiddenByKeyRef.current = true;
       chromeHiddenRef.current = true;
       setChromeHidden(true);
     }
-  }, [setChromeHidden]);
+  }, [setChromeHidden, toast, t]);
 
   // ---------- Salto vertical con ↑/↓ (fracción del visor configurable) ----------
   const scrollByStep = useScrollStep(scrollStepPct);
@@ -738,7 +748,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
 
   const pdfViewport = (
     <PdfViewport
-      key={book.filePath}
+      key={`${book.filePath}#${viewerEpoch}`}
       filePath={origenUrl}
       pageNum={pageNum}
       scale={effectiveScale}
@@ -752,8 +762,17 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
       onError={setPdfError}
       onDoc={setDoc}
       suspended={textMode}
+      autoOcrEpoch={ocrEpoch}
     />
   );
+
+  // Cierre pendiente: nombrar el campo exacto que le falta al libro (la regla de la insignia)
+  const pendingMissing = [
+    !(book.title ?? "").trim() ? t("fb.pendingFieldTitle") : null,
+    !(book.author ?? "").trim() ? t("fb.pendingFieldAuthor") : null,
+  ].filter(Boolean) as string[];
+  const pendingMissingSuffix =
+    pendingMissing.length > 0 ? ` ${t("fb.pendingNeedsFields", { fields: pendingMissing.join(", ") })}` : "";
 
   // Modo texto: reflujo sobre el visor de páginas (que sigue montado debajo)
   const pdfTextView = (
@@ -844,6 +863,10 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
               <ReaderStage
                 error={error}
                 onBack={onBack}
+                onRetry={() => {
+                  setPdfError(null);
+                  setViewerEpoch((e) => e + 1);
+                }}
                 dualActive={dualActive}
                 book={book}
                 pageNum={pageNum}
@@ -961,6 +984,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
         onOpenChange={setPanelOpen}
         book={book}
         onPatchBook={patchBook}
+        onOpenTeleprompterSettings={() => setTpSettingsOpen(true)}
       />
 
       {/* Diccionario por selección de palabra (se cierra al cambiar de página vía key) */}
@@ -998,8 +1022,17 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
           onPageRead={markPageRead}
           todayPages={todayPagesShown}
           todayGoal={effectiveGoal}
+          tpSettingsOpen={tpSettingsOpen}
+          onTpSettingsOpenChange={setTpSettingsOpen}
+          onOpenOcr={() => {
+            tpClose();
+            setOcrEpoch((e) => e + 1);
+          }}
         />
       )}
+
+      {/* Ajustes del teleprompter: una sola casa, abierta desde el overlay o ConfigPanel */}
+      <TeleprompterSettingsSheet open={tpSettingsOpen} onOpenChange={setTpSettingsOpen} book={book} />
 
       {/* Aviso de foco embebido: teclado inactivo hasta click dentro de la app */}
       {embeddedNoFocus && (
@@ -1041,7 +1074,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
             </DialogTitle>
             <DialogDescription>
               {finishSheet?.kind === "pending"
-                ? t("fb.pendingBody")
+                ? `${t("fb.pendingBody")}${pendingMissingSuffix}`
                 : t(finishSheet?.kind === "upgraded" ? "fb.upgradedBody" : "fb.earnedBody", {
                     title: book.title,
                     n: finishSheet?.readings ?? 1,

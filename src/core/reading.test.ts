@@ -11,6 +11,7 @@ import {
   nextReminderAt,
   PAGE_READ_MIN_MS,
   progressPct,
+  isBookFinished,
   shouldMarkPage,
 } from "@/core/reading";
 import type { BookDTO } from "@/core/types";
@@ -63,6 +64,14 @@ test("progressPct: puntos intermedios", () => {
 test("progressPct: totalPages inválido es 0 %", () => {
   expect(progressPct(libro(0, 5))).toBe(0);
   expect(progressPct(libro(-10, 1))).toBe(0);
+});
+
+test("isBookFinished: insignia o finishedAt; las páginas solas no cuentan", () => {
+  // libro de 1 página en su última página, sin registrar: pendiente, no terminado
+  expect(isBookFinished({ badge: null, finishedAt: null })).toBe(false);
+  expect(isBookFinished({})).toBe(false);
+  expect(isBookFinished({ badge: { tier: 1 }, finishedAt: null })).toBe(true);
+  expect(isBookFinished({ badge: null, finishedAt: "2026-01-01T00:00:00.000Z" })).toBe(true);
 });
 
 test("estimateFinishDate: libro terminado o en la última página no estima", () => {

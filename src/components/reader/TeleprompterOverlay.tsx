@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Tip } from "@/components/reader/ZoomControls";
-import { TeleprompterSettingsSheet } from "@/components/reader/TeleprompterSettingsSheet";
 import { ShortcutGhost, type ShortcutGhostEntry } from "@/components/reader/ShortcutGhost";
 import {
   ChevronLeft,
@@ -77,6 +76,11 @@ interface TeleprompterOverlayProps {
   /** meta efectiva del libro (propia o global) para el par de hoy */
   todayGoal: number;
   onClose: () => void;
+  /** hoja de ajustes controlada desde ReaderView (también se abre desde ConfigPanel) */
+  tpSettingsOpen?: boolean;
+  onTpSettingsOpenChange?: (open: boolean) => void;
+  /** página escaneada: volver al lector lanzando el OCR de esta página */
+  onOpenOcr?: () => void;
 }
 
 /** ms de quietud antes de que el teleprompter oculte su propia UI */
@@ -149,6 +153,9 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
   todayPages,
   todayGoal,
   onClose,
+  tpSettingsOpen: tpSettingsOpenProp,
+  onTpSettingsOpenChange,
+  onOpenOcr,
 }: TeleprompterOverlayProps) {
   const tpSet = useSettings((s) => s.teleprompter);
   const setTeleprompter = useSettings((s) => s.setTeleprompter);
@@ -186,8 +193,40 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
   const { isFullscreen, toggleFullscreen, disponible: fullscreenDisponible } = useFullscreen();
   const [uiHidden, setUiHidden] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
-  /** P4: ajustes del teleprompter DENTRO del modo (tecla A) */
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** P4: ajustes del teleprompter (tecla A). Controlado desde ReaderView si
+      viene por props; si no, estado local (compat). */
+  const [settingsOpenLocal, setSettingsOpenLocal] = useState(false);
+  const settingsOpen = tpSettingsOpenProp ?? settingsOpenLocal;
+  const setSettingsOpen = useCallback(
+    (v: boolean) => {
+      if (onTpSettingsOpenChange) onTpSettingsOpenChange(v);
+      else setSettingsOpenLocal(v);
+    },
+    [onTpSettingsOpenChange]
+  );
+
+  // Hint táctil una sola vez (sin teclado no hay cómo descubrir los gestos:
+  // tap pausa, arrastrar arriba relee). Se descarta al primer tap o a los 8 s.
+  const [touchHint, setTouchHint] = useState<boolean>(() => {
+    try {
+      return window.matchMedia("(pointer: coarse)").matches && !localStorage.getItem("tp-touch-hint");
+    } catch {
+      return false;
+    }
+  });
+  const dismissTouchHint = useCallback(() => {
+    setTouchHint(false);
+    try {
+      localStorage.setItem("tp-touch-hint", "1");
+    } catch {
+      /* noop */
+    }
+  }, []);
+  useEffect(() => {
+    if (!touchHint) return;
+    const id = window.setTimeout(dismissTouchHint, 8000);
+    return () => window.clearTimeout(id);
+  }, [touchHint, dismissTouchHint]);
 
   // Aviso de página leída: cuando el contador de hoy sube, una píldora efímera
   // lo confirma. No captura el puntero, no mueve el texto y no pausa el flujo.
@@ -728,7 +767,7 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
           <Button
             variant="outline"
             size="icon"
-            className="tap-44 h-8 w-8 border-primary/40 bg-primary/10 text-primary-on-tint shadow-none hover:border-primary/60 hover:bg-primary/20 dark:border-primary/40 dark:bg-primary/10 dark:hover:border-primary/60 dark:hover:bg-primary/20"
+            className="tap-44 h-8 w-8 shrink-0"
             onClick={toggleFullscreen}
             aria-label={isFullscreen ? t("tp.exitFullscreen") : t("tp.fullscreen")}
             data-testid="tp-fullscreen"
@@ -796,18 +835,6 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
             </div>
           </PopoverContent>
         </Popover>
-        <Tip label={playing ? t("tp.pauseTip") : t("tp.playTip")}>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="tap-44 h-10 w-10 sm:h-8 sm:w-8"
-            onClick={() => setPlaying((v) => !v)}
-            aria-label={playing ? t("tp.pauseAria") : t("tp.playAria")}
-            data-testid="tp-play"
-          >
-            {playing ? <Pause className="h-5 w-5 sm:h-4 sm:w-4" /> : <Play className="h-5 w-5 sm:h-4 sm:w-4" />}
-          </Button>
-        </Tip>
         <Tip label={t("tp.settingsTip")}>
           <Button
             variant="ghost"
@@ -869,9 +896,8 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
         </div>
       )}
 
-      {/* P4: ajustes del teleprompter, en modo (tecla A). Radix lo saca a
-          portal: la jerarquía de Escape la gobierna settingsOpenRef arriba. */}
-      <TeleprompterSettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} book={book} />
+      {/* P4: la hoja de ajustes vive en ReaderView (también se abre desde ConfigPanel);
+          la jerarquía de Escape la gobierna settingsOpenRef arriba. */}
 
       {/* Progreso de la página (auto-ocultable) */}
       <div className="tp-chrome tp-progress absolute inset-x-0 z-20 px-5">
@@ -912,6 +938,7 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
           gestoRef.current = null;
           if (!g) return;
           if (esTap(g, e.clientX, e.clientY, e.timeStamp)) {
+            dismissTouchHint();
             // mismo contrato que la barra espaciadora: en el corte de página
             // (pageDone) el tap CRUZA como el botón; fuera de él, pausa/reanuda
             if (pageDone || bookDone) forward();
@@ -966,6 +993,11 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
                     {t("tp.nextPage")}
                   </Button>
                 )}
+                {!getPageBlocks && (
+                  <Button size="sm" onClick={() => (onOpenOcr ?? onClose)()} data-testid="tp-empty-ocr">
+                    {t("tp.openOcr")}
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={onClose}>
                   {t("tp.backToReader")}
                 </Button>
@@ -1007,6 +1039,13 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
           cabecera (peticion de la duena: armonia arriba y abajo). En el centro,
           pausa/reanudar GRANDE: en el APK es el gesto del día a día y el botón
           pequeño de la cabecera se quedaba corto para el pulgar (44 px+). */}
+      {touchHint && win && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-24 z-30 flex justify-center px-5" data-testid="tp-touch-hint">
+          <span className="rounded-full border border-primary/40 bg-card/95 px-4 py-1.5 text-xs font-medium shadow-lg">
+            {t("tp.touchHint")}
+          </span>
+        </div>
+      )}
       <div className="tp-chrome tp-footer absolute inset-x-0 bottom-0 z-20 flex items-center justify-center gap-2 px-5 pb-4">
         <Button
           variant="outline"

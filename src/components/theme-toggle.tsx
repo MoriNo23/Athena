@@ -5,6 +5,7 @@ import { useTheme } from "next-themes";
 import { Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 
 const emptySubscribe = () => () => {};
 
@@ -23,13 +24,14 @@ function useMounted(): boolean {
  */
 export function ThemeToggle({ className }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
+  const { t } = useI18n();
   const mounted = useMounted();
 
   // Durante SSR e hidratación resolves a oscuro (el default de la casa):
   // así el markup del primer render coincide y no hay mismatch de hidratación
   // (next-themes aplica el tema guardado ANTES de hidratar).
   const isDark = !mounted || resolvedTheme !== "light";
-  const label = isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
+  const label = isDark ? t("theme.toLight") : t("theme.toDark");
 
   return (
     <Button

@@ -463,7 +463,7 @@ body.gesture-lock * {
   position: absolute;
   inset: 0;
   background: url("/athena-capa2-fachada.png") center / cover no-repeat;
-  opacity: 0.18;
+  opacity: 0.08;
   filter: saturate(0.82) contrast(1.06);
 }
 .athena-capa2__busto {
@@ -473,7 +473,7 @@ body.gesture-lock * {
   width: min(34vw, 540px);
   aspect-ratio: 768 / 1344;
   background: url("/athena-capa2-busto.png") bottom center / contain no-repeat;
-  opacity: 0.17;
+  opacity: 0.08;
   filter: saturate(0.78) contrast(1.05);
 }
 .athena-capa2__vignette {

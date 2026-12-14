@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSettings } from "@/lib/settings";
+import { useToast } from "@/hooks/use-toast";
+import { useI18n } from "@/lib/i18n";
 import type { BookDTO, BookExtras } from "@/core/types";
 
 /**
@@ -15,6 +17,8 @@ export function useBookExtras(opts: {
 }) {
   const { book, onBookChange } = opts;
   const modes = useSettings((s) => s.modes);
+  const { toast } = useToast();
+  const { t } = useI18n();
 
   const [extras, setExtras] = useState<BookExtras>(() => book.extras ?? {});
   const extrasRef = useRef<BookExtras>(extras);
@@ -36,17 +40,36 @@ export function useBookExtras(opts: {
 
   const patchExtras = useCallback(
     (patch: Partial<BookExtras>) => {
-      const merged = { ...extrasRef.current, ...patch };
+      const prev = extrasRef.current;
+      const merged = { ...prev, ...patch };
       extrasRef.current = merged;
       setExtras(merged);
       onBookChange?.({ ...bookRef.current, extras: merged });
-      fetch(`/api/books/${book.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ extras: merged }),
-      }).catch(() => undefined);
+      void (async () => {
+        try {
+          const res = await fetch(`/api/books/${book.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ extras: merged }),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } catch {
+          // Sin guardado NO fingimos que guardó: aviso + rollback optimista
+          // (solo si nadie parcheó después; si no, pisaríamos un parche más nuevo).
+          toast({
+            title: t("extras.saveErrorTitle"),
+            description: t("extras.saveErrorBody"),
+            variant: "destructive",
+          });
+          if (extrasRef.current === merged) {
+            extrasRef.current = prev;
+            setExtras(prev);
+            onBookChange?.({ ...bookRef.current, extras: prev });
+          }
+        }
+      })();
     },
-    [book.id, onBookChange]
+    [book.id, onBookChange, toast, t]
   );
 
   // Persistir el estado abierto/colapsado del panel de ajustes
