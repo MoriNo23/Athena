@@ -718,7 +718,25 @@ html:not(.dark) .athena-hero .seal-glow {
   /* Apagado: quieto y sin transición. Apagar es lo CONTRARIO de encender, no
      una animación inversa: al rebobinar el título se atenúa al instante y no
      se desplaza (antes bajaba 0,3 em durante 900 ms). */
-  opacity: 0.55;
+  /* 0.78 ≠ 0.55 del cuerpo no leído (.tp-ch): el título apagado se anuncia
+     sin encenderse; antes compartían valor y se leían como lo mismo. */
+  opacity: 0.78;
+}
+/* Filete editorial: el título se reconoce por FORMA en cualquier estado —
+   una regla corta sobre el título, en bronce apagado que se enciende con el
+   bloque. Solo color (regla de oro del teleprompter). */
+.tp-block-h::before {
+  content: "";
+  display: block;
+  width: 2.4em;
+  height: 3px;
+  border-radius: 2px;
+  margin-bottom: 0.45em;
+  background-color: color-mix(in oklab, var(--primary) 45%, transparent);
+  transition: background-color 130ms ease-out;
+}
+.tp-block-h.on::before {
+  background-color: var(--primary);
 }
 /* Aparición suave: una animación declarada SOLO en el estado encendido, así que
    por construcción nunca corre al apagar. El título se asienta desde apenas más
@@ -733,11 +751,11 @@ html:not(.dark) .athena-hero .seal-glow {
     tp-heading-fade var(--tp-heading-fade, 900ms) ease-out both;
 }
 @keyframes tp-heading-enter {
-  from { opacity: 0.55; transform: translateY(0.3em); }
-  to { opacity: 0.55; transform: none; }
+  from { opacity: 0.78; transform: translateY(0.3em); }
+  to { opacity: 0.78; transform: none; }
 }
 @keyframes tp-heading-fade {
-  from { opacity: 0.55; }
+  from { opacity: 0.78; }
   to { opacity: 1; }
 }
 /* «Título como texto normal»: mismo fundido por carácter que el cuerpo, sin
