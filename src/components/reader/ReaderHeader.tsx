@@ -46,7 +46,7 @@ import {
   Type,
   ZoomIn,
 } from "lucide-react";
-import { useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { ShortcutsSheet } from "@/components/reader/ShortcutsSheet";
 
 interface ReaderHeaderProps {
@@ -143,6 +143,10 @@ export function ReaderHeader({
   const { t } = useI18n();
   /** borrador de "ir a página": solo comitea en Enter/blur, no por tecla */
   const [draftPagina, setDraftPagina] = useState<string | null>(null);
+  // Enter/Escape hacen blur() en el mismo handler: ese blur ve el borrador
+  // viejo (el estado aún no se rindió) y comitearía igual. La bandera lo
+  // consume para que Escape cancele de verdad y Enter no salte dos veces.
+  const paginaResueltaRef = useRef(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const fontScaleClamped = clampTeleprompterFontScale(epubFontScale ?? 1);
   const currentFont = READING_FONTS.find((f) => f.id === (readerFont ?? "literata")) ?? READING_FONTS[0];
@@ -182,8 +186,19 @@ export function ReaderHeader({
             min={1}
             max={numPages}
             value={draftPagina ?? (numPages > 0 ? Math.min(pageNum, numPages) : pageNum)}
-            onChange={(e) => setDraftPagina(e.target.value)}
+            onFocus={() => {
+              paginaResueltaRef.current = false;
+            }}
+            onChange={(e) => {
+              paginaResueltaRef.current = false;
+              setDraftPagina(e.target.value);
+            }}
             onBlur={() => {
+              if (paginaResueltaRef.current) {
+                paginaResueltaRef.current = false;
+                setDraftPagina(null);
+                return;
+              }
               const v = parseInt(draftPagina ?? "", 10);
               if (Number.isFinite(v)) goToPage(v, { silent: true });
               setDraftPagina(null);
@@ -191,6 +206,7 @@ export function ReaderHeader({
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === "Escape") {
                 e.preventDefault();
+                paginaResueltaRef.current = true;
                 if (e.key === "Enter") {
                   const v = parseInt(draftPagina ?? "", 10);
                   if (Number.isFinite(v)) goToPage(v, { silent: true });
