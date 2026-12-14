@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { Tip } from "@/components/reader/ZoomControls";
-import { TeleprompterSettingsSheet } from "@/components/reader/TeleprompterSettingsSheet";
 import { ShortcutGhost, type ShortcutGhostEntry } from "@/components/reader/ShortcutGhost";
 import {
   ChevronLeft,
@@ -77,6 +76,9 @@ interface TeleprompterOverlayProps {
   /** meta efectiva del libro (propia o global) para el par de hoy */
   todayGoal: number;
   onClose: () => void;
+  /** hoja de ajustes controlada desde ReaderView (también se abre desde ConfigPanel) */
+  tpSettingsOpen?: boolean;
+  onTpSettingsOpenChange?: (open: boolean) => void;
 }
 
 /** ms de quietud antes de que el teleprompter oculte su propia UI */
@@ -149,6 +151,8 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
   todayPages,
   todayGoal,
   onClose,
+  tpSettingsOpen: tpSettingsOpenProp,
+  onTpSettingsOpenChange,
 }: TeleprompterOverlayProps) {
   const tpSet = useSettings((s) => s.teleprompter);
   const setTeleprompter = useSettings((s) => s.setTeleprompter);
@@ -186,8 +190,17 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
   const { isFullscreen, toggleFullscreen, disponible: fullscreenDisponible } = useFullscreen();
   const [uiHidden, setUiHidden] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
-  /** P4: ajustes del teleprompter DENTRO del modo (tecla A) */
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** P4: ajustes del teleprompter (tecla A). Controlado desde ReaderView si
+      viene por props; si no, estado local (compat). */
+  const [settingsOpenLocal, setSettingsOpenLocal] = useState(false);
+  const settingsOpen = tpSettingsOpenProp ?? settingsOpenLocal;
+  const setSettingsOpen = useCallback(
+    (v: boolean) => {
+      if (onTpSettingsOpenChange) onTpSettingsOpenChange(v);
+      else setSettingsOpenLocal(v);
+    },
+    [onTpSettingsOpenChange]
+  );
 
   // Hint táctil una sola vez (sin teclado no hay cómo descubrir los gestos:
   // tap pausa, arrastrar arriba relee). Se descarta al primer tap o a los 8 s.
@@ -751,7 +764,7 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
           <Button
             variant="outline"
             size="icon"
-            className="tap-44 h-8 w-8 border-primary/40 bg-primary/10 text-primary-on-tint shadow-none hover:border-primary/60 hover:bg-primary/20 dark:border-primary/40 dark:bg-primary/10 dark:hover:border-primary/60 dark:hover:bg-primary/20"
+            className="tap-44 h-8 w-8 shrink-0"
             onClick={toggleFullscreen}
             aria-label={isFullscreen ? t("tp.exitFullscreen") : t("tp.fullscreen")}
             data-testid="tp-fullscreen"
@@ -819,18 +832,6 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
             </div>
           </PopoverContent>
         </Popover>
-        <Tip label={playing ? t("tp.pauseTip") : t("tp.playTip")}>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="tap-44 h-10 w-10 sm:h-8 sm:w-8"
-            onClick={() => setPlaying((v) => !v)}
-            aria-label={playing ? t("tp.pauseAria") : t("tp.playAria")}
-            data-testid="tp-play"
-          >
-            {playing ? <Pause className="h-5 w-5 sm:h-4 sm:w-4" /> : <Play className="h-5 w-5 sm:h-4 sm:w-4" />}
-          </Button>
-        </Tip>
         <Tip label={t("tp.settingsTip")}>
           <Button
             variant="ghost"
@@ -892,9 +893,8 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
         </div>
       )}
 
-      {/* P4: ajustes del teleprompter, en modo (tecla A). Radix lo saca a
-          portal: la jerarquía de Escape la gobierna settingsOpenRef arriba. */}
-      <TeleprompterSettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} book={book} />
+      {/* P4: la hoja de ajustes vive en ReaderView (también se abre desde ConfigPanel);
+          la jerarquía de Escape la gobierna settingsOpenRef arriba. */}
 
       {/* Progreso de la página (auto-ocultable) */}
       <div className="tp-chrome tp-progress absolute inset-x-0 z-20 px-5">

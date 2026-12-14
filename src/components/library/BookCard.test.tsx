@@ -1,5 +1,5 @@
 import { expect, test, afterEach } from "bun:test";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { BookCard } from "@/components/library/BookCard";
 import type { BookWithSessions } from "@/hooks/use-library-books";
 import type { RailTheme } from "@/core/types";
@@ -8,6 +8,11 @@ import type { RailTheme } from "@/core/types";
 afterEach(() => {
   cleanup();
 });
+
+// Radix (menú ⋯) pide pointer capture: jsdom no lo trae
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.releasePointerCapture ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
 
 /**
  * Tarjeta de libro de la biblioteca (pulido móvil).
@@ -93,18 +98,20 @@ test("recién llegado (página 1, sin sesiones): CTA «Empezar a leer»", () => 
   expect(screen.getByRole("button", { name: /empezar a leer/i }) != null).toBe(true);
 });
 
-test("las acciones de tarjeta exponen 44px táctiles en móvil", () => {
+test("las acciones viven en el menú ⋯ a ≥44px y el CTA es la única vía de abrir", () => {
   render(<BookCard {...propsBase} book={libro()} />);
+  // disparador a plena opacidad, 44px en móvil y 40px en escritorio
+  const disparador = screen.getByTestId("card-actions");
+  expect(disparador.getAttribute("class")).toContain("h-11");
+  expect(disparador.getAttribute("class")).toContain("w-11");
+  expect(disparador.getAttribute("class")).toContain("sm:h-10");
+  fireEvent.pointerDown(disparador);
   const editar = screen.getByTestId("card-edit");
-  expect(editar.getAttribute("class")).toContain("h-11");
-  expect(editar.getAttribute("class")).toContain("w-11");
-  // escritorio también ≥40px (antes 32px: objetivo medido 36px en la crítica F12)
-  expect(editar.getAttribute("class")).toContain("sm:h-10");
+  expect(editar.getAttribute("class")).toContain("min-h-11");
   const reiniciar = screen.getByTestId("card-reset");
-  expect(reiniciar.getAttribute("class")).toContain("h-11");
-  // el borrado no lleva data-testid: se alcanza por su nombre accesible
-  const borrar = screen.getByRole("button", { name: /eliminar/i });
-  expect(borrar.getAttribute("class")).toContain("h-11");
+  expect(reiniciar.getAttribute("class")).toContain("min-h-11");
+  const borrar = screen.getByRole("menuitem", { name: /eliminar/i });
+  expect(borrar.getAttribute("class")).toContain("min-h-11");
 });
 
 test("la fila de metadatos apila en móvil y despliega en escritorio", () => {

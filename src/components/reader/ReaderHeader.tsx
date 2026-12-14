@@ -18,13 +18,11 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { BookDTO, ReadingFont, ZoomPresetId } from "@/core/types";
 import {
-  ALargeSmall,
   ArrowLeft,
   BookOpenText,
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   Flame,
   History,
   Keyboard,
@@ -34,7 +32,6 @@ import {
   MoreHorizontal,
   PanelRightOpen,
   Settings2,
-  Target,
 } from "lucide-react";
 import { useState, type RefObject } from "react";
 import { ShortcutsSheet } from "@/components/reader/ShortcutsSheet";
@@ -161,19 +158,12 @@ export function ReaderHeader({
         </div>
 
         {/* Hábito: telemetría pasiva, solo donde hay sitio. En el móvil el riel
-            de la biblioteca y el dock ya lo cuentan. */}
-        <div className="hidden shrink-0 items-center gap-2 text-xs text-muted-foreground sm:flex">
-          <span className="flex items-center gap-1" title={t("reader.streakTitle", { n: todayStreak })}>
-            <Flame className={`h-3.5 w-3.5 ${todayStreak > 0 ? "text-primary" : ""}`} />
-            {todayStreak}
-          </span>
-          <span className="flex items-center gap-1" title={t("reader.goalBookTitle")}>
-            <Target className="h-3.5 w-3.5" />
-            {pagesToday}/{dailyGoal}
-          </span>
-          <span className="flex items-center gap-1 tabular-nums" title={t("reader.sessionTitle")}>
-            <Clock3 className="h-3.5 w-3.5" />
-            {sessionMinutes}m
+            de la biblioteca y el dock ya lo cuentan. Una frase legible: el
+            número se lee, no se adivina desde un title (F12). */}
+        <div className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex">
+          <Flame className={`h-3.5 w-3.5 ${todayStreak > 0 ? "text-primary" : ""}`} aria-hidden="true" />
+          <span className="tabular-nums">
+            {t("reader.telemetryLine", { n: todayStreak, p: pagesToday, g: dailyGoal, m: sessionMinutes })}
           </span>
         </div>
 
@@ -185,15 +175,7 @@ export function ReaderHeader({
           <Button
             variant={isFullscreen ? "secondary" : "outline"}
             size="sm"
-            className={cn(
-              "tap-44 h-8 shrink-0 gap-1.5 text-xs font-medium",
-              !isFullscreen &&
-                // dark:* duplicados: sin ellos, dark:bg-input/30 y dark:hover:bg-input/50
-                // del variante outline ganan en el orden de cascada de Tailwind v4.
-                // El texto usa la pareja «azul sobre tinte» (--primary-on-tint):
-                // el azul global no llega a AA sobre el tinte (hallazgo low-contrast).
-                "border-primary/40 bg-primary/10 text-primary-on-tint shadow-none hover:border-primary/60 hover:bg-primary/20 dark:border-primary/40 dark:bg-primary/10 dark:hover:border-primary/60 dark:hover:bg-primary/20"
-            )}
+            className="tap-44 h-8 shrink-0 gap-1.5 text-xs font-medium"
             onClick={onToggleFullscreen}
             aria-label={isFullscreen ? t("reader.exitFullscreen") : t("reader.fullscreen")}
             data-testid="toggle-fullscreen"
@@ -213,11 +195,12 @@ export function ReaderHeader({
             <Button
               variant="ghost"
               size="icon"
-              className="tap-44 h-8 w-8 shrink-0"
+              className="tap-44 h-8 w-8 shrink-0 gap-1.5 px-2 sm:w-auto"
               aria-label={t("reader.moreAria")}
               data-testid="reader-more"
             >
               <MoreHorizontal className="h-4 w-4" />
+              <span className="hidden text-xs font-medium sm:inline">{t("reader.menuLabel")}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
@@ -240,28 +223,6 @@ export function ReaderHeader({
                 >
                   {t("reader.modeText")}
                   {pdfMode === "text" && <Check className="ml-auto h-3.5 w-3.5 text-primary" />}
-                </DropdownMenuItem>
-              </>
-            )}
-            {/* Móvil: letra ± y sync viven aquí arriba — en un teléfono la
-                fila 2 no da para más y TODO debe alcanzarse con el pulgar. */}
-            {(isEpub || pdfMode === "text") && (
-              <>
-                <DropdownMenuItem
-                  onClick={() => onEpubFontDelta?.(-1)}
-                  className="gap-2 sm:hidden"
-                  data-testid="reader-font-minus-menu"
-                >
-                  <ALargeSmall className="h-4 w-4" />
-                  {t("epub.fontMinusTip")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onEpubFontDelta?.(1)}
-                  className="gap-2 sm:hidden"
-                  data-testid="reader-font-plus-menu"
-                >
-                  <ALargeSmall className="h-4 w-4" />
-                  {t("epub.fontPlusTip")}
                 </DropdownMenuItem>
               </>
             )}

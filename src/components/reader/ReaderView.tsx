@@ -46,6 +46,7 @@ import { ReaderHeader } from "@/components/reader/ReaderHeader";
 const ReaderStage = lazy(() => import("@/components/reader/ReaderStage").then((m) => ({ default: m.ReaderStage })));
 import { PauseDialog } from "@/components/reader/PauseDialog";
 import { TeleprompterOverlay } from "@/components/reader/TeleprompterOverlay";
+import { TeleprompterSettingsSheet } from "@/components/reader/TeleprompterSettingsSheet";
 import { ShortcutGhost, type ShortcutGhostEntry } from "@/components/reader/ShortcutGhost";
 import { useSettings } from "@/lib/settings";
 import { useI18n, formatDate } from "@/lib/i18n";
@@ -331,6 +332,8 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
 
   // Pantalla de fin persistente (F15): el toast se va, el cierre se queda.
   const [finishSheet, setFinishSheet] = useState<FinishBadgeInfo | null>(null);
+  // Hoja de ajustes del teleprompter: única casa (overlay y ConfigPanel la abren)
+  const [tpSettingsOpen, setTpSettingsOpen] = useState(false);
   const { registerFinish } = useFinishBadge({
     bookId: book.id,
     bookTitle: book.title,
@@ -969,6 +972,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
         onOpenChange={setPanelOpen}
         book={book}
         onPatchBook={patchBook}
+        onOpenTeleprompterSettings={() => setTpSettingsOpen(true)}
       />
 
       {/* Diccionario por selección de palabra (se cierra al cambiar de página vía key) */}
@@ -1006,8 +1010,13 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
           onPageRead={markPageRead}
           todayPages={todayPagesShown}
           todayGoal={effectiveGoal}
+          tpSettingsOpen={tpSettingsOpen}
+          onTpSettingsOpenChange={setTpSettingsOpen}
         />
       )}
+
+      {/* Ajustes del teleprompter: una sola casa, abierta desde el overlay o ConfigPanel */}
+      <TeleprompterSettingsSheet open={tpSettingsOpen} onOpenChange={setTpSettingsOpen} book={book} />
 
       {/* Aviso de foco embebido: teclado inactivo hasta click dentro de la app */}
       {embeddedNoFocus && (

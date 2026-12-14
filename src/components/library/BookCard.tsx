@@ -1,7 +1,14 @@
 "use client";
 
 import { useMemo } from "react";
-import { BookOpen, FileWarning, Link2, Medal, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { BookOpen, FileWarning, Link2, Medal, MoreHorizontal, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { RailBar } from "@/components/rail/RailBar";
 import { TodayRing } from "@/components/library/TodayRing";
@@ -63,10 +70,9 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
       className="brutal brutal-hover papel-ficha group flex gap-5 bg-card p-5 animate-fade-up"
       style={style}
     >
-      <button
+      <div
         className="relative h-40 w-28 shrink-0 overflow-hidden border-2 border-[var(--ink)] shadow-[3px_3px_0_0_var(--ink)] transition-transform group-hover:scale-[1.03]"
-        onClick={onOpen}
-        aria-label={t("card.open", { title: book.title })}
+        aria-hidden="true"
       >
         {book.coverUrl ? (
           <img src={book.coverUrl} alt={t("card.coverAlt", { title: book.title })} className="h-full w-full object-cover" />
@@ -82,7 +88,7 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
             </span>
           </div>
         )}
-      </button>
+      </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Título sin competencia: en punto grueso la fila de acciones cae
@@ -91,9 +97,7 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
         <div className="flex flex-col items-stretch gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
           <div className="min-w-0">
             <h3 className="line-clamp-2 font-display text-lg font-semibold leading-snug">
-              <button type="button" onClick={onOpen} className="text-left underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={t("card.open", { title: book.title })}>
-                {book.title}
-              </button>
+              {book.title}
             </h3>
             <p className="truncate text-sm text-muted-foreground">{book.author || t("card.unknownAuthor")}</p>
             {synopsis && (
@@ -134,51 +138,40 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
               </div>
             )}
           </div>
-          <div className="flex shrink-0 items-center justify-end gap-0.5 sm:order-last">
-            {sinFichero && onRelink && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-11 w-11 text-destructive sm:h-10 sm:w-10 sm:opacity-50 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-                onClick={onRelink}
-                aria-label={t("card.relink", { title: book.title })}
-                title={t("card.relinkTitle")}
-                data-testid="card-relink"
-              >
-                <Link2 className="h-4 w-4" />
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11 text-muted-foreground transition-opacity hover:text-foreground sm:h-10 sm:w-10 sm:opacity-50 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-              onClick={onEdit}
-              aria-label={t("card.edit", { title: book.title })}
-              title={t("card.editTitle")}
-              data-testid="card-edit"
-            >
-              <Pencil className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11 text-muted-foreground transition-opacity hover:text-foreground sm:h-10 sm:w-10 sm:opacity-50 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-              onClick={onReset}
-              aria-label={t("card.reset", { title: book.title })}
-              title={t("card.resetTitle")}
-              data-testid="card-reset"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11 shrink-0 text-muted-foreground transition-opacity hover:text-destructive sm:h-10 sm:w-10 sm:opacity-50 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-              onClick={onDelete}
-              aria-label={t("card.delete", { title: book.title })}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+          <div className="flex shrink-0 items-center justify-end sm:order-last">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-11 w-11 text-muted-foreground transition-opacity hover:text-foreground sm:h-10 sm:w-10"
+                  aria-label={t("card.actions", { title: book.title })}
+                  data-testid="card-actions"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {sinFichero && onRelink && (
+                  <DropdownMenuItem onClick={onRelink} className="min-h-11 gap-2 text-destructive" data-testid="card-relink">
+                    <Link2 className="h-4 w-4" /> {t("card.relink", { title: book.title })}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={onEdit} className="min-h-11 gap-2" data-testid="card-edit">
+                  <Pencil className="h-4 w-4" /> {t("card.edit", { title: book.title })}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onReset} className="min-h-11 gap-2" data-testid="card-reset">
+                  <RotateCcw className="h-4 w-4" /> {t("card.reset", { title: book.title })}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={onDelete}
+                  className="min-h-11 gap-2 text-destructive data-[highlighted]:bg-destructive/10 data-[highlighted]:text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" /> {t("card.delete", { title: book.title })}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -220,7 +213,12 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
         )}
 
         <div className="mt-auto pt-3">
-          <Button onClick={onOpen} className="h-11 w-full gap-2" variant={done || atEnd ? "secondary" : "default"}>
+          <Button
+            onClick={onOpen}
+            className="h-11 w-full gap-2"
+            variant={done || atEnd ? "secondary" : "default"}
+            aria-label={`${done || atEnd ? t("card.reread") : book.currentPage > 1 ? t("card.continue") : t("card.start")} — ${book.title}`}
+          >
             <BookOpen className="h-4 w-4" />
             {done || atEnd ? t("card.reread") : book.currentPage > 1 ? t("card.continue") : t("card.start")}
           </Button>
