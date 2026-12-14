@@ -136,10 +136,14 @@ icono y el `.deb` no, así que la app no aparecía con cara en ningún menú.
   apunta a `$APPIMAGE`, nunca al montaje efímero. Al arrancar, el servidor
   dispara `notify-send` best-effort (`ATHENA_NOTIFICAR=0` lo apaga) y el
   navegador puede avisar con la Notification API (`src/lib/browser-notify.ts`,
-  permiso a cargo del botón de Ajustes). **Icono de bandeja: no** — exige una
-  implementación StatusNotifierItem por D-Bus (dependencia nueva) y GNOME lo
-  oculta por defecto; el autostart + aviso cubren la entrada rápida. Si se
-  pide otra vez, va con `dbus-next` justificado en el PR.
+  permiso a cargo del botón de Ajustes). **Icono de bandeja: sí, best-effort** (`server/tray.ts`, con `dbus-next`
+justificado en su PR): item StatusNotifierItem + menú DBusMenu (Abrir /
+Salir) que el servidor registra en el watcher que haya (KDE/KWin primero,
+Ayatana después). En Plasma se ve junto al reloj; GNOME sin extensión lo
+oculta y no pasa nada. Sin bus o sin watcher el servidor arranca igual;
+`ATHENA_TRAY=0` lo apaga. El icono sale del tema (`athena`, el que instalan
+los paquetes Linux); `usocket` quedó external en el bundle a propósito
+(sin su addon nativo, dbus-next cae a `net` en buses por path).
 - **El Node del `.deb` es privado** (`/usr/share/athena/node`, lo prefiere el
   CLI con `node_de_athena`): jamás a `/usr/bin/node`, que pertenece al paquete
   `nodejs` del sistema y pisarlo rompe `dpkg`. En el AppImage sí va a

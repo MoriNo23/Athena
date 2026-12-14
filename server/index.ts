@@ -33,6 +33,7 @@ import {
 } from "@/core/access";
 import { iniciarDb } from "@/lib/db";
 import { api } from "./api";
+import { iniciarTray } from "./tray";
 
 const app = express();
 
@@ -174,8 +175,18 @@ if (bd.creada) {
 } else {
   console.log(`📖 Biblioteca lista: ${bd.fichero}`);
 }
-app.listen(PORT, hostEscucha(), () => {
+const servidor = app.listen(PORT, hostEscucha(), () => {
   console.log(`Athena escuchando en http://${hostEscucha()}:${PORT}`);
+  // Bandeja de sistema (KWin/Plasma y demás hosts SNI): best-effort, el
+  // «Salir» del menú apaga el servidor. ATHENA_TRAY=0 lo apaga.
+  void iniciarTray({
+    url: `http://${hostEscucha()}:${PORT}`,
+    onQuit: () => {
+      servidor.closeAllConnections?.();
+      servidor.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 1500).unref?.();
+    },
+  });
   // Aviso de escritorio al encender: con autostart, Athena ya está lista al
   // entrar en el equipo aunque no haya navegador abierto. Best-effort: si no
   // hay notify-send o sesión D-Bus, el error se ignora. ATHENA_NOTIFICAR=0 lo apaga.

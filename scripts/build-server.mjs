@@ -22,7 +22,10 @@ const resultado = await build({
   target: "node22",
   format: "cjs",
   outfile: path.join(raiz, "server-dist", "server.cjs"),
-  external: ["bun:sqlite"],
+  // usocket (nativo, de dbus-next) y x11 (opcional, solo para descubrir el
+  // bus sin DBUS_SESSION_BUS_ADDRESS) fuera a propósito: sin ellos, dbus-next
+  // cae a net.Socket en buses por path (el caso normal) y la bandeja es best-effort.
+  external: ["bun:sqlite", "usocket", "x11"],
   tsconfig: path.join(raiz, "tsconfig.json"),
   sourcemap: false,
   minify: false,
