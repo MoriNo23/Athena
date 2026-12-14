@@ -3,8 +3,8 @@
 import { useCallback, useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
-import { BADGE_TIERS, type BookDTO } from "@/core/types";
-import { useI18n, type Translator } from "@/lib/i18n";
+import type { BookDTO } from "@/core/types";
+import { useI18n } from "@/lib/i18n";
 
 interface FinishResponse {
   badge: { tier: number; readings: number; earnedAt: string } | null;
@@ -12,31 +12,13 @@ interface FinishResponse {
   reason?: string;
 }
 
-/** Tostadas de insignia: primera lectura vs. relectura que sube el tier */
-function badgeToast(
+/** Aplica la insignia al estado local. SIN toast: la hoja de cierre es la
+ *  confirmación (y el confeti ya celebró) — una sola señal por cosa. */
+function applyBadge(
   data: FinishResponse & { badge: NonNullable<FinishResponse["badge"]> },
-  bookTitle: string,
-  toast: ReturnType<typeof useToast>["toast"],
   onBookChange?: (book: BookDTO) => void,
-  bookRef?: { current: BookDTO },
-  t?: Translator
+  bookRef?: { current: BookDTO }
 ) {
-  const tr = t ?? ((key: string) => key);
-  const meta = BADGE_TIERS[data.badge.tier] ?? BADGE_TIERS[1];
-  const tierLabel = tr(`badge.${meta.key}`);
-  if (data.first) {
-    toast({
-      title: tr("fb.earnedTitle", { tier: tierLabel }),
-      description: tr("fb.earnedBody", { title: bookTitle }),
-      duration: 9000,
-    });
-  } else {
-    toast({
-      title: tr("fb.upgradedTitle", { tier: tierLabel }),
-      description: tr("fb.upgradedBody", { n: data.badge.readings, title: bookTitle }),
-      duration: 9000,
-    });
-  }
   onBookChange?.({
     ...(bookRef?.current ?? ({} as BookDTO)),
     finishedAt: new Date().toISOString(),
@@ -70,9 +52,9 @@ export function useFinishBadge(opts: {
   const { t } = useI18n();
   const lastFinishCallRef = useRef(0);
 
-  const registerFinish = useCallback(async () => {
+  const registerFinish = useCallback(async (force = false) => {
     const now = Date.now();
-    if (now - lastFinishCallRef.current < 4000) return;
+    if (!force && now - lastFinishCallRef.current < 4000) return;
     lastFinishCallRef.current = now;
     // Lectura no registrada: se dice, con reintento (la hoja de cierre no aparece)
     const failToast = () =>
@@ -108,7 +90,7 @@ export function useFinishBadge(opts: {
       // "recent": lectura ya registrada hace menos de 2 min (recarga, doble
       // remontaje) — se ignora en silencio, sin tostada ni cambio de estado.
       if (!data.badge || data.reason === "recent") return;
-      badgeToast(data as FinishResponse & { badge: NonNullable<FinishResponse["badge"]> }, bookTitle, toast, onBookChange, bookRef, t);
+      applyBadge(data as FinishResponse & { badge: NonNullable<FinishResponse["badge"]> }, onBookChange, bookRef);
       onBadge?.({
         kind: data.first ? "earned" : "upgraded",
         tier: data.badge.tier,

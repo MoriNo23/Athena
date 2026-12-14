@@ -744,6 +744,7 @@ export const pt: Record<string, string> = {
   "fb.retry": "Tentar de novo",
   "fb.sheetContinue": "Continuar a ler",
   "fb.sheetLibrary": "Voltar à biblioteca",
+  "fb.sheetSaveFinish": "Salvar e concluir",
   "cover.applyFailTitle": "Não foi possível aplicar a capa",
   "cover.updatedTitle": "Capa atualizada",
   "cover.downloadedBody": "Imagem baixada e salva de {src}.",
