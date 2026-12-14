@@ -30,6 +30,8 @@ interface PdfViewportProps {
   onDoc?: (doc: PDFDocumentProxy | null) => void;
   /** modo texto: el visor queda tapado por el reflujo (deja de renderizar y cede sus selectores) */
   suspended?: boolean;
+  /** cada incremento lanza el OCR de la página actual si es un escaneo (p. ej. desde el teleprompter) */
+  autoOcrEpoch?: number;
 }
 
 export function PdfViewport({
@@ -46,6 +48,7 @@ export function PdfViewport({
   onError,
   onDoc,
   suspended = false,
+  autoOcrEpoch = 0,
 }: PdfViewportProps) {
   const { t } = useI18n();
   const { resolvedTheme } = useTheme();
@@ -72,6 +75,17 @@ export function PdfViewport({
     suspended,
   });
   const ocr = useOcrPage({ doc, filePath, pageNum, pageHasTextRef });
+
+  // OCR pedido desde fuera (teleprompter en página escaneada): epoch nuevo + sin texto → lanzar
+  const startOcrRef = useRef(ocr.startOcr);
+  startOcrRef.current = ocr.startOcr;
+  const autoOcrPrevRef = useRef(autoOcrEpoch);
+  useEffect(() => {
+    if (autoOcrEpoch > autoOcrPrevRef.current) {
+      autoOcrPrevRef.current = autoOcrEpoch;
+      if (pageHasText === false) void startOcrRef.current();
+    }
+  }, [autoOcrEpoch, pageHasText]);
 
   // ---- Carga del documento (el componente remonta por key al cambiar filePath) ----
   useEffect(() => {

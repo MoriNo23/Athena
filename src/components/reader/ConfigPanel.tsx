@@ -87,6 +87,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
   const streakReminderTime = useSettings((s) => s.reading.streakReminderTime);
   const { toast } = useToast();
   const [reminderDraft, setReminderDraft] = useState(streakReminderTime ?? "20:00");
+  const [goalDraft, setGoalDraft] = useState<string | null>(null);
   const reminderNative = isStreakReminderNative();
 
   /** Reprograma el aviso con el estado REAL de lectura (al activar o cambiar la hora) */
@@ -129,6 +130,13 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [capturing, setImmersion, t]);
+
+  /** La meta diaria se confirma en Enter/blur, no por tecla: teclear «20» no pasa por «2» (F19) */
+  const commitGoal = () => {
+    const v = parseInt(goalDraft ?? "", 10);
+    if (Number.isFinite(v)) setReading({ dailyGoal: Math.min(500, Math.max(1, v)) });
+    setGoalDraft(null);
+  };
 
   const perBookActive = book?.milestones != null;
   const _effectiveSegments = book?.milestones ?? rail.segments;
@@ -421,15 +429,14 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
                 type="number"
                 min={1}
                 max={500}
-                value={dailyGoal}
-                onChange={(e) => {
-                  const v = parseInt(e.target.value, 10);
-                  if (Number.isFinite(v)) setReading({ dailyGoal: Math.min(500, Math.max(1, v)) });
-                }}
+                value={goalDraft ?? dailyGoal}
+                onChange={(e) => setGoalDraft(e.target.value)}
+                onBlur={commitGoal}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                 className="w-28"
               />
               <p className="text-xs text-muted-foreground">
-                {t("config.dailyGoalHint")}
+                {t("config.dailyGoalHint")} (1–500)
               </p>
             </div>
 
@@ -593,14 +600,14 @@ function BookGoalCard({
             min={1}
             max={500}
             value={goalShown}
-            onChange={(e) => {
-              setGoalDraft(e.target.value);
-              const v = parseInt(e.target.value, 10);
-              if (Number.isFinite(v) && v >= 1) {
-                onPatchBook({ dailyGoal: Math.min(500, Math.max(1, v)) });
-              }
+            onChange={(e) => setGoalDraft(e.target.value)}
+            onBlur={() => {
+              // commit al salir (Enter hace blur): teclear «20» ya no pasa por «2» (F19)
+              const v = parseInt(goalShown, 10);
+              if (Number.isFinite(v)) onPatchBook({ dailyGoal: Math.min(500, Math.max(1, v)) });
+              setGoalDraft(null);
             }}
-            onBlur={() => setGoalDraft(null)}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
             className="w-28"
             data-testid="book-goal-input"
           />

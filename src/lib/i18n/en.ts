@@ -67,10 +67,16 @@ export const en: Record<string, string> = {
   "lib.streakEnded": "Your streak ended. Read a page today to start a new one.",
   "lib.searchPh": "Search your library…",
   "lib.searchEmpty": "No books match your search.",
+  "lib.searchClear": "Clear search",
+  "lib.sortAria": "Sort the library",
+  "lib.sortContinue": "Continue first",
+  "lib.sortTitle": "Title A–Z",
+  "lib.sortAdded": "Recently added",
   "lib.goalTitle": "Daily goal",
   "lib.goalSave": "Save",
   "lib.menuLabel": "Settings",
   "lib.folderPathHint": "Absolute path on this computer, e.g. /home/you/Books",
+  "lib.folderPathError": "Start with / or ~ (absolute path).",
   "lib.analyzing": "Analyzing the book…",
   "lib.dropPre": "Drop a ",
   "lib.dropFormats": "PDF or EPUB",
@@ -274,6 +280,8 @@ export const en: Record<string, string> = {
 
   // ---------- reader stage ----------
   "stage.back": "Back to the library",
+  "stage.openError": "This file could not be opened.",
+  "stage.tryAgain": "Try again",
   "stage.pauseBanner": "Suggested pause: when you finish this page, take a breather",
 
   // ---------- ReaderView ----------
@@ -281,6 +289,7 @@ export const en: Record<string, string> = {
   "rv.pauseToastBody": "The reminder is saved for your return.",
   "rv.peekHint": "press and drag up to flip through pages",
   "rv.kbdHint": "Click the book to activate the keyboard",
+  "rv.closePanelsFirst": "Close the open panel first",
   "rv.immerseHint": "Move the mouse to bring the interface back",
   "rv.immerseHintTouch": "Tap the screen to bring the interface back",
   "rv.loadingPage": "loading page…",
@@ -596,7 +605,8 @@ export const en: Record<string, string> = {
   "tp.exitAria": "Exit the teleprompter",
   "tp.opening": "Opening the page…",
   "tp.emptyTitle": "Page without selectable text",
-  "tp.emptyBody": "This page looks scanned. Go back to the reader and use OCR to extract its text.",
+  "tp.emptyBody": "This page looks scanned. Open it in the reader with OCR to extract its text.",
+  "tp.openOcr": "Open OCR in reader",
   "tp.emptyEpubTitle": "This page has no text yet",
   "tp.emptyEpubBody": "This page's text is still loading or comes as an image. Try the next page, or go back to the reader.",
   "tp.nextPage": "Next page",

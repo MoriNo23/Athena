@@ -79,6 +79,8 @@ interface TeleprompterOverlayProps {
   /** hoja de ajustes controlada desde ReaderView (también se abre desde ConfigPanel) */
   tpSettingsOpen?: boolean;
   onTpSettingsOpenChange?: (open: boolean) => void;
+  /** página escaneada: volver al lector lanzando el OCR de esta página */
+  onOpenOcr?: () => void;
 }
 
 /** ms de quietud antes de que el teleprompter oculte su propia UI */
@@ -153,6 +155,7 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
   onClose,
   tpSettingsOpen: tpSettingsOpenProp,
   onTpSettingsOpenChange,
+  onOpenOcr,
 }: TeleprompterOverlayProps) {
   const tpSet = useSettings((s) => s.teleprompter);
   const setTeleprompter = useSettings((s) => s.setTeleprompter);
@@ -988,6 +991,11 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
                     data-testid="tp-empty-next"
                   >
                     {t("tp.nextPage")}
+                  </Button>
+                )}
+                {!getPageBlocks && (
+                  <Button size="sm" onClick={() => (onOpenOcr ?? onClose)()} data-testid="tp-empty-ocr">
+                    {t("tp.openOcr")}
                   </Button>
                 )}
                 <Button variant="outline" size="sm" onClick={onClose}>

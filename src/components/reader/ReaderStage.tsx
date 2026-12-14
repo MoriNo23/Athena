@@ -10,6 +10,8 @@ import type { ReactNode } from "react";
 interface ReaderStageProps {
   error: string | null;
   onBack: () => void;
+  /** reintenta abrir el documento (remonta el visor) sin salir del libro */
+  onRetry: () => void;
   dualActive: boolean;
   book: BookDTO;
   pageNum: number;
@@ -27,6 +29,7 @@ interface ReaderStageProps {
 export function ReaderStage({
   error,
   onBack,
+  onRetry,
   dualActive,
   book,
   pageNum,
@@ -41,12 +44,15 @@ export function ReaderStage({
   return (
     <main className="papel-pergamino relative min-h-0 min-w-0 flex-1 bg-[var(--reader-bg)]">
       {error ? (
-        <div className="flex h-full flex-col items-center justify-center gap-3">
+        <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
           <BookOpen className="h-8 w-8 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">{error}</p>
-          <Button variant="outline" onClick={onBack}>
-            {t("stage.back")}
-          </Button>
+          <p className="text-sm text-muted-foreground">{t("stage.openError")}</p>
+          <div className="flex gap-2">
+            <Button onClick={onRetry}>{t("stage.tryAgain")}</Button>
+            <Button variant="outline" onClick={onBack}>
+              {t("stage.back")}
+            </Button>
+          </div>
         </div>
       ) : dualActive ? (
         <div className="flex h-full">

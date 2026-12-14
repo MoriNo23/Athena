@@ -334,6 +334,10 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
   const [finishSheet, setFinishSheet] = useState<FinishBadgeInfo | null>(null);
   // Hoja de ajustes del teleprompter: única casa (overlay y ConfigPanel la abren)
   const [tpSettingsOpen, setTpSettingsOpen] = useState(false);
+  // Remontar el visor PDF al reintentar tras un error (stage.tryAgain)
+  const [viewerEpoch, setViewerEpoch] = useState(0);
+  // Lanzar el OCR desde el teleprompter en páginas escaneadas (tp.openOcr)
+  const [ocrEpoch, setOcrEpoch] = useState(0);
   const { registerFinish } = useFinishBadge({
     bookId: book.id,
     bookTitle: book.title,
@@ -645,13 +649,16 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
       setChromeHidden(false);
       wakeRearmRef.current?.();
     } else {
-      // con paneles/diálogos abiertos no escondemos nada por tecla
-      if (overlaysOpenRef.current) return;
+      // con paneles/diálogos abiertos no escondemos nada por tecla — y se dice (F30)
+      if (overlaysOpenRef.current) {
+        toast({ title: t("rv.closePanelsFirst"), duration: 2500 });
+        return;
+      }
       hiddenByKeyRef.current = true;
       chromeHiddenRef.current = true;
       setChromeHidden(true);
     }
-  }, [setChromeHidden]);
+  }, [setChromeHidden, toast, t]);
 
   // ---------- Salto vertical con ↑/↓ (fracción del visor configurable) ----------
   const scrollByStep = useScrollStep(scrollStepPct);
@@ -741,7 +748,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
 
   const pdfViewport = (
     <PdfViewport
-      key={book.filePath}
+      key={`${book.filePath}#${viewerEpoch}`}
       filePath={origenUrl}
       pageNum={pageNum}
       scale={effectiveScale}
@@ -755,6 +762,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
       onError={setPdfError}
       onDoc={setDoc}
       suspended={textMode}
+      autoOcrEpoch={ocrEpoch}
     />
   );
 
@@ -855,6 +863,10 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
               <ReaderStage
                 error={error}
                 onBack={onBack}
+                onRetry={() => {
+                  setPdfError(null);
+                  setViewerEpoch((e) => e + 1);
+                }}
                 dualActive={dualActive}
                 book={book}
                 pageNum={pageNum}
@@ -1012,6 +1024,10 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
           todayGoal={effectiveGoal}
           tpSettingsOpen={tpSettingsOpen}
           onTpSettingsOpenChange={setTpSettingsOpen}
+          onOpenOcr={() => {
+            tpClose();
+            setOcrEpoch((e) => e + 1);
+          }}
         />
       )}
 

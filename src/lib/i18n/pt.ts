@@ -67,10 +67,16 @@ export const pt: Record<string, string> = {
   "lib.streakEnded": "A tua ofensiva terminou. Lê uma página hoje para começar outra.",
   "lib.searchPh": "Procurar na tua biblioteca…",
   "lib.searchEmpty": "Nenhum livro corresponde à pesquisa.",
+  "lib.searchClear": "Limpar busca",
+  "lib.sortAria": "Ordenar a biblioteca",
+  "lib.sortContinue": "Continuar primeiro",
+  "lib.sortTitle": "Título A–Z",
+  "lib.sortAdded": "Adicionados recentemente",
   "lib.goalTitle": "Meta diária",
   "lib.goalSave": "Guardar",
   "lib.menuLabel": "Definições",
   "lib.folderPathHint": "Caminho absoluto neste computador, p. ex. /home/ti/Livros",
+  "lib.folderPathError": "Comece com / ou ~ (caminho absoluto).",
   "lib.analyzing": "Analisando o livro…",
   "lib.dropPre": "Arraste um ",
   "lib.dropFormats": "PDF ou EPUB",
@@ -274,6 +280,8 @@ export const pt: Record<string, string> = {
 
   // ---------- palco do leitor ----------
   "stage.back": "Voltar à biblioteca",
+  "stage.openError": "Não foi possível abrir este arquivo.",
+  "stage.tryAgain": "Tentar de novo",
   "stage.pauseBanner": "Pausa sugerida: ao terminar esta página, respire um pouco",
 
   // ---------- ReaderView ----------
@@ -281,6 +289,7 @@ export const pt: Record<string, string> = {
   "rv.pauseToastBody": "O lembrete ficou salvo para a sua volta.",
   "rv.peekHint": "pressione e arraste para cima para folhear",
   "rv.kbdHint": "Clique no livro para ativar o teclado",
+  "rv.closePanelsFirst": "Feche primeiro o painel aberto",
   "rv.immerseHint": "A interface volta ao mover o mouse",
   "rv.immerseHintTouch": "Toque na tela para trazer a interface de volta",
   "rv.loadingPage": "carregando página…",
@@ -596,7 +605,8 @@ export const pt: Record<string, string> = {
   "tp.exitAria": "Sair do teleprompter",
   "tp.opening": "Abrindo a página…",
   "tp.emptyTitle": "Página sem texto selecionável",
-  "tp.emptyBody": "Esta página parece escaneada. Volte ao leitor e use o OCR para extrair o texto.",
+  "tp.emptyBody": "Esta página parece escaneada. Abra-a no leitor com OCR para extrair o texto.",
+  "tp.openOcr": "Abrir OCR no leitor",
   "tp.emptyEpubTitle": "Ainda sem texto nesta página",
   "tp.emptyEpubBody": "O texto desta página ainda está a carregar ou vem como imagem. Tenta a página seguinte ou volta ao leitor.",
   "tp.backToReader": "Voltar ao leitor",

@@ -294,8 +294,11 @@ export function ReaderHeader({
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === "Escape") {
                   e.preventDefault();
-                  const v = parseInt(draftPagina ?? "", 10);
-                  if (Number.isFinite(v)) goToPage(v, { silent: true });
+                  // Enter va; Escape CANCELA el borrador (no salta) y devuelve el foco al libro
+                  if (e.key === "Enter") {
+                    const v = parseInt(draftPagina ?? "", 10);
+                    if (Number.isFinite(v)) goToPage(v, { silent: true });
+                  }
                   setDraftPagina(null);
                   e.currentTarget.blur();
                   document.querySelector<HTMLElement>('[data-viewport="pdf"]')?.focus({ preventScroll: true });

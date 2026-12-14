@@ -67,10 +67,16 @@ export const es: Record<string, string> = {
   "lib.streakEnded": "Tu racha terminó. Lee una página hoy para empezar otra.",
   "lib.searchPh": "Buscar en tu biblioteca…",
   "lib.searchEmpty": "Ningún libro coincide con tu búsqueda.",
+  "lib.searchClear": "Borrar búsqueda",
+  "lib.sortAria": "Ordenar la biblioteca",
+  "lib.sortContinue": "Seguir primero",
+  "lib.sortTitle": "Título A–Z",
+  "lib.sortAdded": "Recién añadidos",
   "lib.goalTitle": "Meta diaria",
   "lib.goalSave": "Guardar",
   "lib.menuLabel": "Ajustes",
   "lib.folderPathHint": "Ruta absoluta en este equipo, p. ej. /home/ti/Libros",
+  "lib.folderPathError": "Empieza con / o ~ (ruta absoluta).",
   "lib.analyzing": "Analizando el libro…",
   "lib.dropPre": "Arrastra un ",
   "lib.dropFormats": "PDF o EPUB",
@@ -274,6 +280,8 @@ export const es: Record<string, string> = {
 
   // ---------- escenario del lector ----------
   "stage.back": "Volver a la biblioteca",
+  "stage.openError": "Este archivo no se pudo abrir.",
+  "stage.tryAgain": "Intentar otra vez",
   "stage.pauseBanner": "Pausa sugerida: al terminar esta página, tómate un respiro",
 
   // ---------- ReaderView ----------
@@ -281,6 +289,7 @@ export const es: Record<string, string> = {
   "rv.pauseToastBody": "El recordatorio quedó guardado para tu regreso.",
   "rv.peekHint": "presiona y arrastra hacia arriba para hojear",
   "rv.kbdHint": "Haz click en el libro para activar el teclado",
+  "rv.closePanelsFirst": "Cierra primero el panel abierto",
   "rv.immerseHint": "La interfaz vuelve al mover el mouse",
   "rv.immerseHintTouch": "Toca la pantalla para volver a ver la interfaz",
   "rv.loadingPage": "cargando página…",
@@ -597,7 +606,8 @@ export const es: Record<string, string> = {
   "tp.exitAria": "Salir del teleprompter",
   "tp.opening": "Abriendo la página…",
   "tp.emptyTitle": "Página sin texto seleccionable",
-  "tp.emptyBody": "Esta página parece escaneada. Vuelve al lector y usa el OCR para extraer su texto.",
+  "tp.emptyBody": "Esta página parece escaneada. Ábrela en el lector con OCR para extraer su texto.",
+  "tp.openOcr": "Abrir OCR en el lector",
   "tp.emptyEpubTitle": "Esta página aún no tiene texto",
   "tp.emptyEpubBody": "El texto de esta página sigue cargando o viene como imagen. Prueba la siguiente página o vuelve al lector.",
   "tp.backToReader": "Volver al lector",
