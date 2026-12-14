@@ -16,7 +16,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { useSettings } from "@/lib/settings";
-import { ensureStreakReminder } from "@/lib/streak-reminder";
+import {
+  DEFAULT_REMINDER_TIME,
+  dismissReminderPrompt,
+  ensureStreakReminder,
+  isStreakReminderNative,
+  reminderPromptDismissed,
+  requestReminderPermission,
+  shouldShowReminderPrompt,
+} from "@/lib/streak-reminder";
 import { useI18n } from "@/lib/i18n";
 import { setBackHandler } from "@/lib/back-handler";
 import { HeroMenu } from "@/components/library/HeroMenu";
@@ -32,6 +40,7 @@ import { useBookUpload } from "@/hooks/use-book-upload";
 import { useBookActions } from "@/hooks/use-book-actions";
 import { formatMinutes } from "@/core/reading";
 import {
+  Bell,
   Clock3,
   Flame,
   FolderOpen,
@@ -43,6 +52,7 @@ import {
   Target,
   Trophy,
   UploadCloud,
+  X,
 } from "lucide-react";
 import type { BookDTO } from "@/core/types";
 import { AthenaSello } from "@/components/brand/AthenaPortico";
@@ -118,6 +128,27 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   useEffect(() => {
     void ensureStreakReminder(stats.streak, stats.readToday);
   }, [stats.streak, stats.readToday, reminderTime]);
+
+  // Tarjeta «avísame» (solo APK): el permiso se pide al pulsarla, nunca al
+  // arrancar. Al dar permiso se fija la hora propuesta y el efecto de
+  // arriba programa el aviso; la hora se cambia luego en los ajustes.
+  const [reminderPromptDismissedState, setReminderPromptDismissedState] = useState(() =>
+    reminderPromptDismissed(),
+  );
+  const showReminderPrompt = shouldShowReminderPrompt({
+    native: isStreakReminderNative(),
+    streak: stats.streak,
+    reminderTime,
+    dismissed: reminderPromptDismissedState,
+  });
+  const activarAvisoRacha = async () => {
+    const ok = await requestReminderPermission();
+    if (!ok) {
+      toast({ title: t("config.reminderDenied"), variant: "destructive" });
+      return;
+    }
+    setReading({ streakReminderTime: DEFAULT_REMINDER_TIME });
+  };
 
   const {
     dragOver,
@@ -357,6 +388,38 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
           }}
         />
       </header>
+
+      {/* ---- Aviso de racha (solo APK, sin hora elegida): pedir permiso
+          aquí, a la vista, en vez de esconderlo en los ajustes del lector */}
+      {showReminderPrompt && (
+        <div
+          className="brutal-flat mb-5 flex flex-wrap items-center gap-3 bg-card px-4 py-3 animate-fade-up sm:mb-8"
+          data-testid="reminder-prompt"
+        >
+          <Bell className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">{t("reminder.promptTitle")}</p>
+            <p className="text-sm text-muted-foreground">
+              {t("reminder.promptBody", { time: DEFAULT_REMINDER_TIME })}
+            </p>
+          </div>
+          <Button size="sm" className="min-h-11 sm:min-h-9" onClick={() => void activarAvisoRacha()}>
+            {t("reminder.promptCta")}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="tap-44 h-9 w-9 shrink-0"
+            aria-label={t("reminder.promptDismiss")}
+            onClick={() => {
+              dismissReminderPrompt();
+              setReminderPromptDismissedState(true);
+            }}
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
 
       {/* ---- Biblioteca ---- */}
       <section>
