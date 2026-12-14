@@ -17,6 +17,44 @@ import { translator } from "@/lib/i18n";
 
 const REMINDER_ID = 20261212;
 
+/** Hora que la tarjeta de la biblioteca propone; luego se cambia en ajustes */
+export const DEFAULT_REMINDER_TIME = "20:00";
+
+/**
+ * ¿Mostrar la tarjeta «avísame» en la biblioteca? Solo donde el aviso
+ * puede sonar de verdad: app nativa, racha viva, sin hora ya elegida
+ * y sin haberla descartado. El permiso se pide al pulsar la tarjeta,
+ * nunca por sorpresa al arrancar.
+ */
+export function shouldShowReminderPrompt(input: {
+  native: boolean;
+  streak: number;
+  reminderTime: string | null;
+  dismissed: boolean;
+}): boolean {
+  return input.native && input.streak > 0 && input.reminderTime === null && !input.dismissed;
+}
+
+// Descarte de la tarjeta: caché local a secas (no es ajuste de la casa);
+// si se pierde, la tarjeta reaparece una vez y listo.
+const PROMPT_DISMISSED_KEY = "athena:reminder-prompt-dismissed";
+
+export function reminderPromptDismissed(): boolean {
+  try {
+    return localStorage.getItem(PROMPT_DISMISSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function dismissReminderPrompt(): void {
+  try {
+    localStorage.setItem(PROMPT_DISMISSED_KEY, "1");
+  } catch {
+    /* sin storage: la tarjeta volverá otro día, sin romper nada */
+  }
+}
+
 // El proxy del plugin NUNCA debe devolverse desde una función async:
 // `await` lo trata como thenable y Capacitor responde
 // "LocalNotifications.then() is not implemented" (visto en logcat).
