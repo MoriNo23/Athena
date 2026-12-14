@@ -39,7 +39,8 @@ export function RailBar({
   const interactive = !!onSeek && !compact;
   const seekable = interactive && totalPages > 0;
 
-  // Teclado = slider: mismas páginas que el scrub con puntero (salto silencioso)
+  // Teclado = slider: mismas páginas que el scrub con puntero (salto silencioso).
+  // PgUp/PgDn usan la semántica del libro (atrás/adelante), no la APG de slider.
   const onKeyDown = (e: React.KeyboardEvent) => {
     const step = Math.max(1, Math.round(totalPages * 0.1));
     let next: number | null = null;
@@ -53,10 +54,10 @@ export function RailBar({
         next = currentPage - 1;
         break;
       case "PageUp":
-        next = currentPage + step;
+        next = currentPage - step;
         break;
       case "PageDown":
-        next = currentPage - step;
+        next = currentPage + step;
         break;
       case "Home":
         next = 1;

@@ -30,6 +30,7 @@ export function ShortcutsSheet({
     ["F", t("ghost.reader.fitPage")],
     ["O", t("ghost.reader.fitOptimal")],
     ["Tab ←/→", t("ghost.reader.rail")],
+    ["PgUp/PgDn/Home/End", t("ghost.reader.railKeys")],
     [t("ghost.reader.peekKey"), t("ghost.reader.peek")],
   ];
   if (fullscreenDisponible) lector.push(["M", t("ghost.reader.fullscreen")]);
@@ -46,6 +47,8 @@ export function ShortcutsSheet({
     ...(fullscreenDisponible ? ([["M", t("ghost.tp.fullscreen")]] as Array<[string, string]>) : []),
     ["Esc", t("ghost.tp.exit")],
   ];
+
+  const biblioteca: Array<[string, string]> = [["/", t("ghost.library.search")]];
 
   const fila = ([keys, accion]: [string, string]) => (
     <div key={keys} className="flex items-center justify-between gap-4 border-b border-border/40 py-2 last:border-0">
@@ -75,6 +78,11 @@ export function ShortcutsSheet({
             {t("shortcuts.teleprompter")}
           </h3>
           <div className="mt-1">{teleprompter.map(fila)}</div>
+
+          <h3 className="mt-5 font-display text-sm font-medium uppercase tracking-wide text-primary">
+            {t("shortcuts.library")}
+          </h3>
+          <div className="mt-1">{biblioteca.map(fila)}</div>
         </div>
       </DialogContent>
     </Dialog>

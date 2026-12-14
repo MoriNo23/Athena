@@ -655,6 +655,8 @@ export const en: Record<string, string> = {
   "ghost.reader.fullscreen": "fullscreen",
   "ghost.reader.hideUi": "hide or show the interface",
   "ghost.reader.rail": "jump with the rail (Tab to it, then ←/→)",
+  "ghost.reader.railKeys": "jump ±10% or to first/last page (rail focused)",
+  "ghost.library.search": "focus book search",
   "ghost.reader.peekKey": "Touch ↑",
   "ghost.reader.peek": "peek through pages (drag up from the bottom edge)",
   "ghost.tp.next": "step forward",
@@ -671,6 +673,7 @@ export const en: Record<string, string> = {
   "shortcuts.title": "Keyboard shortcuts",
   "shortcuts.reader": "Reader",
   "shortcuts.teleprompter": "Teleprompter",
+  "shortcuts.library": "Library",
   "shortcuts.note": "On a phone they work with a physical keyboard attached; on desktop, after clicking the book to focus it.",
   // ---------- long tail: peek/sync/pause/OCR/dictionary/vocabulary/milestones/covers ----------
   "peek.aria": "Flip through pages",
