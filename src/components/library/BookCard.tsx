@@ -5,7 +5,7 @@ import { BookOpen, FileWarning, Link2, Medal, Pencil, RotateCcw, Trash2 } from "
 import { Button } from "@/components/ui/button";
 import { RailBar } from "@/components/rail/RailBar";
 import { TodayRing } from "@/components/library/TodayRing";
-import { dayKey, estimateFinishDate, groupSessionsByDay, pickDailyRate, progressPct } from "@/core/reading";
+import { dayKey, estimateFinishDate, groupSessionsByDay, isBookFinished, pickDailyRate, progressPct } from "@/core/reading";
 import { useI18n, formatDate } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
 import { BADGE_TIERS, RailTheme } from "@/core/types";
@@ -31,9 +31,11 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
   const pct = progressPct(book);
   // EPUB/PDF de carpeta recién escaneados: páginas desconocidas hasta el primer abrir
   const sinContar = book.totalPages <= 0;
-  // P0: finishedAt es la fuente de verdad del "terminado" (el reset la limpia);
-  // comparar solo páginas dejaba a los libros terminados en "seguir leyendo" + ETA.
-  const done = book.finishedAt != null || (!sinContar && book.currentPage >= book.totalPages);
+  // «Terminado» es UNA definición (core): insignia o finishedAt. Llegar a la
+  // última página sin registrar deja «badge pending», no terminado.
+  const done = isBookFinished(book);
+  const atEnd = !sinContar && book.currentPage >= book.totalPages;
+  const sinAutor = !(book.author ?? "").trim();
   const sinFichero = Boolean(book.fileMissingAt);
   const synopsis = book.extras?.synopsis?.text?.trim();
 
@@ -99,12 +101,18 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
                 {synopsis}
               </p>
             )}
-            {(book.badge || sinFichero || (done && !book.badge)) && (
+            {(book.badge || sinFichero || (!done && atEnd) || sinAutor) && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {done && !book.badge && (
+                {!done && atEnd && (
                   <span className="badge-chip" data-testid="card-badge-pending">
                     <Medal className="h-3 w-3" />
                     {t("card.badgePending")}
+                  </span>
+                )}
+                {sinAutor && (
+                  <span className="badge-chip" data-testid="card-badge-needs-author">
+                    <Medal className="h-3 w-3" />
+                    {t("card.badgeNeedsAuthor")}
                   </span>
                 )}
                 {book.badge && (
@@ -190,12 +198,12 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
             {sinContar ? t("card.pagesUnknown") : t("card.pages", { cur: book.currentPage, total: book.totalPages })}{" "}
             {!sinContar && <>· <span className="font-medium text-foreground">{pct}%</span></>}
           </span>
-          {eta && !done && (
+          {eta && !done && !atEnd && (
             <span className="italic">{t("card.eta", { date: formatDate(eta, lang) })}</span>
           )}
         </div>
 
-        {(!done || hasToday) && (
+        {((!done && !atEnd) || hasToday) && (
           <p
             className="mt-1 flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground"
             data-testid="card-today-summary"
@@ -212,9 +220,9 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
         )}
 
         <div className="mt-auto pt-3">
-          <Button onClick={onOpen} className="h-11 w-full gap-2" variant={done ? "secondary" : "default"}>
+          <Button onClick={onOpen} className="h-11 w-full gap-2" variant={done || atEnd ? "secondary" : "default"}>
             <BookOpen className="h-4 w-4" />
-            {done ? t("card.reread") : book.currentPage > 1 ? t("card.continue") : t("card.start")}
+            {done || atEnd ? t("card.reread") : book.currentPage > 1 ? t("card.continue") : t("card.start")}
           </Button>
         </div>
       </div>

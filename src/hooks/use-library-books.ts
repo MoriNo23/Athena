@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useI18n } from "@/lib/i18n";
-import { computeStreakState, dayKey, groupSessionsByDay } from "@/core/reading";
+import { computeStreakState, dayKey, groupSessionsByDay, isBookFinished } from "@/core/reading";
 import type { BookDTO } from "@/core/types";
 
 export type BookWithSessions = BookDTO & {
@@ -45,9 +45,9 @@ export function useLibraryBooks() {
     const todayKey = dayKey(new Date());
     const today = dayMap.get(todayKey) ?? { pages: 0, minutes: 0 };
     const streakState = computeStreakState(dayMap);
-    // Una sola fuente de verdad con la tarjeta y la estantería: terminado =
+    // Una sola fuente de verdad con la tarjeta y la estantería (isBookFinished):
     // insignia ganada o finishedAt (las páginas solas dejan «badge pending»).
-    const finished = (books ?? []).filter((b) => b.badge != null || b.finishedAt != null).length;
+    const finished = (books ?? []).filter(isBookFinished).length;
     return {
       streak: streakState.streak,
       streakState,

@@ -755,6 +755,14 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
     />
   );
 
+  // Cierre pendiente: nombrar el campo exacto que le falta al libro (la regla de la insignia)
+  const pendingMissing = [
+    !(book.title ?? "").trim() ? t("fb.pendingFieldTitle") : null,
+    !(book.author ?? "").trim() ? t("fb.pendingFieldAuthor") : null,
+  ].filter(Boolean) as string[];
+  const pendingMissingSuffix =
+    pendingMissing.length > 0 ? ` ${t("fb.pendingNeedsFields", { fields: pendingMissing.join(", ") })}` : "";
+
   // Modo texto: reflujo sobre el visor de páginas (que sigue montado debajo)
   const pdfTextView = (
     <PdfTextView
@@ -1041,7 +1049,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
             </DialogTitle>
             <DialogDescription>
               {finishSheet?.kind === "pending"
-                ? t("fb.pendingBody")
+                ? `${t("fb.pendingBody")}${pendingMissingSuffix}`
                 : t(finishSheet?.kind === "upgraded" ? "fb.upgradedBody" : "fb.earnedBody", {
                     title: book.title,
                     n: finishSheet?.readings ?? 1,

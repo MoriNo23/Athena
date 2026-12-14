@@ -214,6 +214,15 @@ export function progressPct(book: BookDTO): number {
   return Math.max(0, Math.round(((book.currentPage - 1) / book.totalPages) * 100));
 }
 
+/**
+ * Única definición de «libro terminado» para tarjeta y estadísticas: insignia
+ * ganada o finishedAt. Llegar a la última página sin registrar deja el libro
+ * en «badge pending», no terminado — las páginas solas no cuentan.
+ */
+export function isBookFinished(book: { badge?: unknown; finishedAt?: string | null }): boolean {
+  return book.badge != null || book.finishedAt != null;
+}
+
 /** Tiempo mínimo con la página a la vista para darla por leída (ms). */
 export const PAGE_READ_MIN_MS = 15_000;
 

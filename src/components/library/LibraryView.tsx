@@ -336,7 +336,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
       {/* 2×2 en pantallas angostas: las etiquetas largas («Libros terminados»)
            no caben en un cuarto de 390px y desbordaban la tarjeta */}
       <section className="mb-5 grid grid-cols-2 gap-4 animate-fade-up sm:mb-8 sm:grid-cols-4" style={{ animationDelay: "60ms" }}>
-        <StatCard icon={<Flame className="h-4.5 w-4.5 text-primary" />} label={t("lib.streak")} value={`${stats.streak} ${stats.streak === 1 ? t("lib.day1") : t("dayN")}`} hint={stats.streak > 1 ? t("lib.streakKeep") : t("lib.streakStart")} />
+        <StatCard icon={<Flame className="h-4.5 w-4.5 text-primary" />} label={t("lib.streak")} value={`${stats.streak} ${stats.streak === 1 ? t("lib.day1") : t("dayN")}`} hint={stats.readToday ? t("lib.streakToday") : stats.streak > 0 ? t("lib.streakKeep") : t("lib.streakStart")} />
         <StatCard icon={<Target className="h-4.5 w-4.5 text-primary" />} label={t("lib.dailyGoal")} value={`${stats.pagesToday}/${dailyGoal} ${t("lib.pagesShort")}`} hint={stats.pagesToday >= dailyGoal ? t("lib.goalDone") : t("lib.goalLeft", { n: Math.max(0, dailyGoal - stats.pagesToday) })} onClick={() => { setGoalDraft(String(dailyGoal)); setGoalOpen(true); }} />
         <StatCard icon={<Clock3 className="h-4.5 w-4.5 text-primary" />} label={t("lib.timeToday")} value={formatMinutes(stats.minutesToday)} hint={t("lib.timeHint")} />
         <StatCard icon={<Trophy className="h-4.5 w-4.5 text-primary" />} label={t("lib.finished")} value={String(stats.finished)} hint={t("lib.finishedHint", { n: books?.length ?? 0 })} />
