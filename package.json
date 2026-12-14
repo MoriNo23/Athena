@@ -19,7 +19,7 @@
     "apk:debug": "bun run apk:sync && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
-    "@capacitor/android": "^8.6.2",
+    "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^8.6.2",
     "@capacitor/local-notifications": "^8",
     "@fontsource-variable/eb-garamond": "^5.2.5",
