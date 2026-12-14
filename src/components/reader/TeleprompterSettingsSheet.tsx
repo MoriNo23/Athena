@@ -148,7 +148,7 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
               <Label className="text-xs">{t("tp.sheet.headingStyle")}</Label>
               <p className="text-[11px] text-muted-foreground">{t("tp.sheet.headingStyleHint")}</p>
             </div>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("tp.sheet.headingStyle")}>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("tp.sheet.headingStyle")}>
               <Button
                 size="sm"
                 variant={tpSet.headingStyle !== "texto" ? "default" : "outline"}
@@ -176,7 +176,7 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
               <Label className="text-xs">{t("tp.sheet.guideStyle")}</Label>
               <p className="text-[11px] text-muted-foreground">{t("tp.sheet.guideStyleHint")}</p>
             </div>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("tp.sheet.guideStyle")}>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("tp.sheet.guideStyle")}>
               <Button
                 size="sm"
                 variant={tpSet.guideStyle === "foco" ? "default" : "outline"}
@@ -223,7 +223,7 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             {t("config.tpBg")}
           </p>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("config.tpBg")}>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("config.tpBg")}>
             {FONDOS.map((f) => {
               const activo = tpSet.fondo === f.id;
               const elegible = fondoElegible(f.id);
@@ -234,6 +234,8 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
                     variant={activo ? "default" : "outline"}
                     className={cn("h-8 gap-1.5 text-xs", !elegible && "opacity-40")}
                     onClick={() => elegible && setTeleprompter({ fondo: f.id })}
+                    disabled={!elegible}
+                    aria-describedby={!elegible ? "tp-fondo-portada-reason" : undefined}
                     aria-pressed={activo}
                     data-testid={`tp-sheet-fondo-${f.id}`}
                   >
@@ -244,6 +246,11 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
               );
             })}
           </div>
+          {!book.coverUrl && (
+            <span id="tp-fondo-portada-reason" className="sr-only">
+              {t("config.tpBgNoCover")}
+            </span>
+          )}
           {tpSet.fondo === "imagen" && (
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -362,7 +369,7 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
               <Label className="text-xs">{t("config.tpDescanso")}</Label>
               <p className="text-[11px] text-muted-foreground">{t("config.tpDescansoHint")}</p>
             </div>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("config.tpDescanso")}>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("config.tpDescanso")}>
               {TELEPROMPTER_DESCANSO_OPCIONES.map((m) => (
                 <Button
                   key={m}
