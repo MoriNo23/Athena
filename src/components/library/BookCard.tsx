@@ -177,9 +177,9 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
           />
         </div>
 
-        {/* Móvil: apiladas — páginas y ETA en una sola columna angosta; el
-            justify-between de una fila de 348px cortaba la ETA en huérfana. */}
-        <div className="mt-2 flex flex-col gap-0.5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        {/* Stacked at every width: the ETA basis line is too long to share a
+            row with the page count (it wrapped into it at card widths). */}
+        <div className="mt-2 flex flex-col gap-0.5 text-xs text-muted-foreground">
           <span className="tabular-nums">
             {sinContar ? t("card.pagesUnknown") : t("card.pages", { cur: book.currentPage, total: book.totalPages })}{" "}
             {!sinContar && <>· <span className="font-medium text-foreground">{pct}%</span></>}

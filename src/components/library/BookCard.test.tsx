@@ -114,12 +114,12 @@ test("las acciones viven en el menú ⋯ a ≥44px y el CTA es la única vía de
   expect(borrar.getAttribute("class")).toContain("min-h-11");
 });
 
-test("la fila de metadatos apila en móvil y despliega en escritorio", () => {
+test("la fila de metadatos apila siempre (la ETA no cabe en la misma fila)", () => {
   render(<BookCard {...propsBase} book={libro()} />);
   const paginas = screen.getByText(/pág\. 43 de 120/i).closest("div");
   const c = paginas?.getAttribute("class") ?? "";
   expect(c).toContain("flex-col");
-  expect(c).toContain("sm:flex-row");
+  expect(c).not.toContain("sm:flex-row");
 });
 
 test("meta diaria cumplida: el resumen de hoy nombra las páginas", () => {
