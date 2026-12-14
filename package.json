@@ -21,7 +21,7 @@
   "dependencies": {
     "@capacitor/android": "^8.6.2",
     "@capacitor/core": "^8.6.2",
-    "@capacitor/local-notifications": "^8",
+    "@capacitor/local-notifications": "^9",
     "@fontsource-variable/eb-garamond": "^5.2.5",
     "@fontsource-variable/fraunces": "^5.2.5",
     "@fontsource-variable/geist": "^5.2.5",
