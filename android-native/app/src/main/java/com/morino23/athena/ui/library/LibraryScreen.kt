@@ -67,6 +67,7 @@ fun LibraryScreen(
     repository: BookRepository,
     onImport: (Uri) -> Unit,
     onOpen: (Book) -> Unit,
+    onReminderSettings: () -> Unit,
     onErrorShown: () -> Unit,
 ) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -100,6 +101,7 @@ fun LibraryScreen(
                     LibraryHeader(
                         count = books.size,
                         onAdd = { launcher.launch(arrayOf("*/*")) },
+                        onReminderSettings = onReminderSettings,
                     )
                 }
                 if (books.isEmpty()) {
@@ -146,7 +148,7 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun LibraryHeader(count: Int, onAdd: () -> Unit) {
+private fun LibraryHeader(count: Int, onAdd: () -> Unit, onReminderSettings: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -167,8 +169,16 @@ private fun LibraryHeader(count: Int, onAdd: () -> Unit) {
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            TextButton(onClick = onAdd) {
-                Text("+  Agregar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                TextButton(onClick = onReminderSettings) {
+                    Text("Aviso", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = onAdd) {
+                    Text("+  Agregar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
         Text(

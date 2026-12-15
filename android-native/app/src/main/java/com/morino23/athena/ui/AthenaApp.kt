@@ -1,7 +1,12 @@
 package com.morino23.athena.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,23 +15,98 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.ReadingReminderStore
+import com.morino23.athena.notifications.ReadingNotifications
 import com.morino23.athena.ui.library.LibraryScreen
 import com.morino23.athena.ui.reader.EpubReaderScreen
 import com.morino23.athena.ui.reader.PdfReaderScreen
+import com.morino23.athena.ui.reminders.ReminderSettingsDialog
+import com.morino23.athena.ui.reminders.ReminderSetupDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AthenaApp() {
     val context = LocalContext.current
-    val repository = remember { BookRepository(context.applicationContext) }
+    val appContext = context.applicationContext
+    val repository = remember { BookRepository(appContext) }
+    val reminderStore = remember { ReadingReminderStore(appContext) }
     val scope = rememberCoroutineScope()
     var books by remember { mutableStateOf<List<Book>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var importing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var openBook by remember { mutableStateOf<Book?>(null) }
+
+    var reminderTime by remember { mutableStateOf(reminderStore.reminderTime) }
+    var promptDismissed by remember { mutableStateOf(reminderStore.promptDismissed) }
+    var showReminderSetup by remember { mutableStateOf(false) }
+    var showReminderSettings by remember { mutableStateOf(false) }
+    var reminderError by remember { mutableStateOf<String?>(null) }
+    var pendingActivation by remember { mutableStateOf<String?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val time = pendingActivation
+        pendingActivation = null
+        if (granted && time != null) {
+            reminderStore.reminderTime = time
+            reminderStore.promptDismissed = true
+            reminderTime = time
+            promptDismissed = true
+            reminderError = null
+            showReminderSetup = false
+            showReminderSettings = false
+        } else if (!granted) {
+            reminderError = "Sin permiso de notificaciones no puedo avisar. Actívalo en los ajustes de Android."
+        }
+    }
+
+    fun applyReminderTime(time: String) {
+        reminderStore.reminderTime = time
+        reminderStore.promptDismissed = true
+        reminderTime = time
+        promptDismissed = true
+        reminderError = null
+        showReminderSetup = false
+        showReminderSettings = false
+    }
+
+    fun activateReminder(time: String) {
+        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pendingActivation = time
+            reminderError = null
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            applyReminderTime(time)
+        }
+    }
+
+    fun dismissReminderSetup() {
+        reminderStore.promptDismissed = true
+        promptDismissed = true
+        reminderError = null
+        showReminderSetup = false
+    }
+
+    fun disableReminder() {
+        reminderStore.reminderTime = null
+        reminderStore.promptDismissed = true
+        reminderTime = null
+        promptDismissed = true
+        reminderError = null
+        showReminderSettings = false
+    }
 
     fun refresh(showLoading: Boolean = false) {
         scope.launch {
@@ -39,6 +119,20 @@ fun AthenaApp() {
     }
 
     LaunchedEffect(Unit) { refresh(showLoading = true) }
+
+    LaunchedEffect(loading, books, reminderTime, promptDismissed) {
+        if (!loading) {
+            withContext(Dispatchers.IO) {
+                ReadingNotifications.sync(appContext, books)
+            }
+        }
+    }
+
+    LaunchedEffect(loading, openBook, reminderTime, promptDismissed) {
+        if (!loading && openBook == null && reminderTime == null && !promptDismissed) {
+            showReminderSetup = true
+        }
+    }
 
     BackHandler(enabled = openBook != null) {
         openBook = null
@@ -76,7 +170,30 @@ fun AthenaApp() {
                 }
             },
             onOpen = { book -> openBook = book },
+            onReminderSettings = {
+                reminderError = null
+                showReminderSettings = true
+            },
             onErrorShown = { error = null },
         )
+        if (showReminderSetup) {
+            ReminderSetupDialog(
+                errorMessage = reminderError,
+                onDismiss = { dismissReminderSetup() },
+                onActivate = { time -> activateReminder(time) },
+            )
+        }
+        if (showReminderSettings) {
+            ReminderSettingsDialog(
+                initialTime = reminderTime,
+                errorMessage = reminderError,
+                onClose = {
+                    showReminderSettings = false
+                    reminderError = null
+                },
+                onSave = { time -> activateReminder(time) },
+                onDisable = { disableReminder() },
+            )
+        }
     }
 }
