@@ -3,6 +3,7 @@ package com.morino23.athena.data
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Base64
+import com.morino23.athena.core.ReadingReminderPlanner
 import com.morino23.athena.core.SyncRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -217,6 +218,8 @@ class ServerSync(context: Context) {
             }
         }
 
+        pullSettings(baseUrl, tokenValue)
+
         SyncReport(
             added = added,
             updated = updated,
@@ -241,10 +244,8 @@ class ServerSync(context: Context) {
             postBook(baseUrl, tokenValue, bookJson(book), file, book.fileName, coverBytes)
         }
         val vocab = db.exportVocab()
-        if (vocab.isNotEmpty()) {
-            postMeta(baseUrl, tokenValue, vocab)
-        }
-        PushReport(sentBooks = books.size, vocabItems = vocab.size)
+        postMeta(baseUrl, tokenValue, vocab)
+        PushReport(sentBooks = books.size, vocabItems = if (vocab.isNotEmpty()) vocab.size else 0)
     }
 
     private fun bookJson(book: SyncedBook): String {
@@ -362,21 +363,36 @@ class ServerSync(context: Context) {
     }
 
     private fun postMeta(baseUrl: String, token: String, vocab: List<SyncedVocab>) {
-        val array = JSONArray()
-        vocab.forEach { entry ->
-            array.put(
-                JSONObject().apply {
-                    put("word", entry.word)
-                    put("lang", entry.lang)
-                    put("short", entry.short)
-                    put("bookId", entry.bookId ?: JSONObject.NULL)
-                    put("bookTitle", entry.bookTitle)
-                    put("page", entry.page)
-                    put("createdAt", SyncRules.formatServerDate(entry.createdAt) ?: JSONObject.NULL)
-                }
-            )
+        val settings = fetchSettings(baseUrl, token)
+        val appSettings = AppSettingsStore(appContext)
+        val reminderStore = ReadingReminderStore(appContext)
+        val reading = settings.optJSONObject("reading") ?: JSONObject().also { settings.put("reading", it) }
+        reading.put("streakReminderTime", reminderStore.reminderTime ?: JSONObject.NULL)
+        val teleprompter = settings.optJSONObject("teleprompter") ?: JSONObject().also {
+            settings.put("teleprompter", it)
         }
-        val body = JSONObject().apply { put("vocab", array) }.toString().toByteArray(Charsets.UTF_8)
+        teleprompter.put("wps", appSettings.teleprompterWps.toDouble())
+        teleprompter.put("fontScale", appSettings.teleprompterFontScale.toDouble())
+
+        val bodyJson = JSONObject().apply { put("settings", settings) }
+        if (vocab.isNotEmpty()) {
+            val array = JSONArray()
+            vocab.forEach { entry ->
+                array.put(
+                    JSONObject().apply {
+                        put("word", entry.word)
+                        put("lang", entry.lang)
+                        put("short", entry.short)
+                        put("bookId", entry.bookId ?: JSONObject.NULL)
+                        put("bookTitle", entry.bookTitle)
+                        put("page", entry.page)
+                        put("createdAt", SyncRules.formatServerDate(entry.createdAt) ?: JSONObject.NULL)
+                    }
+                )
+            }
+            bodyJson.put("vocab", array)
+        }
+        val body = bodyJson.toString().toByteArray(Charsets.UTF_8)
         val conn = (URL("$baseUrl/api/sync/meta").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -402,6 +418,36 @@ class ServerSync(context: Context) {
             val apiError = runCatching { JSONObject(text).optString("error") }.getOrNull()
             throw IOException(apiError?.takeIf { it.isNotBlank() } ?: fallbackError)
         }
+    }
+
+    private fun fetchSettings(baseUrl: String, token: String): JSONObject {
+        val text = requestText(baseUrl, "/api/settings", token, 30_000)
+        return JSONObject(text).optJSONObject("settings") ?: JSONObject()
+    }
+
+    private fun pullSettings(baseUrl: String, token: String) {
+        val settings = runCatching { fetchSettings(baseUrl, token) }.getOrNull() ?: return
+        val appSettings = AppSettingsStore(appContext)
+        settings.optJSONObject("teleprompter")?.let { tp ->
+            if (tp.has("wps") && !tp.isNull("wps")) {
+                val wps = tp.optDouble("wps")
+                if (!wps.isNaN()) appSettings.teleprompterWps = wps.toFloat()
+            }
+            if (tp.has("fontScale") && !tp.isNull("fontScale")) {
+                val fontScale = tp.optDouble("fontScale")
+                if (!fontScale.isNaN()) appSettings.teleprompterFontScale = fontScale.toFloat()
+            }
+        }
+        val reading = settings.optJSONObject("reading")
+        val rawTime = if (reading == null || !reading.has("streakReminderTime") || reading.isNull("streakReminderTime")) {
+            null
+        } else {
+            reading.optString("streakReminderTime")
+        }
+        val validTime = if (ReadingReminderPlanner.parseTimeMinutes(rawTime) != null) rawTime else null
+        val reminderStore = ReadingReminderStore(appContext)
+        reminderStore.reminderTime = validTime
+        if (validTime != null) reminderStore.promptDismissed = true
     }
 
     private fun parseSessions(array: JSONArray?): List<SyncedSession> {

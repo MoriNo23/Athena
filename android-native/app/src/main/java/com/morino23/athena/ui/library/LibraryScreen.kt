@@ -69,6 +69,7 @@ fun LibraryScreen(
     onOpen: (Book) -> Unit,
     onSync: () -> Unit,
     onReminderSettings: () -> Unit,
+    onAppSettings: () -> Unit,
     onErrorShown: () -> Unit,
 ) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -104,6 +105,7 @@ fun LibraryScreen(
                         onAdd = { launcher.launch(arrayOf("*/*")) },
                         onSync = onSync,
                         onReminderSettings = onReminderSettings,
+                        onAppSettings = onAppSettings,
                     )
                 }
                 if (books.isEmpty()) {
@@ -155,6 +157,7 @@ private fun LibraryHeader(
     onAdd: () -> Unit,
     onSync: () -> Unit,
     onReminderSettings: () -> Unit,
+    onAppSettings: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -193,6 +196,9 @@ private fun LibraryHeader(
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             TextButton(onClick = onReminderSettings) {
                 Text("Aviso", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = onAppSettings) {
+                Text("Ajustes", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onSync) {
                 Text("Copia de la casa", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)

@@ -38,6 +38,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.morino23.athena.core.BlockKind
 import com.morino23.athena.core.EpubPage
 import com.morino23.athena.core.TeleprompterTiming
+import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.ui.reader.ReaderTopBar
 import com.morino23.athena.ui.theme.LocalReaderColors
 import kotlin.math.roundToInt
@@ -51,6 +52,8 @@ fun TeleprompterScreen(
 ) {
     val colors = LocalReaderColors.current
     val accent = MaterialTheme.colorScheme.primary
+    val context = LocalContext.current
+    val settingsStore = remember { AppSettingsStore(context.applicationContext) }
     val pageBlocks = remember(pages) {
         pages.map { page ->
             page.blocks
@@ -77,8 +80,22 @@ fun TeleprompterScreen(
 
     var pageIdx by remember { mutableStateOf(initialIndex) }
     var playing by remember { mutableStateOf(true) }
-    var wps by remember { mutableStateOf(2.5f) }
-    var fontScale by remember { mutableStateOf(1f) }
+    var wps by remember {
+        mutableStateOf(
+            settingsStore.teleprompterWps.coerceIn(
+                AppSettingsStore.MIN_WPS,
+                AppSettingsStore.MAX_WPS,
+            )
+        )
+    }
+    var fontScale by remember {
+        mutableStateOf(
+            settingsStore.teleprompterFontScale.coerceIn(
+                AppSettingsStore.MIN_FONT_SCALE,
+                AppSettingsStore.MAX_FONT_SCALE,
+            )
+        )
+    }
     var progress by remember { mutableStateOf(0) }
     var finished by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
@@ -209,6 +226,7 @@ fun TeleprompterScreen(
                                 value = wps,
                                 onValueChange = { value ->
                                     wps = ((value * 10f).roundToInt() / 10f).coerceIn(0.8f, 4f)
+                                    settingsStore.teleprompterWps = wps
                                 },
                                 valueRange = 0.8f..4f,
                                 colors = SliderDefaults.colors(
@@ -224,11 +242,17 @@ fun TeleprompterScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            TextButton(onClick = { fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f) }) {
+                            TextButton(onClick = {
+                                fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f)
+                                settingsStore.teleprompterFontScale = fontScale
+                            }) {
                                 Text("A−", color = colors.ink, fontWeight = FontWeight.SemiBold)
                             }
                             Text("Texto ${(fontScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = colors.mutedInk)
-                            TextButton(onClick = { fontScale = (fontScale + 0.1f).coerceAtMost(1.6f) }) {
+                            TextButton(onClick = {
+                                fontScale = (fontScale + 0.1f).coerceAtMost(1.6f)
+                                settingsStore.teleprompterFontScale = fontScale
+                            }) {
                                 Text("A+", color = colors.ink, fontWeight = FontWeight.SemiBold)
                             }
                         }

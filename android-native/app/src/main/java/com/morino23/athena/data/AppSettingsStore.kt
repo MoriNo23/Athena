@@ -1,0 +1,48 @@
+package com.morino23.athena.data
+
+import android.content.Context
+
+/** Native-owned appearance/teleprompter preferences, synced when present. */
+class AppSettingsStore(context: Context) {
+    private val prefs = context.applicationContext
+        .getSharedPreferences("athena_settings", Context.MODE_PRIVATE)
+
+    var themeMode: String
+        get() = prefs.getString(KEY_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
+        set(value) {
+            val safe = when (value) {
+                THEME_LIGHT, THEME_DARK -> value
+                else -> THEME_SYSTEM
+            }
+            prefs.edit().putString(KEY_THEME, safe).apply()
+        }
+
+    var teleprompterWps: Float
+        get() = prefs.getFloat(KEY_WPS, DEFAULT_WPS)
+        set(value) {
+            prefs.edit().putFloat(KEY_WPS, value.coerceIn(MIN_WPS, MAX_WPS)).apply()
+        }
+
+    var teleprompterFontScale: Float
+        get() = prefs.getFloat(KEY_FONT_SCALE, DEFAULT_FONT_SCALE)
+        set(value) {
+            prefs.edit().putFloat(KEY_FONT_SCALE, value.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)).apply()
+        }
+
+    companion object {
+        const val THEME_SYSTEM = "system"
+        const val THEME_LIGHT = "light"
+        const val THEME_DARK = "dark"
+
+        const val DEFAULT_WPS = 2.5f
+        const val MIN_WPS = 0.8f
+        const val MAX_WPS = 4f
+        const val DEFAULT_FONT_SCALE = 1f
+        const val MIN_FONT_SCALE = 0.8f
+        const val MAX_FONT_SCALE = 1.6f
+
+        private const val KEY_THEME = "theme"
+        private const val KEY_WPS = "teleprompter_wps"
+        private const val KEY_FONT_SCALE = "teleprompter_font_scale"
+    }
+}

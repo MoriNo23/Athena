@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.ReadingReminderStore
 import com.morino23.athena.data.ServerSync
 import com.morino23.athena.data.SyncStore
@@ -27,18 +28,23 @@ import com.morino23.athena.ui.reader.EpubReaderScreen
 import com.morino23.athena.ui.reader.PdfReaderScreen
 import com.morino23.athena.ui.reminders.ReminderSettingsDialog
 import com.morino23.athena.ui.reminders.ReminderSetupDialog
+import com.morino23.athena.ui.settings.AppSettingsDialog
 import com.morino23.athena.ui.sync.SyncDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun AthenaApp() {
+fun AthenaApp(
+    themeMode: String = AppSettingsStore.THEME_SYSTEM,
+    onThemeModeChange: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val repository = remember { BookRepository(appContext) }
     val reminderStore = remember { ReadingReminderStore(appContext) }
     val syncStore = remember { SyncStore(appContext) }
+    val appSettingsStore = remember { AppSettingsStore(appContext) }
     val scope = rememberCoroutineScope()
     var books by remember { mutableStateOf<List<Book>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -51,6 +57,7 @@ fun AthenaApp() {
     var showReminderSetup by remember { mutableStateOf(false) }
     var showReminderSettings by remember { mutableStateOf(false) }
     var showSyncDialog by remember { mutableStateOf(false) }
+    var showAppSettings by remember { mutableStateOf(false) }
     var reminderError by remember { mutableStateOf<String?>(null) }
     var pendingActivation by remember { mutableStateOf<String?>(null) }
 
@@ -180,6 +187,7 @@ fun AthenaApp() {
                 reminderError = null
                 showReminderSettings = true
             },
+            onAppSettings = { showAppSettings = true },
             onErrorShown = { error = null },
         )
         if (showReminderSetup) {
@@ -207,6 +215,8 @@ fun AthenaApp() {
                 initialToken = syncStore.token.orEmpty(),
                 onDismiss = {
                     showSyncDialog = false
+                    reminderTime = reminderStore.reminderTime
+                    promptDismissed = reminderStore.promptDismissed
                     refresh()
                 },
                 onPull = { url, token ->
@@ -218,6 +228,20 @@ fun AthenaApp() {
                     syncStore.baseUrl = url.trim()
                     syncStore.token = token.trim()
                     ServerSync(appContext).push(url, token)
+                },
+            )
+        }
+        if (showAppSettings) {
+            AppSettingsDialog(
+                initialThemeMode = themeMode,
+                initialWps = appSettingsStore.teleprompterWps,
+                initialFontScale = appSettingsStore.teleprompterFontScale,
+                onDismiss = { showAppSettings = false },
+                onSave = { mode, wps, fontScale ->
+                    appSettingsStore.teleprompterWps = wps
+                    appSettingsStore.teleprompterFontScale = fontScale
+                    onThemeModeChange(mode)
+                    showAppSettings = false
                 },
             )
         }
