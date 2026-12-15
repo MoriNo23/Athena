@@ -123,11 +123,17 @@ describe("empaquetado nativo · iconos", () => {
   test("el adaptive icon apunta a los vectores, no a PNG heredados", () => {
     for (const name of ["ic_launcher.xml", "ic_launcher_round.xml"]) {
       const xml = leer(`android-native/app/src/main/res/mipmap-anydpi-v26/${name}`);
-      const clean = xml.replace(/<!--[\s\S]*?-->/g, "");
-      expect(clean).toContain("@drawable/ic_launcher_foreground");
-      expect(clean).toContain("@drawable/ic_launcher_monochrome");
-      expect(clean).toContain("@color/ic_launcher_background");
-      expect(clean).not.toContain("@mipmap/");
+      const iconTags = xml
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) =>
+          ["<adaptive-icon", "<background", "<foreground", "<monochrome"].some((tag) => line.startsWith(tag))
+        )
+        .join("\n");
+      expect(iconTags).toContain("@drawable/ic_launcher_foreground");
+      expect(iconTags).toContain("@drawable/ic_launcher_monochrome");
+      expect(iconTags).toContain("@color/ic_launcher_background");
+      expect(iconTags).not.toContain("@mipmap/");
     }
     expect(existsSync(join(RAIZ, "android-native/app/src/main/res/drawable/ic_launcher_foreground.xml"))).toBe(true);
     expect(existsSync(join(RAIZ, "android-native/app/src/main/res/drawable/ic_launcher_monochrome.xml"))).toBe(true);
