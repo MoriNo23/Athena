@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.data.Book
+import com.morino23.athena.i18n.LocalText
 
 @Composable
 fun BadgeShelf(
@@ -25,6 +26,7 @@ fun BadgeShelf(
     repository: com.morino23.athena.data.BookRepository,
     onOpen: (Book) -> Unit,
 ) {
+    val t = LocalText.current
     val badges = remember(books) {
         books.filter { it.badgeTier != null }
             .sortedWith(
@@ -39,15 +41,19 @@ fun BadgeShelf(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
             Text(
-                text = "Insignias",
+                text = t("badges.title"),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = if (badges.isEmpty()) {
-                    "termina un libro para empezar tu colección"
+                    t("badges.emptySummary")
                 } else {
-                    "${badges.size} ${if (badges.size == 1) "insignia" else "insignias"}"
+                    if (badges.size == 1) {
+                        t("badges.countOne")
+                    } else {
+                        t("badges.countMany", "n" to badges.size)
+                    }
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -55,7 +61,7 @@ fun BadgeShelf(
         }
         if (badges.isEmpty()) {
             Text(
-                text = "Cada libro que termines se convierte en una insignia con la portada real del libro. Releerlo la mejora: Bronce → Plata → Oro → Diamante. Solo cuentan libros con título y autor definidos.",
+                text = t("badges.emptyBody"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -84,7 +90,15 @@ fun BadgeShelf(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${ReadingStats.tierLabel(tier)} · ${book.badgeReadings} ${if (book.badgeReadings == 1) "lectura" else "lecturas"}",
+                            text = t(
+                                "badges.tierLine",
+                                "tier" to ReadingStats.tierLabel(tier, t.lang),
+                                "readings" to if (book.badgeReadings == 1) {
+                                    t("badge.readingOne")
+                                } else {
+                                    t("badge.readingMany", "n" to book.badgeReadings)
+                                },
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

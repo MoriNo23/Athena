@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.morino23.athena.core.LibraryStats
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.core.StreakState
+import com.morino23.athena.i18n.LocalText
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -34,42 +35,47 @@ import java.util.TimeZone
 
 @Composable
 fun LibraryStatsSection(stats: LibraryStats, dailyGoal: Int, bookCount: Int) {
+    val t = LocalText.current
     val streakHint = when {
-        stats.readToday -> "Hoy cuenta — mañana la mantiene"
-        stats.streak > 0 -> "¡No la rompas hoy!"
-        else -> "Lee hoy para empezar"
+        stats.readToday -> t("stats.streakHintToday")
+        stats.streak > 0 -> t("stats.streakHintKeep")
+        else -> t("stats.streakHintStart")
     }
     val goalHint = if (stats.pagesToday >= dailyGoal) {
-        "¡Meta cumplida!"
+        t("stats.goalMet")
     } else {
-        "${(dailyGoal - stats.pagesToday).coerceAtLeast(0)} para cumplirla"
+        t("stats.goalLeft", "n" to (dailyGoal - stats.pagesToday).coerceAtLeast(0))
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatCard(
-                label = "Racha",
-                value = "${stats.streak} ${if (stats.streak == 1) "día" else "días"}",
+                label = t("stats.streak"),
+                value = if (stats.streak == 1) {
+                    t("stats.streakDaysOne")
+                } else {
+                    t("stats.streakDaysMany", "n" to stats.streak)
+                },
                 hint = streakHint,
                 modifier = Modifier.weight(1f),
             )
             StatCard(
-                label = "Meta diaria",
-                value = "${stats.pagesToday}/$dailyGoal pág",
+                label = t("stats.dailyGoal"),
+                value = t("stats.pagesGoal", "pages" to stats.pagesToday, "goal" to dailyGoal),
                 hint = goalHint,
                 modifier = Modifier.weight(1f),
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatCard(
-                label = "Tiempo hoy",
+                label = t("stats.timeToday"),
                 value = ReadingStats.formatMinutes(stats.minutesToday),
-                hint = "Cada minuto cuenta",
+                hint = t("stats.timeHint"),
                 modifier = Modifier.weight(1f),
             )
             StatCard(
-                label = "Libros terminados",
+                label = t("stats.finished"),
                 value = stats.finished.toString(),
-                hint = "de $bookCount en tu biblioteca",
+                hint = t("stats.finishedHint", "n" to bookCount),
                 modifier = Modifier.weight(1f),
             )
         }
@@ -83,6 +89,7 @@ private fun StatCard(
     hint: String,
     modifier: Modifier = Modifier,
 ) {
+    val t = LocalText.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(6.dp),
@@ -94,7 +101,7 @@ private fun StatCard(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = label.uppercase(Locale("es", "ES")),
+                text = label.uppercase(Locale.forLanguageTag(if (t.lang == "en") "en-US" else if (t.lang == "pt") "pt-BR" else "es-ES")),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
@@ -116,6 +123,7 @@ private fun StatCard(
 
 @Composable
 fun StreakCalendar(state: StreakState, todayMillis: Long = System.currentTimeMillis()) {
+    val t = LocalText.current
     val zone = remember { TimeZone.getDefault() }
     val todayCal = remember(todayMillis, zone) {
         Calendar.getInstance(zone).apply { timeInMillis = todayMillis }
@@ -140,11 +148,12 @@ fun StreakCalendar(state: StreakState, todayMillis: Long = System.currentTimeMil
     val daysInMonth = monthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
     val blanks = (monthCal.get(Calendar.DAY_OF_WEEK) + 5) % 7
     val monthName = remember(monthCal.timeInMillis) {
-        SimpleDateFormat("MMMM", Locale("es", "ES"))
+        val locale = Locale.forLanguageTag(if (t.lang == "en") "en-US" else if (t.lang == "pt") "pt-BR" else "es-ES")
+        SimpleDateFormat("MMMM", locale)
             .format(monthCal.time)
-            .replaceFirstChar { it.uppercase(Locale("es", "ES")) }
+            .replaceFirstChar { it.uppercase(locale) }
     }
-    val weekdayLabels = listOf("L", "M", "X", "J", "V", "S", "D")
+    val weekdayLabels = t("stats.weekdays").split(",")
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -158,14 +167,18 @@ fun StreakCalendar(state: StreakState, todayMillis: Long = System.currentTimeMil
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = if (state.rescoldos == 1) "1 rescoldo" else "${state.rescoldos} rescoldos",
+                text = if (state.rescoldos == 1) {
+                    t("stats.rescoldoOne")
+                } else {
+                    t("stats.rescoldoMany", "n" to state.rescoldos)
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
             )
         }
         Text(
-            text = "Un rescoldo salva un día sin leer: ganas 1 cada 7 días de racha (máx. 2) y se gasta solo.",
+            text = t("stats.rescoldoHint"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -237,9 +250,9 @@ fun StreakCalendar(state: StreakState, todayMillis: Long = System.currentTimeMil
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LegendItem("Leído", MaterialTheme.colorScheme.primary, filled = true)
-            LegendItem("Rescoldo", MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), filled = true)
-            LegendItem("Sin leer", Color.Transparent, filled = false)
+            LegendItem(t("stats.legendRead"), MaterialTheme.colorScheme.primary, filled = true)
+            LegendItem(t("stats.legendEmber"), MaterialTheme.colorScheme.primary.copy(alpha = 0.2f), filled = true)
+            LegendItem(t("stats.legendMissed"), Color.Transparent, filled = false)
         }
     }
 }

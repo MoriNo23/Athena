@@ -1,5 +1,6 @@
 package com.morino23.athena.core
 
+import com.morino23.athena.i18n.NativeStrings
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -108,11 +109,11 @@ object ReadingStats {
 
     fun tierForReadings(readings: Int): Int = readings.coerceIn(1, 4)
 
-    fun tierLabel(tier: Int): String = when (tier) {
-        2 -> "Plata"
-        3 -> "Oro"
-        4 -> "Diamante"
-        else -> "Bronce"
+    fun tierLabel(tier: Int, lang: String = "es"): String = when (tier) {
+        2 -> NativeStrings.t(lang, "badge.tierSilver")
+        3 -> NativeStrings.t(lang, "badge.tierGold")
+        4 -> NativeStrings.t(lang, "badge.tierDiamond")
+        else -> NativeStrings.t(lang, "badge.tierBronze")
     }
 
     fun compute(

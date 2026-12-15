@@ -41,6 +41,8 @@ import com.morino23.athena.core.TeleprompterTiming
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.ui.reader.ReaderTopBar
 import com.morino23.athena.ui.theme.LocalReaderColors
+import com.morino23.athena.i18n.LocalText
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -50,6 +52,7 @@ fun TeleprompterScreen(
     initialPage: Int,
     onClose: (Int) -> Unit,
 ) {
+    val t = LocalText.current
     val colors = LocalReaderColors.current
     val accent = MaterialTheme.colorScheme.primary
     val context = LocalContext.current
@@ -71,7 +74,7 @@ fun TeleprompterScreen(
             Column(Modifier.fillMaxSize()) {
                 ReaderTopBar(title = title, pageLabel = null, onBack = { onClose(initialPage) })
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Este libro no tiene texto para el teleprompter", color = colors.ink)
+                    Text(t("tp.noText"), color = colors.ink)
                 }
             }
         }
@@ -170,7 +173,8 @@ fun TeleprompterScreen(
                 ) {
                     ReaderTopBar(
                         title = title,
-                        pageLabel = "Página ${pageIdx + 1} de ${pages.size}" + if (finished) " · Fin del libro" else "",
+                        pageLabel = t("tp.pageLabel", "page" to pageIdx + 1, "pages" to pages.size) +
+                            if (finished) t("tp.endOfBook") else "",
                         onBack = { onClose(pageIdx + 1) },
                     )
                 }
@@ -204,7 +208,7 @@ fun TeleprompterScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             TextButton(onClick = { goTo(previousPage) }, enabled = previousPage != null) {
-                                Text("‹  Página", color = if (previousPage != null) colors.ink else colors.mutedInk.copy(alpha = 0.4f))
+                                Text(t("tp.previousPage"), color = if (previousPage != null) colors.ink else colors.mutedInk.copy(alpha = 0.4f))
                             }
                             Button(
                                 onClick = { playing = !playing },
@@ -215,10 +219,13 @@ fun TeleprompterScreen(
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
                                 ),
                             ) {
-                                Text(if (playing) "Pausar" else "Reanudar", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (playing) t("tp.pause") else t("tp.resume"),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
                             TextButton(onClick = { goTo(nextPage) }, enabled = nextPage != null) {
-                                Text("Página  ›", color = if (nextPage != null) colors.ink else colors.mutedInk.copy(alpha = 0.4f))
+                                Text(t("tp.nextPage"), color = if (nextPage != null) colors.ink else colors.mutedInk.copy(alpha = 0.4f))
                             }
                         }
                         Row(
@@ -226,7 +233,7 @@ fun TeleprompterScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Velocidad", style = MaterialTheme.typography.labelMedium, color = colors.ink)
+                            Text(t("tp.speed"), style = MaterialTheme.typography.labelMedium, color = colors.ink)
                             Slider(
                                 value = wps,
                                 onValueChange = { value ->
@@ -240,7 +247,11 @@ fun TeleprompterScreen(
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
-                            Text("%.1f pal/s".format(wps), style = MaterialTheme.typography.labelSmall, color = colors.ink)
+                            Text(
+                                "${String.format(Locale.US, "%.1f", wps)} ${t("settings.wpsUnit")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.ink,
+                            )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -253,7 +264,11 @@ fun TeleprompterScreen(
                             }) {
                                 Text("A−", color = colors.ink, fontWeight = FontWeight.SemiBold)
                             }
-                            Text("Texto ${(fontScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = colors.mutedInk)
+                            Text(
+                                t("tp.text", "n" to (fontScale * 100).roundToInt()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedInk,
+                            )
                             TextButton(onClick = {
                                 fontScale = (fontScale + 0.1f).coerceAtMost(1.6f)
                                 settingsStore.teleprompterFontScale = fontScale

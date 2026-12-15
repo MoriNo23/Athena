@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.AuthorLookup
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.i18n.LocalText
 import kotlinx.coroutines.launch
 
 @Composable
@@ -30,6 +31,7 @@ fun AuthorLookupDialog(
     onDismiss: () -> Unit,
     onAuthorUpdated: () -> Unit,
 ) {
+    val t = LocalText.current
     val scope = rememberCoroutineScope()
     var loading by remember(book.id) { mutableStateOf(true) }
     var suggestions by remember(book.id) { mutableStateOf<List<String>>(emptyList()) }
@@ -47,7 +49,7 @@ fun AuthorLookupDialog(
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Buscar autor", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(t("author.title"), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -63,19 +65,19 @@ fun AuthorLookupDialog(
                     ) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Text(
-                            "Buscando autores para este título…",
+                            t("author.searching"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     suggestions.isEmpty() -> Text(
-                        "No se encontraron autores para este título.",
+                        t("author.notFound"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     else -> {
                         Text(
-                            "Autores sugeridos por título",
+                            t("author.suggestions"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -94,7 +96,7 @@ fun AuthorLookupDialog(
                                             onAuthorUpdated()
                                             onDismiss()
                                         } else {
-                                            error = "No se pudo guardar el autor"
+                                            error = t("author.saveError")
                                         }
                                     }
                                 },
@@ -112,7 +114,7 @@ fun AuthorLookupDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !saving) { Text("Cerrar") }
+            TextButton(onClick = onDismiss, enabled = !saving) { Text(t("common.close")) }
         },
     )
 }

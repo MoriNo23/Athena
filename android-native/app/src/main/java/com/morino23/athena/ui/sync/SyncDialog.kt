@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.PushReport
 import com.morino23.athena.data.SyncReport
+import com.morino23.athena.i18n.LocalText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,6 +34,7 @@ fun SyncDialog(
     onPull: suspend (String, String) -> SyncReport,
     onPush: suspend (String, String) -> PushReport,
 ) {
+    val t = LocalText.current
     var url by remember { mutableStateOf(initialUrl) }
     var token by remember { mutableStateOf(initialToken) }
     var running by remember { mutableStateOf(false) }
@@ -49,13 +51,24 @@ fun SyncDialog(
                     when (direction) {
                         SyncDirection.PULL -> {
                             val report = onPull(url, token)
-                            "Listo: ${report.added} nuevos · ${report.updated} actualizados · ${report.filesDownloaded} ficheros descargados" +
-                                if (report.vocabItems > 0) " · ${report.vocabItems} palabras" else ""
+                            t(
+                                "sync.resultPull",
+                                "added" to report.added,
+                                "updated" to report.updated,
+                                "files" to report.filesDownloaded,
+                            ) + if (report.vocabItems > 0) {
+                                t("sync.resultPullVocab", "n" to report.vocabItems)
+                            } else {
+                                ""
+                            }
                         }
                         SyncDirection.PUSH -> {
                             val report = onPush(url, token)
-                            "Listo: ${report.sentBooks} libros enviados" +
-                                if (report.vocabItems > 0) " · ${report.vocabItems} palabras" else ""
+                            t("sync.resultPush", "books" to report.sentBooks) + if (report.vocabItems > 0) {
+                                t("sync.resultPushVocab", "n" to report.vocabItems)
+                            } else {
+                                ""
+                            }
                         }
                     }
                 }
@@ -65,7 +78,7 @@ fun SyncDialog(
                 .onSuccess { resultText = it }
                 .onFailure {
                     error = it.message?.takeIf { message -> message.isNotBlank() }
-                        ?: "No se pudo conectar con el ordenador. Revisa la dirección y que esté encendido."
+                        ?: t("sync.connectionError")
                 }
         }
     }
@@ -74,14 +87,14 @@ fun SyncDialog(
         onDismissRequest = { if (!running) onDismiss() },
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
-            Text("Copia de la casa", style = MaterialTheme.typography.titleLarge)
+            Text(t("sync.title"), style = MaterialTheme.typography.titleLarge)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val result = resultText
                 if (result == null) {
                     Text(
-                        "Traer: el ordenador manda; su biblioteca y progreso entran aquí. Enviar: el móvil manda; tus libros y progreso actualizan el ordenador. Lo que solo existe en un lado se conserva.",
+                        t("sync.description"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -90,7 +103,7 @@ fun SyncDialog(
                         onValueChange = { url = it },
                         singleLine = true,
                         enabled = !running,
-                        label = { Text("Dirección") },
+                        label = { Text(t("sync.urlLabel")) },
                         placeholder = { Text("http://192.168.1.10:3000") },
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -99,12 +112,12 @@ fun SyncDialog(
                         onValueChange = { token = it },
                         singleLine = true,
                         enabled = !running,
-                        label = { Text("Token (opcional)") },
+                        label = { Text(t("sync.tokenLabel")) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (running) {
                         Text(
-                            "Sincronizando…",
+                            t("sync.working"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -125,19 +138,19 @@ fun SyncDialog(
             if (resultText == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     TextButton(enabled = !running, onClick = { start(SyncDirection.PULL) }) {
-                        Text("Traer", color = MaterialTheme.colorScheme.primary)
+                        Text(t("sync.pullButton"), color = MaterialTheme.colorScheme.primary)
                     }
                     TextButton(enabled = !running, onClick = { start(SyncDirection.PUSH) }) {
-                        Text("Enviar", color = MaterialTheme.colorScheme.primary)
+                        Text(t("sync.pushButton"), color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
         },
         dismissButton = {
             if (resultText != null) {
-                TextButton(onClick = onDismiss) { Text("Cerrar") }
+                TextButton(onClick = onDismiss) { Text(t("common.close")) }
             } else {
-                TextButton(onClick = onDismiss, enabled = !running) { Text("Cancelar") }
+                TextButton(onClick = onDismiss, enabled = !running) { Text(t("common.cancel")) }
             }
         },
     )

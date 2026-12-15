@@ -18,8 +18,10 @@ import com.morino23.athena.core.ReadingReminderPlanner as Planner
 import com.morino23.athena.core.ReminderBook
 import com.morino23.athena.core.ReminderText
 import com.morino23.athena.data.AthenaDatabase
+import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.ReadingReminderStore
+import com.morino23.athena.i18n.NativeStrings
 
 /** Schedules and posts the native daily reminder and book follow-up. */
 object ReadingNotifications {
@@ -36,12 +38,13 @@ object ReadingNotifications {
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val lang = AppSettingsStore(context).lang
         val channel = NotificationChannel(
             Planner.CHANNEL_ID,
-            "Lectura diaria",
+            NativeStrings.t(lang, "notif.channelName"),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Recordatorios y seguimiento de tus libros"
+            description = NativeStrings.t(lang, "notif.channelDesc")
         }
         manager.createNotificationChannel(channel)
     }
@@ -72,7 +75,8 @@ object ReadingNotifications {
                 lastReadAt = book.lastReadAt,
             )
         }
-        if (Planner.buildFollowUp(reminderBooks) != null) {
+        val lang = AppSettingsStore(context).lang
+        if (Planner.buildFollowUp(reminderBooks, lang) != null) {
             Planner.nextTriggerAt(Planner.followUpTimeFor(reminderTime), now)?.let { at ->
                 scheduleAlarm(context, manager, Planner.FOLLOW_UP_ALARM_REQUEST, Planner.KIND_FOLLOW_UP, at)
             }
@@ -88,7 +92,11 @@ object ReadingNotifications {
     fun showReminderNotification(context: Context) {
         if (!notificationsAllowed(context)) return
         ensureChannel(context)
-        notify(context, Planner.REMINDER_NOTIFICATION_ID, Planner.reminderText())
+        notify(
+            context,
+            Planner.REMINDER_NOTIFICATION_ID,
+            Planner.reminderText(AppSettingsStore(context).lang),
+        )
     }
 
     fun showFollowUpNotification(context: Context, books: List<Book>) {
@@ -96,7 +104,7 @@ object ReadingNotifications {
         val reminderBooks = books.map { book ->
             ReminderBook(book.title, book.currentPage, book.totalPages, book.lastReadAt)
         }
-        val text = Planner.buildFollowUp(reminderBooks) ?: return
+        val text = Planner.buildFollowUp(reminderBooks, AppSettingsStore(context).lang) ?: return
         ensureChannel(context)
         notify(context, Planner.FOLLOW_UP_NOTIFICATION_ID, text)
     }

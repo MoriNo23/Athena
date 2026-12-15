@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import com.morino23.athena.core.ReadingReminderPlanner
 import com.morino23.athena.core.SyncRules
+import com.morino23.athena.i18n.NativeStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -41,7 +42,7 @@ class ServerSync(context: Context) {
 
     suspend fun pull(baseUrlRaw: String, token: String): SyncReport = withContext(Dispatchers.IO) {
         val baseUrl = SyncRules.normalizeBaseUrl(baseUrlRaw)
-            ?: throw IllegalArgumentException("Escribe la dirección del ordenador")
+            ?: throw IllegalArgumentException(tr("sync.urlError"))
         val tokenValue = token.trim()
 
         val booksJson = requestText(baseUrl, "/api/books", tokenValue, 30_000)
@@ -231,7 +232,7 @@ class ServerSync(context: Context) {
     /** The phone wins: send every local book (file + cover) and then meta. */
     suspend fun push(baseUrlRaw: String, token: String): PushReport = withContext(Dispatchers.IO) {
         val baseUrl = SyncRules.normalizeBaseUrl(baseUrlRaw)
-            ?: throw IllegalArgumentException("Escribe la dirección del ordenador")
+            ?: throw IllegalArgumentException(tr("sync.urlError"))
         val tokenValue = token.trim()
         val books = db.exportBooks()
         for (book in books) {
@@ -356,7 +357,7 @@ class ServerSync(context: Context) {
                 }
                 out.write(closing)
             }
-            readResponse(conn, "La copia del libro falló")
+            readResponse(conn, "sync.bookUploadError")
         } finally {
             conn.disconnect()
         }
@@ -368,6 +369,7 @@ class ServerSync(context: Context) {
         val reminderStore = ReadingReminderStore(appContext)
         val reading = settings.optJSONObject("reading") ?: JSONObject().also { settings.put("reading", it) }
         reading.put("streakReminderTime", reminderStore.reminderTime ?: JSONObject.NULL)
+        settings.put("lang", appSettings.lang)
         val teleprompter = settings.optJSONObject("teleprompter") ?: JSONObject().also {
             settings.put("teleprompter", it)
         }
@@ -407,19 +409,21 @@ class ServerSync(context: Context) {
         }
         try {
             conn.outputStream.use { out -> out.write(body) }
-            readResponse(conn, "La copia de ajustes/vocabulario falló")
+            readResponse(conn, "sync.metaUploadError")
         } finally {
             conn.disconnect()
         }
     }
 
-    private fun readResponse(conn: HttpURLConnection, fallbackError: String) {
+    private fun readResponse(conn: HttpURLConnection, fallbackErrorKey: String) {
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (code !in 200..299) {
             val apiError = runCatching { JSONObject(text).optString("error") }.getOrNull()
-            throw IOException(apiError?.takeIf { it.isNotBlank() } ?: fallbackError)
+            throw IOException(
+                apiError?.takeIf { it.isNotBlank() } ?: tr(fallbackErrorKey)
+            )
         }
     }
 
@@ -431,6 +435,8 @@ class ServerSync(context: Context) {
     private fun pullSettings(baseUrl: String, token: String) {
         val settings = runCatching { fetchSettings(baseUrl, token) }.getOrNull() ?: return
         val appSettings = AppSettingsStore(appContext)
+        val lang = settings.optString("lang")
+        if (lang in NativeStrings.LANGS) appSettings.lang = lang
         settings.optJSONObject("teleprompter")?.let { tp ->
             if (tp.has("wps") && !tp.isNull("wps")) {
                 val wps = tp.optDouble("wps")
@@ -500,7 +506,10 @@ class ServerSync(context: Context) {
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
                 val apiError = runCatching { JSONObject(text).optString("error") }.getOrNull()
-                throw IOException(apiError?.takeIf { it.isNotBlank() } ?: "El ordenador respondió $code")
+                throw IOException(
+                    apiError?.takeIf { it.isNotBlank() }
+                        ?: tr("sync.serverError", "code" to code)
+                )
             }
             text
         } finally {
@@ -580,4 +589,7 @@ class ServerSync(context: Context) {
 
     private fun JSONObject.dateOrNull(key: String): Long? =
         stringOrNull(key)?.let { SyncRules.parseServerDate(it) }
+
+    private fun tr(key: String, vararg args: Pair<String, Any?>): String =
+        NativeStrings.t(AppSettingsStore(appContext).lang, key, *args)
 }

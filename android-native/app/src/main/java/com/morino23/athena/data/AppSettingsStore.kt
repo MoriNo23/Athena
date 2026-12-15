@@ -1,6 +1,7 @@
 package com.morino23.athena.data
 
 import android.content.Context
+import com.morino23.athena.i18n.NativeStrings
 
 /** Native-owned appearance/teleprompter preferences, synced when present. */
 class AppSettingsStore(context: Context) {
@@ -15,6 +16,12 @@ class AppSettingsStore(context: Context) {
                 else -> THEME_SYSTEM
             }
             prefs.edit().putString(KEY_THEME, safe).apply()
+        }
+
+    var lang: String
+        get() = NativeStrings.normalizeLang(prefs.getString(KEY_LANG, "es"))
+        set(value) {
+            prefs.edit().putString(KEY_LANG, NativeStrings.normalizeLang(value)).apply()
         }
 
     var teleprompterWps: Float
@@ -67,6 +74,7 @@ class AppSettingsStore(context: Context) {
         const val DEFAULT_DAILY_GOAL = 20
 
         private const val KEY_THEME = "theme"
+        private const val KEY_LANG = "language"
         private const val KEY_WPS = "teleprompter_wps"
         private const val KEY_FONT_SCALE = "teleprompter_font_scale"
         private const val KEY_DAILY_GOAL = "daily_goal"

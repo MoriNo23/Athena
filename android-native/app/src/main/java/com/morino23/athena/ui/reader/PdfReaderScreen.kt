@@ -38,6 +38,7 @@ import com.morino23.athena.ui.theme.LocalReaderColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import com.morino23.athena.i18n.LocalText
 
 @Composable
 fun PdfReaderScreen(
@@ -45,6 +46,7 @@ fun PdfReaderScreen(
     repository: BookRepository,
     onBack: () -> Unit,
 ) {
+    val t = LocalText.current
     val colors = LocalReaderColors.current
     var page by remember(book.id) { mutableStateOf(book.currentPage.coerceAtLeast(1)) }
     var pageCount by remember(book.id) { mutableStateOf(book.totalPages.coerceAtLeast(1)) }
@@ -72,20 +74,23 @@ fun PdfReaderScreen(
             val result = runCatching { repository.finishBook(book.id) }.getOrNull()
             finishing = false
             if (result == null) {
-                finishMessage = "No se pudo registrar la lectura"
+                finishMessage = t("reader.finishError")
                 return@launch
             }
             when {
                 result.tier != null -> {
                     finished = true
-                    finishMessage = "Libro terminado · ${ReadingStats.tierLabel(result.tier)}"
+                    finishMessage = t(
+                        "reader.finishedTier",
+                        "tier" to ReadingStats.tierLabel(result.tier, t.lang),
+                    )
                 }
-                result.reason == "metadata" -> finishMessage = "Falta el autor para la insignia"
+                result.reason == "metadata" -> finishMessage = t("reader.missingAuthor")
                 result.reason == "recent" -> {
                     finished = true
-                    finishMessage = "Ya registrado hace un momento"
+                    finishMessage = t("reader.recent")
                 }
-                else -> finishMessage = "No se pudo registrar la lectura"
+                else -> finishMessage = t("reader.finishError")
             }
         }
     }
@@ -97,7 +102,7 @@ fun PdfReaderScreen(
                 pageCount = opened.pageCount.coerceAtLeast(1)
                 page = book.currentPage.coerceIn(1, pageCount)
             }
-            .onFailure { error = it.message ?: "No se pudo abrir el PDF" }
+            .onFailure { error = it.message ?: t("reader.errorOpenPdf") }
     }
     DisposableEffect(renderer) {
         onDispose { renderer?.close() }
@@ -113,7 +118,7 @@ fun PdfReaderScreen(
             repository.saveProgress(book.id, page)
             scrollState.scrollTo(0)
         } else if (error == null) {
-            error = "No se pudo renderizar esta página"
+            error = t("reader.errorRenderPage")
         }
     }
 
@@ -125,7 +130,7 @@ fun PdfReaderScreen(
     ) {
         ReaderTopBar(
             title = book.title,
-            pageLabel = "Página $page de $pageCount",
+            pageLabel = t("reader.pageLabel", "page" to page, "total" to pageCount),
             onBack = onBack,
         )
         Box(
@@ -137,14 +142,18 @@ fun PdfReaderScreen(
         ) {
             when {
                 error != null -> Text(
-                    text = error ?: "Error",
+                    text = error ?: t("common.error"),
                     color = colors.ink,
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(24.dp),
                 )
                 bitmap != null -> Image(
                     bitmap = bitmap!!.asImageBitmap(),
-                    contentDescription = "Página $page de ${book.title}",
+                    contentDescription = t(
+                        "reader.pageLabel",
+                        "page" to page,
+                        "total" to pageCount,
+                    ),
                     contentScale = ContentScale.FillWidth,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -174,7 +183,7 @@ fun PdfReaderScreen(
                     }
                     TextButton(onClick = { finishBook() }, enabled = !finishing) {
                         Text(
-                            text = if (finishing) "Guardando…" else "Marcar terminado",
+                            text = if (finishing) t("reader.saving") else t("reader.finishBook"),
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }

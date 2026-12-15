@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.morino23.athena.ui.theme.LocalReaderColors
+import com.morino23.athena.i18n.LocalText
 
 @Composable
 fun ReaderTopBar(
@@ -24,6 +25,7 @@ fun ReaderTopBar(
     onBack: () -> Unit,
     onTeleprompter: (() -> Unit)? = null,
 ) {
+    val t = LocalText.current
     val colors = LocalReaderColors.current
     Row(
         modifier = Modifier
@@ -54,7 +56,7 @@ fun ReaderTopBar(
         if (onTeleprompter != null) {
             TextButton(onClick = onTeleprompter) {
                 Text(
-                    text = "Teleprompter",
+                    text = t("reader.teleprompter"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -71,6 +73,7 @@ fun ReaderBottomBar(
     onPrev: () -> Unit,
     onNext: () -> Unit,
 ) {
+    val t = LocalText.current
     val colors = LocalReaderColors.current
     Row(
         modifier = Modifier
@@ -80,7 +83,7 @@ fun ReaderBottomBar(
     ) {
         TextButton(onClick = onPrev, enabled = page > 1) {
             Text(
-                "‹  Anterior",
+                t("reader.previous"),
                 color = if (page > 1) colors.ink else colors.mutedInk.copy(alpha = 0.45f),
                 fontWeight = FontWeight.Medium,
             )
@@ -94,7 +97,7 @@ fun ReaderBottomBar(
         )
         TextButton(onClick = onNext, enabled = page < total) {
             Text(
-                "Siguiente  ›",
+                t("reader.next"),
                 color = if (page < total) colors.ink else colors.mutedInk.copy(alpha = 0.45f),
                 fontWeight = FontWeight.Medium,
             )

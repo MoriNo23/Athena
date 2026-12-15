@@ -60,6 +60,7 @@ import com.morino23.athena.data.SyncedSession
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.core.StatSession
 import com.morino23.athena.ui.brand.AthenaMark
+import com.morino23.athena.i18n.LocalText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -80,6 +81,7 @@ fun LibraryScreen(
     onRefresh: () -> Unit,
     onErrorShown: () -> Unit,
 ) {
+    val t = LocalText.current
     var authorLookupBook by remember { mutableStateOf<Book?>(null) }
     val statSessions = remember(sessions) {
         sessions.map { StatSession(it.pagesRead, it.minutes, it.date) }
@@ -170,7 +172,7 @@ fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                        Text("Importando libro…", style = MaterialTheme.typography.bodyMedium)
+                        Text(t("library.importing"), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -203,6 +205,7 @@ private fun LibraryHeader(
     onReminderSettings: () -> Unit,
     onAppSettings: () -> Unit,
 ) {
+    val t = LocalText.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -224,28 +227,34 @@ private fun LibraryHeader(
                 )
             }
             TextButton(onClick = onAdd) {
-                Text("+  Agregar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                Text(t("library.addButton"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }
         Text(
-            text = "Tu biblioteca",
+            text = t("library.title"),
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            text = if (count == 0) "Lectura local, sin cuentas ni nube" else "$count ${if (count == 1) "libro" else "libros"} en tu estantería",
+            text = if (count == 0) {
+                t("library.subtitleEmpty")
+            } else if (count == 1) {
+                t("library.bookCountOne")
+            } else {
+                t("library.bookCountMany", "n" to count)
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             TextButton(onClick = onReminderSettings) {
-                Text("Aviso", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                Text(t("library.reminderButton"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onAppSettings) {
-                Text("Ajustes", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                Text(t("library.settingsButton"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onSync) {
-                Text("Copia de la casa", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                Text(t("library.copyButton"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -253,6 +262,7 @@ private fun LibraryHeader(
 
 @Composable
 private fun EmptyLibrary(onAdd: () -> Unit) {
+    val t = LocalText.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -272,12 +282,12 @@ private fun EmptyLibrary(onAdd: () -> Unit) {
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(
-                text = "Tu biblioteca está vacía",
+                text = t("library.emptyTitle"),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "Agregá un PDF o EPUB desde tu teléfono y empezá a leer sin conexión.",
+                text = t("library.emptyBody"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -290,7 +300,7 @@ private fun EmptyLibrary(onAdd: () -> Unit) {
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
-                Text("Agregar libro", fontWeight = FontWeight.SemiBold)
+                Text(t("library.addBook"), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -303,6 +313,7 @@ private fun BookCard(
     onOpen: () -> Unit,
     onFindAuthor: () -> Unit,
 ) {
+    val t = LocalText.current
     val finished = ReadingStats.isBookFinished(book.finishedAt, book.badgeTier)
     Surface(
         modifier = Modifier
@@ -342,7 +353,7 @@ private fun BookCard(
                         contentPadding = PaddingValues(0.dp),
                     ) {
                         Text(
-                            text = "Sin autor · buscar",
+                            text = t("library.findAuthor"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
@@ -351,7 +362,11 @@ private fun BookCard(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Página ${book.currentPage.coerceAtMost(book.totalPages)} de ${book.totalPages}",
+                    text = t(
+                        "library.pageOf",
+                        "page" to book.currentPage.coerceAtMost(book.totalPages),
+                        "total" to book.totalPages,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -373,10 +388,13 @@ private fun BookCard(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = when {
-                        finished && book.badgeTier != null -> "Terminado · ${ReadingStats.tierLabel(book.badgeTier)}"
-                        finished -> "Terminado · insignia pendiente"
-                        book.currentPage > 1 -> "Continuar  ›"
-                        else -> "Empezar a leer  ›"
+                        finished && book.badgeTier != null -> t(
+                            "library.finishedTier",
+                            "tier" to ReadingStats.tierLabel(book.badgeTier, t.lang),
+                        )
+                        finished -> t("library.finishedPending")
+                        book.currentPage > 1 -> t("library.continue")
+                        else -> t("library.startReading")
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = if (finished) {
@@ -393,6 +411,7 @@ private fun BookCard(
 
 @Composable
 internal fun BookCover(book: Book, repository: BookRepository) {
+    val t = LocalText.current
     val cover by produceState<ImageBitmap?>(initialValue = null, key1 = book.coverPath) {
         value = withContext(Dispatchers.IO) {
             repository.coverFile(book)
@@ -412,7 +431,7 @@ internal fun BookCover(book: Book, repository: BookRepository) {
         if (cover != null) {
             Image(
                 bitmap = cover!!,
-                contentDescription = "Portada de ${book.title}",
+                contentDescription = t("library.coverOf", "title" to book.title),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )

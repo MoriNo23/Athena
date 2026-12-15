@@ -1,5 +1,6 @@
 package com.morino23.athena.core
 
+import com.morino23.athena.i18n.NativeStrings
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.roundToInt
@@ -100,12 +101,12 @@ object ReadingReminderPlanner {
         return if (clean.length > max) clean.take(max - 1).trimEnd() + "…" else clean
     }
 
-    fun reminderText(): ReminderText = ReminderText(
-        title = "Tu página te espera",
-        body = "Abre Athena y lee unas páginas hoy.",
+    fun reminderText(lang: String = "es"): ReminderText = ReminderText(
+        title = NativeStrings.t(lang, "reminder.startTitle"),
+        body = NativeStrings.t(lang, "reminder.startBody"),
     )
 
-    fun buildFollowUp(books: List<ReminderBook>): ReminderText? {
+    fun buildFollowUp(books: List<ReminderBook>, lang: String = "es"): ReminderText? {
         val active = activeBooks(books)
         if (active.isEmpty()) return null
 
@@ -113,8 +114,17 @@ object ReadingReminderPlanner {
             val book = active.first()
             val left = (book.totalPages - book.currentPage).coerceAtLeast(0)
             return ReminderText(
-                title = "Sigue con «${shortTitle(book.title, 40)}»",
-                body = "Vas por el ${progressPercent(book)}% · quedan $left pág.",
+                title = NativeStrings.t(
+                    lang,
+                    "followup.titleOne",
+                    "title" to shortTitle(book.title, 40),
+                ),
+                body = NativeStrings.t(
+                    lang,
+                    "followup.bodyOne",
+                    "pct" to progressPercent(book),
+                    "left" to left,
+                ),
             )
         }
 
@@ -122,7 +132,11 @@ object ReadingReminderPlanner {
             "${shortTitle(book.title)} · ${progressPercent(book)}%"
         }
         val extra = active.size - 2
-        val body = if (extra > 0) "$shown · +$extra más" else shown
-        return ReminderText(title = "Sigue con tus libros", body = body)
+        val body = if (extra > 0) {
+            shown + " · " + NativeStrings.t(lang, "followup.extra", "n" to extra)
+        } else {
+            shown
+        }
+        return ReminderText(title = NativeStrings.t(lang, "followup.titleMany"), body = body)
     }
 }

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.morino23.athena.core.ReadingStats
+import com.morino23.athena.i18n.NativeStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -17,6 +18,9 @@ class BookRepository(context: Context) {
     private val db = AthenaDatabase(appContext)
     private val booksDir = File(appContext.filesDir, "books").apply { mkdirs() }
     private val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
+
+    private fun tr(key: String, vararg args: Pair<String, Any?>): String =
+        NativeStrings.t(AppSettingsStore(appContext).lang, key, *args)
 
     suspend fun listBooks(): List<Book> = withContext(Dispatchers.IO) { db.listBooks() }
 
@@ -63,7 +67,7 @@ class BookRepository(context: Context) {
         val displayName = queryDisplayName(uri) ?: "libro"
         val mime = resolver.getType(uri)
         val format = detectFormat(displayName, mime)
-            ?: throw IOException("Solo se admiten PDF y EPUB")
+            ?: throw IOException(tr("error.onlyPdfEpub"))
         val id = "b" + UUID.randomUUID().toString().replace("-", "").take(16)
         val extension = format
         val relativeFile = "books/$id.$extension"
@@ -71,7 +75,7 @@ class BookRepository(context: Context) {
         destination.parentFile?.mkdirs()
         resolver.openInputStream(uri)?.use { input ->
             destination.outputStream().use { output -> input.copyTo(output) }
-        } ?: throw IOException("No se pudo abrir el archivo")
+        } ?: throw IOException(tr("error.openFile"))
 
         var cover: File? = null
         try {
@@ -87,7 +91,7 @@ class BookRepository(context: Context) {
             } else {
                 val renderer = PdfPageRenderer.open(destination)
                 try {
-                    if (renderer.pageCount <= 0) throw IOException("El PDF no tiene páginas")
+                    if (renderer.pageCount <= 0) throw IOException(tr("error.pdfNoPages"))
                     val coverBitmap = renderer.render(0, 360)
                     if (coverBitmap != null) {
                         cover = saveCoverBitmap(id, coverBitmap)

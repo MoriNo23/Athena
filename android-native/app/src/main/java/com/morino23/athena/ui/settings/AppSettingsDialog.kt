@@ -23,21 +23,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.AppSettingsStore
+import com.morino23.athena.i18n.LocalText
 import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
 fun AppSettingsDialog(
     initialThemeMode: String,
+    initialLang: String,
     initialWps: Float,
     initialFontScale: Float,
     initialAuto: Boolean,
     initialSound: Boolean,
     initialCardsBySentence: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, Float, Float, Boolean, Boolean, Boolean) -> Unit,
+    onSave: (String, String, Float, Float, Boolean, Boolean, Boolean) -> Unit,
 ) {
+    val t = LocalText.current
     var themeMode by remember { mutableStateOf(initialThemeMode) }
+    var lang by remember { mutableStateOf(initialLang) }
     var wps by remember { mutableStateOf(initialWps) }
     var fontScale by remember { mutableStateOf(initialFontScale) }
     var auto by remember { mutableStateOf(initialAuto) }
@@ -47,21 +51,21 @@ fun AppSettingsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Ajustes", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(t("settings.title"), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
-                    "Apariencia",
+                    t("settings.appearance"),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 listOf(
-                    AppSettingsStore.THEME_SYSTEM to "Sistema",
-                    AppSettingsStore.THEME_LIGHT to "Claro",
-                    AppSettingsStore.THEME_DARK to "Oscuro",
+                    AppSettingsStore.THEME_SYSTEM to t("settings.themeSystem"),
+                    AppSettingsStore.THEME_LIGHT to t("settings.themeLight"),
+                    AppSettingsStore.THEME_DARK to t("settings.themeDark"),
                 ).forEach { (mode, label) ->
                     Row(
                         modifier = Modifier
@@ -76,12 +80,38 @@ fun AppSettingsDialog(
                 }
 
                 Text(
-                    "Teleprompter",
+                    t("settings.language"),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                listOf(
+                    "es" to t("settings.languageEs"),
+                    "en" to t("settings.languageEn"),
+                    "pt" to t("settings.languagePt"),
+                ).forEach { (code, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { lang = code },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RadioButton(selected = lang == code, onClick = { lang = code })
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                Text(
+                    t("settings.teleprompter"),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    "Velocidad · " + String.format(Locale.US, "%.1f", wps) + " pal/s",
+                    t(
+                        "settings.speed",
+                        "value" to String.format(Locale.US, "%.1f", wps),
+                        "unit" to t("settings.wpsUnit"),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -94,7 +124,7 @@ fun AppSettingsDialog(
                     valueRange = AppSettingsStore.MIN_WPS..AppSettingsStore.MAX_WPS,
                 )
                 Text(
-                    "Tamaño de letra · ${(fontScale * 100).roundToInt()}%",
+                    t("settings.fontScale", "n" to (fontScale * 100).roundToInt()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -106,18 +136,18 @@ fun AppSettingsDialog(
                     },
                     valueRange = AppSettingsStore.MIN_FONT_SCALE..AppSettingsStore.MAX_FONT_SCALE,
                 )
-                ToggleRow("Avance solo", auto) { auto = it }
-                ToggleRow("Tic de tipeo", sound) { sound = it }
-                ToggleRow("Tarjetas por frase", cardsBySentence) { cardsBySentence = it }
+                ToggleRow(t("settings.auto"), auto) { auto = it }
+                ToggleRow(t("settings.sound"), sound) { sound = it }
+                ToggleRow(t("settings.cardsBySentence"), cardsBySentence) { cardsBySentence = it }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(themeMode, wps, fontScale, auto, sound, cardsBySentence) }) {
-                Text("Guardar", color = MaterialTheme.colorScheme.primary)
+            TextButton(onClick = { onSave(themeMode, lang, wps, fontScale, auto, sound, cardsBySentence) }) {
+                Text(t("common.save"), color = MaterialTheme.colorScheme.primary)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(t("common.cancel")) }
         },
     )
 }

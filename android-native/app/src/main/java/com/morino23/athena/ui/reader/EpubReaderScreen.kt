@@ -46,6 +46,7 @@ import com.morino23.athena.data.EpubDocument
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.ReaderBodyStyle
 import com.morino23.athena.ui.teleprompter.TeleprompterScreen
+import com.morino23.athena.i18n.LocalText
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,6 +55,7 @@ fun EpubReaderScreen(
     repository: BookRepository,
     onBack: () -> Unit,
 ) {
+    val t = LocalText.current
     val colors = LocalReaderColors.current
     var document by remember(book.id) { mutableStateOf<EpubDocument?>(null) }
     var error by remember(book.id) { mutableStateOf<String?>(null) }
@@ -73,7 +75,7 @@ fun EpubReaderScreen(
                 document = parsed
                 page = book.currentPage.coerceIn(1, parsed.pages.size.coerceAtLeast(1))
             }
-            .onFailure { error = it.message ?: "No se pudo abrir el EPUB" }
+            .onFailure { error = it.message ?: t("reader.errorOpenEpub") }
     }
     LaunchedEffect(document, page) {
         if (document != null) {
@@ -90,20 +92,23 @@ fun EpubReaderScreen(
             val result = runCatching { repository.finishBook(book.id) }.getOrNull()
             finishing = false
             if (result == null) {
-                finishMessage = "No se pudo registrar la lectura"
+                finishMessage = t("reader.finishError")
                 return@launch
             }
             when {
                 result.tier != null -> {
                     finished = true
-                    finishMessage = "Libro terminado · ${ReadingStats.tierLabel(result.tier)}"
+                    finishMessage = t(
+                        "reader.finishedTier",
+                        "tier" to ReadingStats.tierLabel(result.tier, t.lang),
+                    )
                 }
-                result.reason == "metadata" -> finishMessage = "Falta el autor para la insignia"
+                result.reason == "metadata" -> finishMessage = t("reader.missingAuthor")
                 result.reason == "recent" -> {
                     finished = true
-                    finishMessage = "Ya registrado hace un momento"
+                    finishMessage = t("reader.recent")
                 }
-                else -> finishMessage = "No se pudo registrar la lectura"
+                else -> finishMessage = t("reader.finishError")
             }
         }
     }
@@ -129,7 +134,11 @@ fun EpubReaderScreen(
         ) {
             ReaderTopBar(
                 title = book.title,
-                pageLabel = if (document != null) "Página $page de $total" else null,
+                pageLabel = if (document != null) {
+                    t("reader.pageLabel", "page" to page, "total" to total)
+                } else {
+                    null
+                },
                 onBack = onBack,
                 onTeleprompter = if (document != null && pages != null && pages.isNotEmpty()) {
                     { teleprompterOpen = true }
@@ -137,14 +146,14 @@ fun EpubReaderScreen(
             )
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    error != null -> ReaderMessage(error ?: "Error")
+                    error != null -> ReaderMessage(error ?: t("common.error"))
                     document == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                     else -> {
                         val currentPage = pages?.getOrNull((page - 1).coerceAtLeast(0))
                         if (currentPage == null) {
-                            ReaderMessage("Esta página no existe")
+                            ReaderMessage(t("reader.errorPageMissing"))
                         } else {
                             Column(
                                 modifier = Modifier
@@ -183,7 +192,7 @@ fun EpubReaderScreen(
                         }
                         TextButton(onClick = { finishBook() }, enabled = !finishing) {
                             Text(
-                                text = if (finishing) "Guardando…" else "Marcar terminado",
+                                text = if (finishing) t("reader.saving") else t("reader.finishBook"),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold,
                             )

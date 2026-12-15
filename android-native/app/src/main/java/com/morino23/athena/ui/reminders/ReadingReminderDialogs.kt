@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.morino23.athena.core.ReadingReminderPlanner
+import com.morino23.athena.i18n.LocalText
 import java.util.Locale
 
 @Composable
@@ -55,23 +56,24 @@ fun ReminderSetupDialog(
     onDismiss: () -> Unit,
     onActivate: (String) -> Unit,
 ) {
+    val t = LocalText.current
     var time by remember { mutableStateOf(ReadingReminderPlanner.DEFAULT_REMINDER_TIME) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
-            Text("¿A qué hora quieres leer?", style = MaterialTheme.typography.titleLarge)
+            Text(t("reminder.setupTitle"), style = MaterialTheme.typography.titleLarge)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Elige tu hora diaria para el aviso de lectura. Solo te avisaremos si das permiso a las notificaciones; puedes cambiarla cuando quieras en Aviso.",
+                    t("reminder.setupBody"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TimeRow(time = time, onTimeChange = { time = it })
                 Text(
-                    "Con las notificaciones activas también recibirás un seguimiento diario de los libros que estás leyendo.",
+                    t("reminder.setupHint"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -82,11 +84,11 @@ fun ReminderSetupDialog(
         },
         confirmButton = {
             TextButton(onClick = { onActivate(time) }) {
-                Text("Activar aviso", color = MaterialTheme.colorScheme.primary)
+                Text(t("reminder.activate"), color = MaterialTheme.colorScheme.primary)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Ahora no") }
+            TextButton(onClick = onDismiss) { Text(t("reminder.notNow")) }
         },
     )
 }
@@ -99,6 +101,7 @@ fun ReminderSettingsDialog(
     onSave: (String) -> Unit,
     onDisable: () -> Unit,
 ) {
+    val t = LocalText.current
     var time by remember(initialTime) {
         mutableStateOf(initialTime ?: ReadingReminderPlanner.DEFAULT_REMINDER_TIME)
     }
@@ -106,22 +109,22 @@ fun ReminderSettingsDialog(
         onDismissRequest = onClose,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
-            Text("Aviso diario de lectura", style = MaterialTheme.typography.titleLarge)
+            Text(t("reminder.settingsTitle"), style = MaterialTheme.typography.titleLarge)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     if (initialTime == null) {
-                        "Activa un aviso diario a la hora que elijas."
+                        t("reminder.activateHint")
                     } else {
-                        "Te avisamos a la hora que elijas. Solo en la app nativa, con permiso de notificaciones."
+                        t("reminder.activeHint")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TimeRow(time = time, onTimeChange = { time = it })
                 Text(
-                    "Con las notificaciones activas también recibirás un seguimiento diario de los libros que estás leyendo.",
+                    t("reminder.setupHint"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -132,14 +135,14 @@ fun ReminderSettingsDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSave(time) }) {
-                Text("Guardar", color = MaterialTheme.colorScheme.primary)
+                Text(t("common.save"), color = MaterialTheme.colorScheme.primary)
             }
         },
         dismissButton = {
             if (initialTime != null) {
-                TextButton(onClick = onDisable) { Text("Desactivar") }
+                TextButton(onClick = onDisable) { Text(t("common.disable")) }
             } else {
-                TextButton(onClick = onClose) { Text("Cerrar") }
+                TextButton(onClick = onClose) { Text(t("common.close")) }
             }
         },
     )

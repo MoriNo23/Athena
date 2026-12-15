@@ -23,6 +23,8 @@ import com.morino23.athena.data.ReadingReminderStore
 import com.morino23.athena.data.ServerSync
 import com.morino23.athena.data.SyncedSession
 import com.morino23.athena.data.SyncStore
+import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.i18n.NativeStrings
 import com.morino23.athena.notifications.ReadingNotifications
 import com.morino23.athena.ui.library.LibraryScreen
 import com.morino23.athena.ui.reader.EpubReaderScreen
@@ -39,8 +41,10 @@ import kotlinx.coroutines.withContext
 fun AthenaApp(
     themeMode: String = AppSettingsStore.THEME_SYSTEM,
     onThemeModeChange: (String) -> Unit = {},
+    onLanguageChange: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val t = LocalText.current
     val appContext = context.applicationContext
     val repository = remember { BookRepository(appContext) }
     val reminderStore = remember { ReadingReminderStore(appContext) }
@@ -78,7 +82,7 @@ fun AthenaApp(
             showReminderSetup = false
             showReminderSettings = false
         } else if (!granted) {
-            reminderError = "Sin permiso de notificaciones no puedo avisar. Actívalo en los ajustes de Android."
+            reminderError = t("library.notifyPermissionError")
         }
     }
 
@@ -131,7 +135,7 @@ fun AthenaApp(
                     books = loadedBooks
                     sessions = loadedSessions
                 }
-                .onFailure { error = it.message ?: "No se pudo cargar la biblioteca" }
+                .onFailure { error = it.message ?: t("library.loadError") }
             loading = false
         }
     }
@@ -184,7 +188,7 @@ fun AthenaApp(
                 scope.launch {
                     importing = true
                     runCatching { repository.importBook(uri) }
-                        .onFailure { error = it.message ?: "No se pudo importar el libro" }
+                        .onFailure { error = it.message ?: t("library.importError") }
                     runCatching { repository.listBooks() }.onSuccess { books = it }
                     importing = false
                 }
@@ -227,6 +231,7 @@ fun AthenaApp(
                     reminderTime = reminderStore.reminderTime
                     promptDismissed = reminderStore.promptDismissed
                     dailyGoal = appSettingsStore.dailyGoal
+                    onLanguageChange(appSettingsStore.lang)
                     refresh()
                 },
                 onPull = { url, token ->
@@ -244,19 +249,22 @@ fun AthenaApp(
         if (showAppSettings) {
             AppSettingsDialog(
                 initialThemeMode = themeMode,
+                initialLang = t.lang,
                 initialWps = appSettingsStore.teleprompterWps,
                 initialFontScale = appSettingsStore.teleprompterFontScale,
                 initialAuto = appSettingsStore.teleprompterAuto,
                 initialSound = appSettingsStore.teleprompterSound,
                 initialCardsBySentence = appSettingsStore.teleprompterCardsBySentence,
                 onDismiss = { showAppSettings = false },
-                onSave = { mode, wps, fontScale, auto, sound, cards ->
+                onSave = { mode, lang, wps, fontScale, auto, sound, cards ->
+                    appSettingsStore.lang = lang
                     appSettingsStore.teleprompterWps = wps
                     appSettingsStore.teleprompterFontScale = fontScale
                     appSettingsStore.teleprompterAuto = auto
                     appSettingsStore.teleprompterSound = sound
                     appSettingsStore.teleprompterCardsBySentence = cards
                     onThemeModeChange(mode)
+                    onLanguageChange(lang)
                     showAppSettings = false
                 },
             )
