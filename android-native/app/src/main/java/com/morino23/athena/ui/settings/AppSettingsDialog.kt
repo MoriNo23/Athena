@@ -1,5 +1,7 @@
 package com.morino23.athena.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,14 +20,37 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.AppSettingsStore
+import com.morino23.athena.data.TeleprompterBackgroundStore
 import com.morino23.athena.i18n.LocalText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
+
+data class AppSettingsDraft(
+    val themeMode: String,
+    val lang: String,
+    val wps: Float,
+    val fontScale: Float,
+    val auto: Boolean,
+    val sound: Boolean,
+    val cardsBySentence: Boolean,
+    val instant: Boolean,
+    val guide: String,
+    val background: String,
+    val backgroundPath: String,
+    val backgroundRemote: String,
+    val backgroundFilter: Int,
+)
 
 @Composable
 fun AppSettingsDialog(
@@ -39,10 +64,16 @@ fun AppSettingsDialog(
     initialInstant: Boolean,
     initialGuide: String,
     initialBackground: String,
+    initialBackgroundPath: String,
+    initialBackgroundRemote: String,
+    initialBackgroundFilter: Int,
     onDismiss: () -> Unit,
-    onSave: (String, String, Float, Float, Boolean, Boolean, Boolean, Boolean, String, String) -> Unit,
+    onSave: (AppSettingsDraft) -> Unit,
 ) {
     val t = LocalText.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val backgroundStore = remember { TeleprompterBackgroundStore(context.applicationContext) }
     var themeMode by remember { mutableStateOf(initialThemeMode) }
     var lang by remember { mutableStateOf(initialLang) }
     var wps by remember { mutableStateOf(initialWps) }
@@ -53,6 +84,35 @@ fun AppSettingsDialog(
     var instant by remember { mutableStateOf(initialInstant) }
     var guide by remember { mutableStateOf(initialGuide) }
     var background by remember { mutableStateOf(initialBackground) }
+    var backgroundPath by remember { mutableStateOf(initialBackgroundPath) }
+    var backgroundRemote by remember { mutableStateOf(initialBackgroundRemote) }
+    var backgroundFilter by remember { mutableStateOf(initialBackgroundFilter) }
+    var imageError by remember { mutableStateOf<String?>(null) }
+    var importingImage by remember { mutableStateOf(false) }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importingImage = true
+            imageError = null
+            scope.launch {
+                val imported = runCatching {
+                    withContext(Dispatchers.IO) { backgroundStore.import(uri) }
+                }
+                importingImage = false
+                imported.onSuccess { newPath ->
+                    val oldPath = backgroundPath
+                    backgroundPath = newPath
+                    backgroundRemote = ""
+                    background = "imagen"
+                    if (oldPath.isNotBlank() && oldPath != newPath) {
+                        withContext(Dispatchers.IO) { File(oldPath).delete() }
+                    }
+                }.onFailure {
+                    imageError = t("settings.imageError")
+                }
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -176,6 +236,7 @@ fun AppSettingsDialog(
                 listOf(
                     "tema" to t("settings.bgTheme"),
                     "portada" to t("settings.bgCover"),
+                    "imagen" to t("settings.bgImage"),
                 ).forEach { (code, label) ->
                     Row(
                         modifier = Modifier
@@ -188,21 +249,78 @@ fun AppSettingsDialog(
                         Text(label, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                if (background == "imagen") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            onClick = { imagePicker.launch(arrayOf("image/*")) },
+                            enabled = !importingImage,
+                        ) {
+                            Text(t("settings.chooseImage"), color = MaterialTheme.colorScheme.primary)
+                        }
+                        if (backgroundPath.isNotBlank() || backgroundRemote.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    val oldPath = backgroundPath
+                                    backgroundPath = ""
+                                    backgroundRemote = ""
+                                    background = "tema"
+                                    if (oldPath.isNotBlank()) {
+                                        scope.launch(Dispatchers.IO) { File(oldPath).delete() }
+                                    }
+                                },
+                                enabled = !importingImage,
+                            ) {
+                                Text(t("settings.removeImage"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (backgroundPath.isNotBlank()) {
+                        Text(
+                            t("settings.imageChosen"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    imageError?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                if (background != "tema") {
+                    Text(
+                        t("settings.backgroundFilter", "n" to backgroundFilter),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = backgroundFilter.toFloat(),
+                        onValueChange = { backgroundFilter = it.roundToInt().coerceIn(0, 100) },
+                        valueRange = 0f..100f,
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 onSave(
-                    themeMode,
-                    lang,
-                    wps,
-                    fontScale,
-                    auto,
-                    sound,
-                    cardsBySentence,
-                    instant,
-                    guide,
-                    background,
+                    AppSettingsDraft(
+                        themeMode = themeMode,
+                        lang = lang,
+                        wps = wps,
+                        fontScale = fontScale,
+                        auto = auto,
+                        sound = sound,
+                        cardsBySentence = cardsBySentence,
+                        instant = instant,
+                        guide = guide,
+                        background = background,
+                        backgroundPath = backgroundPath,
+                        backgroundRemote = backgroundRemote,
+                        backgroundFilter = backgroundFilter,
+                    )
                 )
             }) {
                 Text(t("common.save"), color = MaterialTheme.colorScheme.primary)

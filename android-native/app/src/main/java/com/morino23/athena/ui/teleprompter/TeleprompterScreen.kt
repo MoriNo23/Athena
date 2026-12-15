@@ -114,9 +114,18 @@ fun TeleprompterScreen(
     val instant = remember { settingsStore.teleprompterInstant }
     val guide = remember { settingsStore.teleprompterGuide }
     val background = remember { settingsStore.teleprompterBackground }
-    val coverBitmap by produceState<Bitmap?>(initialValue = null, key1 = coverFile) {
+    val backgroundPath = remember { settingsStore.teleprompterBackgroundPath }
+    val backgroundFilter = remember { settingsStore.teleprompterBackgroundFilter }
+    val backgroundFile = remember(background, backgroundPath, coverFile) {
+        when (background) {
+            "portada" -> coverFile
+            "imagen" -> backgroundPath.takeIf { it.isNotBlank() }?.let { File(it) }
+            else -> null
+        }
+    }
+    val backgroundBitmap by produceState<Bitmap?>(initialValue = null, key1 = backgroundFile) {
         value = withContext(Dispatchers.IO) {
-            coverFile?.takeIf { it.exists() }?.let { file ->
+            backgroundFile?.takeIf { it.exists() }?.let { file ->
                 BitmapFactory.decodeFile(file.absolutePath)
             }
         }
@@ -179,7 +188,8 @@ fun TeleprompterScreen(
                 view.setSound(sound)
                 view.setInstant(instant)
                 view.setGuideStyle(guide)
-                view.setBackground(if (background == "portada") coverBitmap else null)
+                view.setBackgroundFilter(backgroundFilter)
+                view.setBackground(if (background == "tema") null else backgroundBitmap)
                 view.setContent(pageIdx, pageBlocks[pageIdx])
                 view.onProgress = { pct -> if (pct != progress) progress = pct }
                 view.onPageFinished = {

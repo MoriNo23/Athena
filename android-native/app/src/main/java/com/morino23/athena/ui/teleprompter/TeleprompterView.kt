@@ -84,6 +84,7 @@ class TeleprompterView(context: Context) : View(context) {
     private var instant = false
     private var guideStyle = "foco"
     private var backgroundBitmap: Bitmap? = null
+    private var backgroundFilter = 55
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 120 }
     private var toneGenerator: ToneGenerator? = null
     private var nextActionAt = 0L
@@ -193,6 +194,13 @@ class TeleprompterView(context: Context) : View(context) {
     fun setBackground(bitmap: Bitmap?) {
         if (backgroundBitmap === bitmap) return
         backgroundBitmap = bitmap
+        invalidate()
+    }
+
+    fun setBackgroundFilter(value: Int) {
+        val safe = value.coerceIn(0, 100)
+        if (backgroundFilter == safe) return
+        backgroundFilter = safe
         invalidate()
     }
 
@@ -450,7 +458,7 @@ class TeleprompterView(context: Context) : View(context) {
                 canvas.scale(scale, scale)
                 canvas.drawBitmap(bmp, 0f, 0f, bitmapPaint)
                 canvas.restore()
-                val alpha = (100 + 0.9f * 55f).toInt().coerceIn(0, 220)
+                val alpha = (100 + 0.9f * backgroundFilter).toInt().coerceIn(0, 220)
                 canvas.drawColor(android.graphics.Color.argb(alpha, 0, 0, 0))
             }
         }

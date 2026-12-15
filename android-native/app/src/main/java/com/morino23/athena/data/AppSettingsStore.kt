@@ -73,9 +73,36 @@ class AppSettingsStore(context: Context) {
         }
 
     var teleprompterBackground: String
-        get() = prefs.getString(KEY_BACKGROUND, "tema").let { if (it == "portada") "portada" else "tema" }
+        get() = prefs.getString(KEY_BACKGROUND, "tema").let {
+            when (it) {
+                "portada", "imagen" -> it
+                else -> "tema"
+            }
+        }
         set(value) {
-            prefs.edit().putString(KEY_BACKGROUND, if (value == "portada") "portada" else "tema").apply()
+            val safe = when (value) {
+                "portada", "imagen" -> value
+                else -> "tema"
+            }
+            prefs.edit().putString(KEY_BACKGROUND, safe).apply()
+        }
+
+    var teleprompterBackgroundPath: String
+        get() = prefs.getString(KEY_BACKGROUND_PATH, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_BACKGROUND_PATH, value).apply()
+        }
+
+    var teleprompterBackgroundRemote: String
+        get() = prefs.getString(KEY_BACKGROUND_REMOTE, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_BACKGROUND_REMOTE, value).apply()
+        }
+
+    var teleprompterBackgroundFilter: Int
+        get() = prefs.getInt(KEY_BACKGROUND_FILTER, 55).coerceIn(0, 100)
+        set(value) {
+            prefs.edit().putInt(KEY_BACKGROUND_FILTER, value.coerceIn(0, 100)).apply()
         }
 
     companion object {
@@ -102,5 +129,8 @@ class AppSettingsStore(context: Context) {
         private const val KEY_INSTANT = "teleprompter_instant"
         private const val KEY_GUIDE = "teleprompter_guide"
         private const val KEY_BACKGROUND = "teleprompter_background"
+        private const val KEY_BACKGROUND_PATH = "teleprompter_background_path"
+        private const val KEY_BACKGROUND_REMOTE = "teleprompter_background_remote"
+        private const val KEY_BACKGROUND_FILTER = "teleprompter_background_filter"
     }
 }

@@ -15,6 +15,7 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.UUID
 
 data class SyncReport(
@@ -39,6 +40,7 @@ class ServerSync(context: Context) {
     private val db = AthenaDatabase(appContext)
     private val booksDir = File(appContext.filesDir, "books").apply { mkdirs() }
     private val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
+    private val backgroundStore = TeleprompterBackgroundStore(appContext)
 
     suspend fun pull(baseUrlRaw: String, token: String): SyncReport = withContext(Dispatchers.IO) {
         val baseUrl = SyncRules.normalizeBaseUrl(baseUrlRaw)
@@ -380,6 +382,25 @@ class ServerSync(context: Context) {
         teleprompter.put("tarjetasPorFrase", appSettings.teleprompterCardsBySentence)
         teleprompter.put("instante", appSettings.teleprompterInstant)
         teleprompter.put("guideStyle", appSettings.teleprompterGuide)
+        val background = appSettings.teleprompterBackground
+        if (background == "imagen") {
+            val local = backgroundStore.file(appSettings.teleprompterBackgroundPath)
+                ?.takeIf { it.exists() && it.isFile }
+            var remote = appSettings.teleprompterBackgroundRemote
+            if (local != null && (remote.isBlank() || remote.startsWith("data:"))) {
+                val uploaded = uploadBackground(baseUrl, token, local)
+                remote = uploaded
+                appSettings.teleprompterBackgroundRemote = uploaded
+            }
+            if (remote.startsWith("/uploads/")) {
+                teleprompter.put("fondo", "imagen")
+                teleprompter.put("fondoRuta", remote)
+                teleprompter.put("fondoFiltro", appSettings.teleprompterBackgroundFilter)
+            }
+        } else {
+            teleprompter.put("fondo", background)
+            teleprompter.put("fondoFiltro", appSettings.teleprompterBackgroundFilter)
+        }
 
         val bodyJson = JSONObject().apply { put("settings", settings) }
         if (vocab.isNotEmpty()) {
@@ -434,6 +455,52 @@ class ServerSync(context: Context) {
         return JSONObject(text).optJSONObject("settings") ?: JSONObject()
     }
 
+    private fun uploadBackground(baseUrl: String, token: String, file: File): String {
+        val boundary = "----AthenaBg" + UUID.randomUUID().toString().replace("-", "")
+        val mime = when (file.extension.lowercase()) {
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "avif" -> "image/avif"
+            else -> "image/jpeg"
+        }
+        val safeName = "tp-fondo.${file.extension.ifBlank { "jpg" }}"
+        val header = ("--$boundary\r\n" +
+            "Content-Disposition: form-data; name=\"file\"; filename=\"$safeName\"\r\n" +
+            "Content-Type: $mime\r\n\r\n").toByteArray(Charsets.UTF_8)
+        val crlf = "\r\n".toByteArray(Charsets.UTF_8)
+        val closing = "--$boundary--\r\n".toByteArray(Charsets.UTF_8)
+        val total = header.size.toLong() + file.length() + crlf.size + closing.size
+        val conn = (URL("$baseUrl/api/teleprompter/fondo").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            if (token.isNotBlank()) setRequestProperty("X-Athena-Token", token)
+            setFixedLengthStreamingMode(total)
+        }
+        try {
+            conn.outputStream.use { out ->
+                out.write(header)
+                FileInputStream(file).use { input -> input.copyTo(out) }
+                out.write(crlf)
+                out.write(closing)
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val apiError = runCatching { JSONObject(text).optString("error") }.getOrNull()
+                throw IOException(apiError?.takeIf { it.isNotBlank() } ?: tr("sync.backgroundUploadError"))
+            }
+            val ruta = JSONObject(text).optString("ruta")
+            if (!ruta.startsWith("/uploads/")) throw IOException(tr("sync.backgroundUploadError"))
+            return ruta
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun pullSettings(baseUrl: String, token: String) {
         val settings = runCatching { fetchSettings(baseUrl, token) }.getOrNull() ?: return
         val appSettings = AppSettingsStore(appContext)
@@ -460,7 +527,41 @@ class ServerSync(context: Context) {
             }
             if (tp.has("fondo")) {
                 val fondo = tp.optString("fondo")
-                if (fondo == "tema" || fondo == "portada") appSettings.teleprompterBackground = fondo
+                val ruta = tp.optString("fondoRuta")
+                if (fondo == "imagen" && ruta.isNotBlank()) {
+                    val oldPath = appSettings.teleprompterBackgroundPath
+                    val localPath = when {
+                        ruta.startsWith("data:image/") -> backgroundStore.saveDataUrl(ruta)
+                        ruta.startsWith("/uploads/") -> runCatching {
+                            val encoded = URLEncoder.encode(ruta, "UTF-8")
+                            val bytes = requestBytes(
+                                baseUrl,
+                                "/api/teleprompter/fondo?ruta=$encoded",
+                                token,
+                                30_000,
+                            )
+                            bytes?.let { backgroundStore.saveBytes(it) }
+                        }.getOrNull()
+                        else -> null
+                    }
+                    if (localPath != null) {
+                        if (oldPath.isNotBlank() && oldPath != localPath) backgroundStore.delete(oldPath)
+                        appSettings.teleprompterBackgroundPath = localPath
+                        appSettings.teleprompterBackgroundRemote = if (ruta.startsWith("/uploads/")) ruta else ""
+                        appSettings.teleprompterBackground = "imagen"
+                    } else if (oldPath.isNotBlank() && File(oldPath).exists()) {
+                        appSettings.teleprompterBackgroundRemote = if (ruta.startsWith("/uploads/")) ruta else ""
+                        appSettings.teleprompterBackground = "imagen"
+                    } else {
+                        appSettings.teleprompterBackgroundRemote = if (ruta.startsWith("/uploads/")) ruta else ""
+                        appSettings.teleprompterBackground = "tema"
+                    }
+                } else if (fondo == "tema" || fondo == "portada") {
+                    appSettings.teleprompterBackground = fondo
+                }
+            }
+            if (tp.has("fondoFiltro") && !tp.isNull("fondoFiltro")) {
+                appSettings.teleprompterBackgroundFilter = tp.optInt("fondoFiltro", 55).coerceIn(0, 100)
             }
         }
         val reading = settings.optJSONObject("reading")

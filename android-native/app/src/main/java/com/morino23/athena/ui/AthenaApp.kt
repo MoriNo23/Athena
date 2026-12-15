@@ -258,19 +258,25 @@ fun AthenaApp(
                 initialInstant = appSettingsStore.teleprompterInstant,
                 initialGuide = appSettingsStore.teleprompterGuide,
                 initialBackground = appSettingsStore.teleprompterBackground,
+                initialBackgroundPath = appSettingsStore.teleprompterBackgroundPath,
+                initialBackgroundRemote = appSettingsStore.teleprompterBackgroundRemote,
+                initialBackgroundFilter = appSettingsStore.teleprompterBackgroundFilter,
                 onDismiss = { showAppSettings = false },
-                onSave = { mode, lang, wps, fontScale, auto, sound, cards, instant, guide, background ->
-                    appSettingsStore.lang = lang
-                    appSettingsStore.teleprompterWps = wps
-                    appSettingsStore.teleprompterFontScale = fontScale
-                    appSettingsStore.teleprompterAuto = auto
-                    appSettingsStore.teleprompterSound = sound
-                    appSettingsStore.teleprompterCardsBySentence = cards
-                    appSettingsStore.teleprompterInstant = instant
-                    appSettingsStore.teleprompterGuide = guide
-                    appSettingsStore.teleprompterBackground = background
-                    onThemeModeChange(mode)
-                    onLanguageChange(lang)
+                onSave = { draft ->
+                    appSettingsStore.lang = draft.lang
+                    appSettingsStore.teleprompterWps = draft.wps
+                    appSettingsStore.teleprompterFontScale = draft.fontScale
+                    appSettingsStore.teleprompterAuto = draft.auto
+                    appSettingsStore.teleprompterSound = draft.sound
+                    appSettingsStore.teleprompterCardsBySentence = draft.cardsBySentence
+                    appSettingsStore.teleprompterInstant = draft.instant
+                    appSettingsStore.teleprompterGuide = draft.guide
+                    appSettingsStore.teleprompterBackground = draft.background
+                    appSettingsStore.teleprompterBackgroundPath = draft.backgroundPath
+                    appSettingsStore.teleprompterBackgroundRemote = draft.backgroundRemote
+                    appSettingsStore.teleprompterBackgroundFilter = draft.backgroundFilter
+                    onThemeModeChange(draft.themeMode)
+                    onLanguageChange(draft.lang)
                     showAppSettings = false
                 },
             )
