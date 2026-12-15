@@ -196,6 +196,7 @@ fun AthenaApp(
                 showReminderSettings = true
             },
             onAppSettings = { showAppSettings = true },
+            onRefresh = { refresh() },
             onErrorShown = { error = null },
         )
         if (showReminderSetup) {

@@ -39,8 +39,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,8 +77,10 @@ fun LibraryScreen(
     onSync: () -> Unit,
     onReminderSettings: () -> Unit,
     onAppSettings: () -> Unit,
+    onRefresh: () -> Unit,
     onErrorShown: () -> Unit,
 ) {
+    var authorLookupBook by remember { mutableStateOf<Book?>(null) }
     val statSessions = remember(sessions) {
         sessions.map { StatSession(it.pagesRead, it.minutes, it.date) }
     }
@@ -131,7 +135,12 @@ fun LibraryScreen(
                         LibraryStatsSection(stats = stats, dailyGoal = dailyGoal, bookCount = books.size)
                     }
                     items(books, key = { it.id }) { book ->
-                        BookCard(book = book, repository = repository, onOpen = { onOpen(book) })
+                        BookCard(
+                            book = book,
+                            repository = repository,
+                            onOpen = { onOpen(book) },
+                            onFindAuthor = { authorLookupBook = book },
+                        )
                     }
                     item(key = "calendar") {
                         StreakCalendar(state = stats.streakState)
@@ -171,6 +180,18 @@ fun LibraryScreen(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        authorLookupBook?.let { book ->
+            AuthorLookupDialog(
+                book = book,
+                repository = repository,
+                onDismiss = { authorLookupBook = null },
+                onAuthorUpdated = {
+                    authorLookupBook = null
+                    onRefresh()
+                },
+            )
+        }
     }
 }
 
@@ -276,7 +297,12 @@ private fun EmptyLibrary(onAdd: () -> Unit) {
 }
 
 @Composable
-private fun BookCard(book: Book, repository: BookRepository, onOpen: () -> Unit) {
+private fun BookCard(
+    book: Book,
+    repository: BookRepository,
+    onOpen: () -> Unit,
+    onFindAuthor: () -> Unit,
+) {
     val finished = ReadingStats.isBookFinished(book.finishedAt, book.badgeTier)
     Surface(
         modifier = Modifier
@@ -310,6 +336,18 @@ private fun BookCard(book: Book, repository: BookRepository, onOpen: () -> Unit)
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                } ?: run {
+                    TextButton(
+                        onClick = onFindAuthor,
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Text(
+                            text = "Sin autor · buscar",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(

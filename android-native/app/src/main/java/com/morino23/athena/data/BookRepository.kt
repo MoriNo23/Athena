@@ -22,6 +22,10 @@ class BookRepository(context: Context) {
 
     suspend fun listSessions(): List<SyncedSession> = withContext(Dispatchers.IO) { db.listSessions() }
 
+    suspend fun updateAuthor(bookId: String, author: String) = withContext(Dispatchers.IO) {
+        db.updateAuthor(bookId, author)
+    }
+
     suspend fun finishBook(bookId: String): FinishResult = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val book = db.listBooks().firstOrNull { it.id == bookId }

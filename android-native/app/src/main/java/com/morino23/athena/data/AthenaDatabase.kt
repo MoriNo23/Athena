@@ -157,6 +157,11 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
         writableDatabase.update("Book", values, "id = ?", arrayOf(bookId))
     }
 
+    fun updateAuthor(bookId: String, author: String) {
+        val values = ContentValues().apply { put("author", author) }
+        writableDatabase.update("Book", values, "id = ?", arrayOf(bookId))
+    }
+
     fun listSessions(): List<SyncedSession> {
         val out = mutableListOf<SyncedSession>()
         readableDatabase.rawQuery(
