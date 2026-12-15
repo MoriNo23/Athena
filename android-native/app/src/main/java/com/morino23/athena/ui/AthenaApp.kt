@@ -261,6 +261,8 @@ fun AthenaApp(
                 initialBackgroundPath = appSettingsStore.teleprompterBackgroundPath,
                 initialBackgroundRemote = appSettingsStore.teleprompterBackgroundRemote,
                 initialBackgroundFilter = appSettingsStore.teleprompterBackgroundFilter,
+                initialDailyGoal = dailyGoal,
+                initialReaderFont = appSettingsStore.readerFont,
                 onDismiss = { showAppSettings = false },
                 onSave = { draft ->
                     appSettingsStore.lang = draft.lang
@@ -275,6 +277,9 @@ fun AthenaApp(
                     appSettingsStore.teleprompterBackgroundPath = draft.backgroundPath
                     appSettingsStore.teleprompterBackgroundRemote = draft.backgroundRemote
                     appSettingsStore.teleprompterBackgroundFilter = draft.backgroundFilter
+                    appSettingsStore.dailyGoal = draft.dailyGoal
+                    appSettingsStore.readerFont = draft.readerFont
+                    dailyGoal = draft.dailyGoal
                     onThemeModeChange(draft.themeMode)
                     onLanguageChange(draft.lang)
                     showAppSettings = false

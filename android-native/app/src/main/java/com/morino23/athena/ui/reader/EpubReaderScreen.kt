@@ -45,6 +45,7 @@ import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.EpubDocument
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.ReaderBodyStyle
+import com.morino23.athena.ui.theme.rememberReaderFontFamily
 import com.morino23.athena.ui.teleprompter.TeleprompterScreen
 import com.morino23.athena.i18n.LocalText
 import kotlinx.coroutines.launch
@@ -222,6 +223,8 @@ private fun ReaderMessage(text: String) {
 @Composable
 private fun BlockView(block: EpubBlock) {
     val colors = LocalReaderColors.current
+    val readerFont = rememberReaderFontFamily()
+    val bodyStyle = remember(readerFont) { ReaderBodyStyle.copy(fontFamily = readerFont) }
     when (block.kind) {
         BlockKind.IMG -> {
             val bytes = block.imageBytes
@@ -252,7 +255,7 @@ private fun BlockView(block: EpubBlock) {
             }
             Text(
                 text = block.text,
-                style = style.copy(lineHeight = style.fontSize * 1.25f),
+                style = style.copy(fontFamily = readerFont, lineHeight = style.fontSize * 1.25f),
                 color = colors.ink,
                 modifier = Modifier.padding(top = 18.dp, bottom = 8.dp),
             )
@@ -271,7 +274,7 @@ private fun BlockView(block: EpubBlock) {
                 )
                 Text(
                     text = block.text,
-                    style = ReaderBodyStyle.copy(fontStyle = FontStyle.Italic),
+                    style = bodyStyle.copy(fontStyle = FontStyle.Italic),
                     color = colors.ink,
                     modifier = Modifier.padding(start = 14.dp),
                 )
@@ -285,17 +288,17 @@ private fun BlockView(block: EpubBlock) {
             ) {
                 Text(
                     text = "•",
-                    style = ReaderBodyStyle,
+                    style = bodyStyle,
                     color = colors.mutedInk,
                     modifier = Modifier.padding(end = 10.dp),
                 )
-                Text(text = block.text, style = ReaderBodyStyle, color = colors.ink)
+                Text(text = block.text, style = bodyStyle, color = colors.ink)
             }
         }
         BlockKind.P -> {
             Text(
                 text = block.text,
-                style = ReaderBodyStyle,
+                style = bodyStyle,
                 color = colors.ink,
                 fontWeight = FontWeight.Normal,
                 modifier = Modifier.padding(bottom = 12.dp),

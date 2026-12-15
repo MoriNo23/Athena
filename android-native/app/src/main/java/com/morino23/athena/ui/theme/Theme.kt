@@ -8,10 +8,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -20,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.morino23.athena.R
+import com.morino23.athena.data.AppSettingsStore
 
 val AthenaSerif = FontFamily(
     Font(R.font.literata, FontWeight.Normal, FontStyle.Normal),
@@ -28,6 +31,33 @@ val AthenaSerif = FontFamily(
     Font(R.font.literata, FontWeight.Bold, FontStyle.Normal),
     Font(R.font.literata, FontWeight.Normal, FontStyle.Italic),
 )
+
+val EbGaramond = FontFamily(
+    Font(R.font.eb_garamond, FontWeight.Normal),
+    Font(R.font.eb_garamond, FontWeight.Medium),
+    Font(R.font.eb_garamond, FontWeight.SemiBold),
+    Font(R.font.eb_garamond, FontWeight.Bold),
+)
+
+val Atkinson = FontFamily(
+    Font(R.font.atkinson, FontWeight.Normal),
+    Font(R.font.atkinson, FontWeight.Medium),
+    Font(R.font.atkinson, FontWeight.SemiBold),
+    Font(R.font.atkinson, FontWeight.Bold),
+)
+
+fun readerFontFamily(id: String): FontFamily = when (id) {
+    "garamond" -> EbGaramond
+    "atkinson" -> Atkinson
+    else -> AthenaSerif
+}
+
+@Composable
+fun rememberReaderFontFamily(): FontFamily {
+    val context = LocalContext.current
+    val store = remember { AppSettingsStore(context.applicationContext) }
+    return remember(store.readerFont) { readerFontFamily(store.readerFont) }
+}
 
 data class ReaderColors(
     val background: Color,

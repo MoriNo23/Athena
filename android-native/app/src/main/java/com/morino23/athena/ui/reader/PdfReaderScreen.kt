@@ -39,6 +39,7 @@ import com.morino23.athena.data.PdfOcrCache
 import com.morino23.athena.data.PdfOcrExtractor
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.ui.theme.LocalReaderColors
+import com.morino23.athena.ui.theme.rememberReaderFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -52,6 +53,7 @@ fun PdfReaderScreen(
 ) {
     val t = LocalText.current
     val colors = LocalReaderColors.current
+    val readerFont = rememberReaderFontFamily()
     val context = LocalContext.current
     var page by remember(book.id) { mutableStateOf(book.currentPage.coerceAtLeast(1)) }
     var pageCount by remember(book.id) { mutableStateOf(book.totalPages.coerceAtLeast(1)) }
@@ -228,7 +230,7 @@ fun PdfReaderScreen(
                         Text(
                             text = ocrText ?: "",
                             color = colors.ink,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = readerFont),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 12.dp),

@@ -371,6 +371,8 @@ class ServerSync(context: Context) {
         val reminderStore = ReadingReminderStore(appContext)
         val reading = settings.optJSONObject("reading") ?: JSONObject().also { settings.put("reading", it) }
         reading.put("streakReminderTime", reminderStore.reminderTime ?: JSONObject.NULL)
+        reading.put("dailyGoal", appSettings.dailyGoal)
+        reading.put("font", appSettings.readerFont)
         settings.put("lang", appSettings.lang)
         val teleprompter = settings.optJSONObject("teleprompter") ?: JSONObject().also {
             settings.put("teleprompter", it)
@@ -568,6 +570,12 @@ class ServerSync(context: Context) {
         if (reading != null && reading.has("dailyGoal") && !reading.isNull("dailyGoal")) {
             val goal = reading.optInt("dailyGoal", AppSettingsStore.DEFAULT_DAILY_GOAL)
             if (goal in 1..500) appSettings.dailyGoal = goal
+        }
+        if (reading != null && reading.has("font")) {
+            val font = reading.optString("font")
+            if (font == "literata" || font == "garamond" || font == "atkinson") {
+                appSettings.readerFont = font
+            }
         }
         val rawTime = if (reading == null || !reading.has("streakReminderTime") || reading.isNull("streakReminderTime")) {
             null

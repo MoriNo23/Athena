@@ -50,6 +50,8 @@ data class AppSettingsDraft(
     val backgroundPath: String,
     val backgroundRemote: String,
     val backgroundFilter: Int,
+    val dailyGoal: Int,
+    val readerFont: String,
 )
 
 @Composable
@@ -67,6 +69,8 @@ fun AppSettingsDialog(
     initialBackgroundPath: String,
     initialBackgroundRemote: String,
     initialBackgroundFilter: Int,
+    initialDailyGoal: Int,
+    initialReaderFont: String,
     onDismiss: () -> Unit,
     onSave: (AppSettingsDraft) -> Unit,
 ) {
@@ -87,6 +91,8 @@ fun AppSettingsDialog(
     var backgroundPath by remember { mutableStateOf(initialBackgroundPath) }
     var backgroundRemote by remember { mutableStateOf(initialBackgroundRemote) }
     var backgroundFilter by remember { mutableStateOf(initialBackgroundFilter) }
+    var dailyGoal by remember { mutableStateOf(initialDailyGoal) }
+    var readerFont by remember { mutableStateOf(initialReaderFont) }
     var imageError by remember { mutableStateOf<String?>(null) }
     var importingImage by remember { mutableStateOf(false) }
 
@@ -208,6 +214,42 @@ fun AppSettingsDialog(
                 ToggleRow(t("settings.instant"), instant) { instant = it }
 
                 Text(
+                    t("settings.reading"),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                listOf(
+                    "literata" to "Literata",
+                    "garamond" to "EB Garamond",
+                    "atkinson" to "Atkinson Hyperlegible",
+                ).forEach { (code, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { readerFont = code },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RadioButton(selected = readerFont == code, onClick = { readerFont = code })
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = com.morino23.athena.ui.theme.readerFontFamily(code),
+                        )
+                    }
+                }
+                Text(
+                    t("settings.dailyGoal", "n" to dailyGoal),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = dailyGoal.toFloat(),
+                    onValueChange = { dailyGoal = it.roundToInt().coerceIn(1, 500) },
+                    valueRange = 5f..200f,
+                )
+
+                Text(
                     t("settings.guide"),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -320,6 +362,8 @@ fun AppSettingsDialog(
                         backgroundPath = backgroundPath,
                         backgroundRemote = backgroundRemote,
                         backgroundFilter = backgroundFilter,
+                        dailyGoal = dailyGoal,
+                        readerFont = readerFont,
                     )
                 )
             }) {
