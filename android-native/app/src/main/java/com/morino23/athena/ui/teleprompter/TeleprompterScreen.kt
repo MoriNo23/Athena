@@ -1,5 +1,7 @@
 package com.morino23.athena.ui.teleprompter
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,8 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +46,10 @@ import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.ui.reader.ReaderTopBar
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.i18n.LocalText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -50,6 +58,7 @@ fun TeleprompterScreen(
     title: String,
     pages: List<EpubPage>,
     initialPage: Int,
+    coverFile: File? = null,
     onClose: (Int) -> Unit,
 ) {
     val t = LocalText.current
@@ -102,6 +111,16 @@ fun TeleprompterScreen(
     val auto = remember { settingsStore.teleprompterAuto }
     val sound = remember { settingsStore.teleprompterSound }
     val cardsBySentence = remember { settingsStore.teleprompterCardsBySentence }
+    val instant = remember { settingsStore.teleprompterInstant }
+    val guide = remember { settingsStore.teleprompterGuide }
+    val background = remember { settingsStore.teleprompterBackground }
+    val coverBitmap by produceState<Bitmap?>(initialValue = null, key1 = coverFile) {
+        value = withContext(Dispatchers.IO) {
+            coverFile?.takeIf { it.exists() }?.let { file ->
+                BitmapFactory.decodeFile(file.absolutePath)
+            }
+        }
+    }
     var progress by remember { mutableStateOf(0) }
     var finished by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
@@ -125,8 +144,22 @@ fun TeleprompterScreen(
             .fillMaxSize()
             .background(colors.background)
     ) {
+        LaunchedEffect(instant, auto, finished, pageIdx, playing) {
+            if (instant && auto && finished && !playing) {
+                val next = findPage(pageBlocks, pageIdx + 1, 1)
+                if (next != null) {
+                    delay(TeleprompterTiming.PAGE_TURN_MS)
+                    pageIdx = next
+                    finished = false
+                    playing = true
+                }
+            }
+        }
         AndroidView(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(top = if (chromeVisible) 52.dp else 0.dp),
             factory = { context ->
                 TeleprompterView(context).also { view ->
                     viewRef.value = view
@@ -144,11 +177,14 @@ fun TeleprompterScreen(
                 view.setFontScale(fontScale)
                 view.setPorFrase(cardsBySentence)
                 view.setSound(sound)
+                view.setInstant(instant)
+                view.setGuideStyle(guide)
+                view.setBackground(if (background == "portada") coverBitmap else null)
                 view.setContent(pageIdx, pageBlocks[pageIdx])
                 view.onProgress = { pct -> if (pct != progress) progress = pct }
                 view.onPageFinished = {
                     val next = findPage(pageBlocks, pageIdx + 1, 1)
-                    if (next != null && auto) {
+                    if (next != null && auto && !instant) {
                         pageIdx = next
                         finished = false
                     } else {
@@ -241,6 +277,7 @@ fun TeleprompterScreen(
                                     settingsStore.teleprompterWps = wps
                                 },
                                 valueRange = 0.8f..4f,
+                                enabled = !instant,
                                 colors = SliderDefaults.colors(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -248,7 +285,11 @@ fun TeleprompterScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                "${String.format(Locale.US, "%.1f", wps)} ${t("settings.wpsUnit")}",
+                                if (instant) {
+                                    t("tp.instantLabel")
+                                } else {
+                                    "${String.format(Locale.US, "%.1f", wps)} ${t("settings.wpsUnit")}"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.ink,
                             )

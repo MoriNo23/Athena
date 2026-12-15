@@ -36,8 +36,11 @@ fun AppSettingsDialog(
     initialAuto: Boolean,
     initialSound: Boolean,
     initialCardsBySentence: Boolean,
+    initialInstant: Boolean,
+    initialGuide: String,
+    initialBackground: String,
     onDismiss: () -> Unit,
-    onSave: (String, String, Float, Float, Boolean, Boolean, Boolean) -> Unit,
+    onSave: (String, String, Float, Float, Boolean, Boolean, Boolean, Boolean, String, String) -> Unit,
 ) {
     val t = LocalText.current
     var themeMode by remember { mutableStateOf(initialThemeMode) }
@@ -47,6 +50,9 @@ fun AppSettingsDialog(
     var auto by remember { mutableStateOf(initialAuto) }
     var sound by remember { mutableStateOf(initialSound) }
     var cardsBySentence by remember { mutableStateOf(initialCardsBySentence) }
+    var instant by remember { mutableStateOf(initialInstant) }
+    var guide by remember { mutableStateOf(initialGuide) }
+    var background by remember { mutableStateOf(initialBackground) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -139,10 +145,66 @@ fun AppSettingsDialog(
                 ToggleRow(t("settings.auto"), auto) { auto = it }
                 ToggleRow(t("settings.sound"), sound) { sound = it }
                 ToggleRow(t("settings.cardsBySentence"), cardsBySentence) { cardsBySentence = it }
+                ToggleRow(t("settings.instant"), instant) { instant = it }
+
+                Text(
+                    t("settings.guide"),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                listOf(
+                    "foco" to t("settings.guideFocus"),
+                    "barrido" to t("settings.guideSweep"),
+                ).forEach { (code, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { guide = code },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RadioButton(selected = guide == code, onClick = { guide = code })
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                Text(
+                    t("settings.background"),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                listOf(
+                    "tema" to t("settings.bgTheme"),
+                    "portada" to t("settings.bgCover"),
+                ).forEach { (code, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { background = code },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RadioButton(selected = background == code, onClick = { background = code })
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(themeMode, lang, wps, fontScale, auto, sound, cardsBySentence) }) {
+            TextButton(onClick = {
+                onSave(
+                    themeMode,
+                    lang,
+                    wps,
+                    fontScale,
+                    auto,
+                    sound,
+                    cardsBySentence,
+                    instant,
+                    guide,
+                    background,
+                )
+            }) {
                 Text(t("common.save"), color = MaterialTheme.colorScheme.primary)
             }
         },

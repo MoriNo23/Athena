@@ -255,14 +255,20 @@ fun AthenaApp(
                 initialAuto = appSettingsStore.teleprompterAuto,
                 initialSound = appSettingsStore.teleprompterSound,
                 initialCardsBySentence = appSettingsStore.teleprompterCardsBySentence,
+                initialInstant = appSettingsStore.teleprompterInstant,
+                initialGuide = appSettingsStore.teleprompterGuide,
+                initialBackground = appSettingsStore.teleprompterBackground,
                 onDismiss = { showAppSettings = false },
-                onSave = { mode, lang, wps, fontScale, auto, sound, cards ->
+                onSave = { mode, lang, wps, fontScale, auto, sound, cards, instant, guide, background ->
                     appSettingsStore.lang = lang
                     appSettingsStore.teleprompterWps = wps
                     appSettingsStore.teleprompterFontScale = fontScale
                     appSettingsStore.teleprompterAuto = auto
                     appSettingsStore.teleprompterSound = sound
                     appSettingsStore.teleprompterCardsBySentence = cards
+                    appSettingsStore.teleprompterInstant = instant
+                    appSettingsStore.teleprompterGuide = guide
+                    appSettingsStore.teleprompterBackground = background
                     onThemeModeChange(mode)
                     onLanguageChange(lang)
                     showAppSettings = false

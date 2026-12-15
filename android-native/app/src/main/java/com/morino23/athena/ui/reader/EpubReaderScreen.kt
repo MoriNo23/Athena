@@ -120,6 +120,7 @@ fun EpubReaderScreen(
             title = book.title,
             pages = pages,
             initialPage = page,
+            coverFile = repository.coverFile(book),
             onClose = { finalPage ->
                 page = finalPage.coerceIn(1, total)
                 teleprompterOpen = false

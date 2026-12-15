@@ -60,6 +60,24 @@ class AppSettingsStore(context: Context) {
             prefs.edit().putBoolean(KEY_CARDS, value).apply()
         }
 
+    var teleprompterInstant: Boolean
+        get() = prefs.getBoolean(KEY_INSTANT, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_INSTANT, value).apply()
+        }
+
+    var teleprompterGuide: String
+        get() = prefs.getString(KEY_GUIDE, "foco").let { if (it == "barrido") "barrido" else "foco" }
+        set(value) {
+            prefs.edit().putString(KEY_GUIDE, if (value == "barrido") "barrido" else "foco").apply()
+        }
+
+    var teleprompterBackground: String
+        get() = prefs.getString(KEY_BACKGROUND, "tema").let { if (it == "portada") "portada" else "tema" }
+        set(value) {
+            prefs.edit().putString(KEY_BACKGROUND, if (value == "portada") "portada" else "tema").apply()
+        }
+
     companion object {
         const val THEME_SYSTEM = "system"
         const val THEME_LIGHT = "light"
@@ -81,5 +99,8 @@ class AppSettingsStore(context: Context) {
         private const val KEY_AUTO = "teleprompter_auto"
         private const val KEY_SOUND = "teleprompter_sound"
         private const val KEY_CARDS = "teleprompter_cards"
+        private const val KEY_INSTANT = "teleprompter_instant"
+        private const val KEY_GUIDE = "teleprompter_guide"
+        private const val KEY_BACKGROUND = "teleprompter_background"
     }
 }

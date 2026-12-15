@@ -378,6 +378,8 @@ class ServerSync(context: Context) {
         teleprompter.put("auto", appSettings.teleprompterAuto)
         teleprompter.put("sound", appSettings.teleprompterSound)
         teleprompter.put("tarjetasPorFrase", appSettings.teleprompterCardsBySentence)
+        teleprompter.put("instante", appSettings.teleprompterInstant)
+        teleprompter.put("guideStyle", appSettings.teleprompterGuide)
 
         val bodyJson = JSONObject().apply { put("settings", settings) }
         if (vocab.isNotEmpty()) {
@@ -450,6 +452,15 @@ class ServerSync(context: Context) {
             if (tp.has("sound")) appSettings.teleprompterSound = tp.optBoolean("sound", true)
             if (tp.has("tarjetasPorFrase")) {
                 appSettings.teleprompterCardsBySentence = tp.optBoolean("tarjetasPorFrase", true)
+            }
+            if (tp.has("instante")) appSettings.teleprompterInstant = tp.optBoolean("instante", false)
+            if (tp.has("guideStyle")) {
+                val guide = tp.optString("guideStyle")
+                if (guide == "foco" || guide == "barrido") appSettings.teleprompterGuide = guide
+            }
+            if (tp.has("fondo")) {
+                val fondo = tp.optString("fondo")
+                if (fondo == "tema" || fondo == "portada") appSettings.teleprompterBackground = fondo
             }
         }
         val reading = settings.optJSONObject("reading")

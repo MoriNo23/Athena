@@ -1,6 +1,7 @@
 package com.morino23.athena.ui.teleprompter
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -69,6 +70,7 @@ class TeleprompterView(context: Context) : View(context) {
     private var dimLayout: StaticLayout? = null
     private var inkLayout: StaticLayout? = null
     private var layoutEndByCursor: IntArray = IntArray(1)
+    private var layoutStartByCursor: IntArray = IntArray(1)
     private var layoutTextLength = 0
     private var headingEndByStart: Map<Int, Int> = emptyMap()
 
@@ -79,6 +81,10 @@ class TeleprompterView(context: Context) : View(context) {
     private var fontScale = 1f
     private var porFrase = true
     private var sound = true
+    private var instant = false
+    private var guideStyle = "foco"
+    private var backgroundBitmap: Bitmap? = null
+    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 120 }
     private var toneGenerator: ToneGenerator? = null
     private var nextActionAt = 0L
     private var lastFrame = 0L
@@ -171,6 +177,25 @@ class TeleprompterView(context: Context) : View(context) {
         sound = value
     }
 
+    fun setInstant(value: Boolean) {
+        if (instant == value) return
+        instant = value
+        if (instant && playing && !finished) beginPlayback()
+    }
+
+    fun setGuideStyle(value: String) {
+        val safe = if (value == "barrido") "barrido" else "foco"
+        if (guideStyle == safe) return
+        guideStyle = safe
+        invalidate()
+    }
+
+    fun setBackground(bitmap: Bitmap?) {
+        if (backgroundBitmap === bitmap) return
+        backgroundBitmap = bitmap
+        invalidate()
+    }
+
     fun release() {
         playing = false
         removeCallbacks(frameRunnable)
@@ -182,6 +207,15 @@ class TeleprompterView(context: Context) : View(context) {
     private fun beginPlayback() {
         if (dimLayout == null && width > 0) buildLayout()
         if (stream == null) return
+        if (instant) {
+            val s = stream ?: return
+            cursor = s.steps.size
+            scrollY = 0f
+            notifyProgress()
+            finishPage()
+            invalidate()
+            return
+        }
         val now = SystemClock.uptimeMillis()
         nextActionAt = now + max(1L, currentWaitMs().roundToLong())
         lastFrame = now
@@ -216,6 +250,7 @@ class TeleprompterView(context: Context) : View(context) {
             dimLayout = null
             inkLayout = null
             layoutEndByCursor = IntArray(1)
+            layoutStartByCursor = IntArray(1)
             layoutTextLength = 0
             headingEndByStart = emptyMap()
             return
@@ -224,6 +259,7 @@ class TeleprompterView(context: Context) : View(context) {
         val stream = TeleprompterTiming.buildStream(pendingBlocks, porFrase = porFrase)
         val sb = SpannableStringBuilder()
         val endByCursor = IntArray(stream.steps.size + 1)
+        val startByCursor = IntArray(stream.steps.size + 1)
         val headingEnds = mutableMapOf<Int, Int>()
 
         for ((idx, block) in stream.blocks.withIndex()) {
@@ -254,6 +290,9 @@ class TeleprompterView(context: Context) : View(context) {
                 val to = block.start + word.end
                 for (stepIdx in from until to) {
                     if (stepIdx + 1 < endByCursor.size) endByCursor[stepIdx + 1] = layoutEnd
+                    if (stepIdx + 1 < startByCursor.size) {
+                        startByCursor[stepIdx + 1] = textStart + word.start
+                    }
                 }
             }
         }
@@ -271,6 +310,7 @@ class TeleprompterView(context: Context) : View(context) {
         inkLayout = buildStatic(sb, inkPaint, textWidth)
         this.stream = stream
         layoutEndByCursor = endByCursor
+        layoutStartByCursor = startByCursor
         layoutTextLength = sb.length
         headingEndByStart = headingEnds
         lastFrame = 0L
@@ -289,7 +329,7 @@ class TeleprompterView(context: Context) : View(context) {
 
     private fun scheduleFrame() {
         if (frameScheduled) return
-        val target = targetScrollFor(cursor)
+        val target = if (instant && finished) 0f else targetScrollFor(cursor)
         if (!playing && abs(target - scrollY) < 0.25f) {
             invalidate()
             return
@@ -397,6 +437,23 @@ class TeleprompterView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        backgroundBitmap?.let { bmp ->
+            if (bmp.width > 0 && bmp.height > 0 && width > 0 && height > 0) {
+                val scale = max(
+                    width.toFloat() / bmp.width,
+                    height.toFloat() / bmp.height,
+                )
+                val dx = (width - bmp.width * scale) / 2f
+                val dy = (height - bmp.height * scale) / 2f
+                canvas.save()
+                canvas.translate(dx, dy)
+                canvas.scale(scale, scale)
+                canvas.drawBitmap(bmp, 0f, 0f, bitmapPaint)
+                canvas.restore()
+                val alpha = (100 + 0.9f * 55f).toInt().coerceIn(0, 220)
+                canvas.drawColor(android.graphics.Color.argb(alpha, 0, 0, 0))
+            }
+        }
         val dim = dimLayout ?: return
         val ink = inkLayout ?: return
         canvas.save()
@@ -421,14 +478,28 @@ class TeleprompterView(context: Context) : View(context) {
             ink.draw(canvas)
             canvas.restore()
         }
+        if (guideStyle == "barrido") {
+            val idx = cursor.coerceIn(0, layoutEndByCursor.size - 1)
+            val start = layoutStartByCursor.getOrElse(idx) { 0 }
+            val end = layoutEndByCursor.getOrElse(idx) { 0 }
+            if (end > start) {
+                val line = ink.getLineForOffset((end - 1).coerceAtLeast(0))
+                val bottom = ink.getLineBottom(line).toFloat()
+                val x1 = ink.getPrimaryHorizontal(start)
+                val x2 = ink.getPrimaryHorizontal(end.coerceAtMost(layoutTextLength))
+                canvas.drawLine(x1, bottom + 3f * density, x2, bottom + 3f * density, accentPaint)
+            }
+        }
         canvas.restore()
 
-        // Focus guide: two quiet side ticks at the 40% reading line.
-        val y = height * 0.4f
-        val tick = 10f * density
-        val inset = 8f * density
-        canvas.drawLine(inset, y - tick, inset, y + tick, accentPaint)
-        canvas.drawLine(width - inset, y - tick, width - inset, y + tick, accentPaint)
+        if (guideStyle == "foco") {
+            // Focus guide: two quiet side ticks at the 40% reading line.
+            val y = height * 0.4f
+            val tick = 10f * density
+            val inset = 8f * density
+            canvas.drawLine(inset, y - tick, inset, y + tick, accentPaint)
+            canvas.drawLine(width - inset, y - tick, width - inset, y + tick, accentPaint)
+        }
     }
 
     override fun onDetachedFromWindow() {

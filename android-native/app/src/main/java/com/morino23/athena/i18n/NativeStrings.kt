@@ -125,6 +125,13 @@ object NativeStrings {
         "settings.auto" to "Avance solo",
         "settings.sound" to "Tic de tipeo",
         "settings.cardsBySentence" to "Tarjetas por frase",
+        "settings.instant" to "Instantánea",
+        "settings.guide" to "Guía de lectura",
+        "settings.guideFocus" to "Foco fijo",
+        "settings.guideSweep" to "Barrido por palabra",
+        "settings.background" to "Fondo del teleprompter",
+        "settings.bgTheme" to "Tema",
+        "settings.bgCover" to "Portada del libro",
         "sync.title" to "Copia de la casa",
         "sync.description" to "Traer: el ordenador manda; su biblioteca y progreso entran aquí. Enviar: el móvil manda; tus libros y progreso actualizan el ordenador. Lo que solo existe en un lado se conserva.",
         "sync.urlLabel" to "Dirección",
@@ -153,6 +160,7 @@ object NativeStrings {
         "tp.nextPage" to "Página  ›",
         "tp.speed" to "Velocidad",
         "tp.text" to "Texto {n}%",
+        "tp.instantLabel" to "Instantánea",
     )
 
     private val en = mapOf(
@@ -267,6 +275,13 @@ object NativeStrings {
         "settings.auto" to "Auto advance",
         "settings.sound" to "Typing tick",
         "settings.cardsBySentence" to "Sentence cards",
+        "settings.instant" to "Instant",
+        "settings.guide" to "Reading guide",
+        "settings.guideFocus" to "Fixed focus",
+        "settings.guideSweep" to "Word sweep",
+        "settings.background" to "Teleprompter background",
+        "settings.bgTheme" to "Theme",
+        "settings.bgCover" to "Book cover",
         "sync.title" to "House copy",
         "sync.description" to "Pull: the computer wins; its library and progress come in here. Push: the phone wins; your books and progress update the computer. What only exists on one side is kept.",
         "sync.urlLabel" to "Address",
@@ -295,6 +310,7 @@ object NativeStrings {
         "tp.nextPage" to "Page  ›",
         "tp.speed" to "Speed",
         "tp.text" to "Text {n}%",
+        "tp.instantLabel" to "Instant",
     )
 
     private val pt = mapOf(
@@ -409,6 +425,13 @@ object NativeStrings {
         "settings.auto" to "Avanço automático",
         "settings.sound" to "Tique de escrita",
         "settings.cardsBySentence" to "Cartões por frase",
+        "settings.instant" to "Instantânea",
+        "settings.guide" to "Guia de leitura",
+        "settings.guideFocus" to "Foco fixo",
+        "settings.guideSweep" to "Varrimento por palavra",
+        "settings.background" to "Fundo do teleprompter",
+        "settings.bgTheme" to "Tema",
+        "settings.bgCover" to "Capa do livro",
         "sync.title" to "Cópia da casa",
         "sync.description" to "Trazer: o computador manda; a sua biblioteca e progresso entram aqui. Enviar: o telemóvel manda; os teus livros e progresso atualizam o computador. O que só existe de um lado conserva-se.",
         "sync.urlLabel" to "Endereço",
@@ -437,6 +460,7 @@ object NativeStrings {
         "tp.nextPage" to "Página  ›",
         "tp.speed" to "Velocidade",
         "tp.text" to "Texto {n}%",
+        "tp.instantLabel" to "Instantânea",
     )
 
     private val translations: Map<String, Map<String, String>> = mapOf(
