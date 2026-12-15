@@ -3,7 +3,8 @@
 ## Qué es Athena (30 segundos)
 
 Lector local-first de PDF/EPUB: servidor en tu PC (Vite + React + Express)
-+ APK Android offline (Capacitor). Sin cuentas, sin nube, sin telemetría.
++ app Android nativa offline (Kotlin + Jetpack Compose). Sin cuentas, sin nube,
+sin telemetría.
 El producto es **la última página**: riel de progreso, racha y ETA honesta
 que te devuelven a leer hoy.
 
@@ -18,8 +19,10 @@ que te devuelven a leer hoy.
 - Standalone solo-Node: tras el build, `./scripts/athena bundle` produce
   `release/athena-standalone-<versión>.tar.gz` (sin node_modules dentro).
 - Calidad: `bunx tsc --noEmit` · `bun run lint` · `bun test`.
-- APK: `bun run apk:sync` y luego `android/gradlew assembleRelease`
-  (o dejar que lo compile GitHub Actions: workflow «Athena Android», tags v*).
+- Android nativo: `bun run apk:test` (JVM), `bun run apk:debug` y
+  `bun run apk:release` (Gradle en `android-native/`); el workflow
+  «Athena Android» compila y firma el APK en cada tag v* / push a main.
+  Requiere JDK 21 y Android SDK 36.
 - Linux: `bash scripts/package-linux.sh` (.tar.gz),
   `bash scripts/package-deb.sh` (.deb) y `bash scripts/package-appimage.sh`
   (.AppImage portable con Node dentro) — workflow «Athena Linux» (tags v*).
@@ -37,7 +40,7 @@ que te devuelven a leer hoy.
 ## Estructura de directorios
 
 - `index.html` / `login.html` — entradas de Vite (app y puerta del candado).
-- `vite.config.ts` — SPA React; en `--mode apk` compila sin login para el APK.
+- `vite.config.ts` — build de la SPA React de escritorio.
 - `server/` — el servidor Express: `index.ts` (candado, estáticos, arranque)
   y `api.ts` (todas las rutas `/api/**`). Handlers finos: validan y delegan.
 - `src/core/` — el núcleo único: reglas y contratos de la casa (tipos del
@@ -50,22 +53,19 @@ que te devuelven a leer hoy.
   cámara (`camera.ts`), i18n, store de ajustes (zustand), CORS de la copia
   (`cors.ts`).
 - `src/components/`, `src/hooks/` — UI reutilizable (shadcn/ui + Tailwind).
-- `public/athena-offline.js` — **motor offline del APK**. Espeja los
-  contratos de `server/api.ts` sobre IndexedDB/OPFS. No tocar sin actualizar
-  `tests/offline-engine.test.ts` en el mismo PR. Lleva además el módulo
-  `sync` de la copia de la casa (Enmienda 1): sus reglas de fusión viven
-  espejadas en `src/core/sync.ts`.
-- `tests/` — tests de integración (motor offline, contratos de API).
-- `scripts/` — recetas de build/empaquetado (dev, build-server, apk,
+- `tests/` — tests de integración (contratos de API, marca, empaquetado nativo).
+- `scripts/` — recetas de build/empaquetado (dev, build-server,
   standalone, tarball/.deb) y el CLI `scripts/athena`. Sin lógica de
   negocio aquí. `sync-pdfjs.mjs` deja los recursos de pdf.js en
   `public/pdfjs/` (gitignored: salen de node_modules).
-- `android/` — proyecto Capacitor/Gradle del APK. La firma **no** vive en el
-  repo: el keystore va en los secretos del CI (`ANDROID_KEYSTORE_BASE64` +
-  `ANDROID_STORE_PASSWORD`/`ANDROID_KEY_ALIAS`/`ANDROID_KEY_PASSWORD`) y
-  `android/keystore/` está en `.gitignore`. `android/app/build.gradle` lee la
-  versión de `package.json` (`versionName` + `versionCode` derivado), así que
-  no hay versión hardcodeada que desincronizar.
+- `android-native/` — app Android nativa (Kotlin + Compose + Gradle). La firma
+  **no** vive en el repo: el keystore va en los secretos del CI
+  (`ANDROID_KEYSTORE_BASE64` + `ANDROID_STORE_PASSWORD`/`ANDROID_KEY_ALIAS`/
+  `ANDROID_KEY_PASSWORD`) y `android-native/keystore/` está en `.gitignore`.
+  `android-native/app/build.gradle.kts` lee la versión de `package.json`
+  (`appVersionName` + `appVersionCode` derivado), así que no hay versión
+  hardcodeada que desincronizar; el build además valida la huella SHA-256 del
+  keystore de Athena.
 
   **Subir la versión ANTES de mergear a `main`.** Cada push a `main` publica
   un release y mueve el tag `v<versión>`: si la versión no cambia, el release
@@ -77,8 +77,8 @@ que te devuelven a leer hoy.
 
   **El icono del launcher tiene cuatro piezas y hay que tocar las cuatro.**
   Este repositorio ya perdió dos rondas cambiando solo una: el fondo del icono
-  pasó a tinta, el vector del libro-pórtico se dibujó… y el móvil seguía enseñando
-  la X azul de Capacitor, porque `mipmap-anydpi-v26/ic_launcher.xml` apuntaba
+  pasó a tinta, el vector del libro-pórtico se dibujó… y el móvil seguía
+  enseñando el icono viejo, porque `mipmap-anydpi-v26/ic_launcher.xml` apuntaba
   al PNG de la plantilla y nadie referenciaba el vector.
 
   | Pieza | Archivo | Quién lo usa |
@@ -91,15 +91,12 @@ que te devuelven a leer hoy.
   Reglas: el adaptativo apunta a `@drawable/`, **nunca** a `@mipmap/`, para el
   frente; el vector y los PNG llevan la **misma geometría** (la del libro-pórtico
   generado por `scripts/generate-brand-assets.py`; el PNG es la misma figura
-  centrada en el lienzo); el splash es `drawable*/splash.png` **y**
-  `values-v31/styles.xml` (Android 12+ ya no usa el PNG).
-  `tests/mobile-packaging.test.ts` vigila las referencias, la capa monocroma
-  y que no queden restos de la plantilla de Capacitor.
+  centrada en el lienzo). `tests/mobile-packaging.test.ts` vigila las
+  referencias, la capa monocroma y que no queden restos de plantillas viejas.
 
   **Los PNG `mipmap-*/ic_launcher_foreground.png` no se vuelven a añadir.**
-  Fuera del proyecto, si alguien escribe `@mipmap/ic_launcher_foreground` en
-  el icono adaptativo el enlace de recursos falla y se ve en el PR. Con los
-  PNG presentes, compila tan tranquilo y el móvil vuelve a la X de Capacitor.
+  Si alguien escribe `@mipmap/ic_launcher_foreground` en el icono adaptativo
+  el enlace de recursos falla y se ve en el PR.
 
   **No se comprueba el icono abriendo el APK en el CI.** Se intentó y el paso
   mentía: AGP renombra y acorta las rutas de los recursos en release, así que
@@ -181,7 +178,7 @@ parece caótico, aunque el código dentro esté ordenado.
 - En la raíz SOLO vive configuración del proyecto y puntos de entrada:
   `README.md`, `AGENTS.md`, `LICENSE`, `.gitignore`, `.editorconfig`,
   `.gitattributes`, `components.json`, `eslint.config.mjs`, `tsconfig.json`,
-  `vite.config.ts`, `capacitor.config.ts`, `package.json`, `bun.lock`,
+  `vite.config.ts`, `package.json`, `bun.lock`, `android-native/`,
   `index.html`, `login.html`. Nada más sin justificarlo en el PR.
 - Un archivo nuevo nunca cae «por ahora» en la raíz ni «por ahora» suelto
   donde toque: auxiliar de UI → `src/lib/` o `src/hooks/`; regla de negocio
@@ -209,15 +206,15 @@ parece caótico, aunque el código dentro esté ordenado.
   fontTools, brotli) genera `public/brand/athena-icon.svg`,
   `public/brand/athena-wordmark.svg` (wordmark Geist 620 en trazos, sin
   `<text>`, sobre placa de tinta), `public/athena-seal.svg`,
-  `packaging/linux/athena.png`, los vectores y mipmaps de `android/` y
-  `android-native/`, y los `drawable*/splash.png` del APK Capacitor. Si cambia
-  la geometría o la paleta, se edita el script, se ejecuta y se actualizan
+  `packaging/linux/athena.png`, los vectores, mipmaps e icono de notificación de
+  `android-native/`. Si cambia la geometría o la paleta, se edita el script,
+  se ejecuta y se actualizan
   `src/components/brand/AthenaMark.tsx` y `tests/brand-papel.test.ts`.
 - La UI React usa `AthenaMark` (libro-pórtico con `currentColor` para el mármol y
   `var(--primary)` para el marcapáginas). La app nativa tiene su equivalente
   Compose en `android-native/.../ui/brand/AthenaMark.kt`. El icono adaptativo
   pinta el fondo `#17130F` y la capa frontal/monocroma llevan las mismas
-  cuadrículas; el splash de Android 12+ es el mismo vector.
+  cuadrículas.
 - `README.md` usa `public/brand/athena-wordmark.svg` (placa de tinta: se lee
   igual en GitHub claro y oscuro). El favicon es `public/athena-seal.svg`.
 
@@ -240,35 +237,42 @@ parece caótico, aunque el código dentro esté ordenado.
 - Al portar la identidad a `android-native/`, reutilizar la misma paleta y
   jerarquía; las reglas de legibilidad del lector mandan sobre la estética.
 
-### App Android nativa (migración en curso)
+### App Android nativa
 
-- `android-native/` es la app nativa Android (Kotlin + Jetpack Compose).
-  Convive con `android/` (Capacitor) mientras no haya paridad de funciones:
-  el pipeline de release sigue publicando el APK Capacitor hasta el cambio
-  explícito de workflow. No borrar `android/` antes de esa paridad.
+- `android-native/` es la única app Android (Kotlin + Jetpack Compose). El APK
+  Capacitor y su motor offline (`android/`, `public/athena-offline.js`) fueron
+  retirados; el workflow «Athena Android» compila y firma esta app.
 - Mismo `applicationId` (`com.morino23.athena`) y misma versión que nacen de
-  `package.json`; la variante `debug` lleva el sufijo `.debug` para convivir
-  con la app Capacitor instalada. La firma release reutilizará los secretos
-  del CI cuando se conecte el pipeline nativo.
-- Stack: Kotlin 2.2, Compose Material 3, SQLite nativo sin ORM y coroutines.
-  El esquema de `Book`, `ReadingSession`, `Badge` y `Vocab` espeja
-  `src/lib/db.ts`; los ficheros se guardan bajo `filesDir` con rutas relativas
-  (`books/`, `covers/`).
-- Reglas puras portadas (paginación EPUB, timing del teleprompter, etc.) viven
-  en `android-native/app/src/main/java/com/morino23/athena/core/` con tests JVM
-  en `android-native/app/src/test/java/`. Al cambiar una regla de lectura,
-  actualizar el espejo nativo y el TS en el mismo PR hasta retirar uno.
-- Build/test local: JDK 21 y Android SDK 36;
-  `cd android-native && ./gradlew :app:assembleDebug :app:testDebugUnitTest`.
-- **Migración de datos pendiente:** la app Capacitor guarda la biblioteca en
-  IndexedDB/OPFS del WebView y el nativo aún no lee esos datos. No publicar el
-  release nativo con el mismo `applicationId` hasta resolver esa importación
-  (o el puente de sincronización con el escritorio).
-- Fases: base + biblioteca + lector PDF/EPUB + teleprompter nativo Canvas
-  (EPUB; timing portado y probado en dispositivo). Pendiente: texto/OCR de
-  PDF, sync con el servidor de la casa, ajustes, estadísticas y modos,
-  importación del backup histórico y paridad para cambiar el workflow de
-  release.
+  `package.json`; la variante `debug` lleva el sufijo `.debug`. La firma release
+  usa los secretos del CI y la misma clave que la app anterior, de modo que el
+  APK actualiza en el sitio sin perder el directorio de datos.
+- Stack: Kotlin 2.2, Compose Material 3, SQLite nativo sin ORM, coroutines y
+  ML Kit Text Recognition (OCR latino en el dispositivo). El esquema de
+  `Book`, `ReadingSession`, `Badge` y `Vocab` espeja `src/lib/db.ts`; los
+  ficheros se guardan bajo `filesDir` con rutas relativas (`books/`, `covers/`,
+  `ocr/`, `teleprompter/`).
+- Funciones portadas: biblioteca, lectores EPUB/PDF, vista continua EPUB,
+  lector de texto OCR de PDF, teleprompter EPUB y PDF (con fondo propio, modos,
+  guía, auto, sonido y tipografía), estadísticas, racha, insignias, avisos
+  diarios, búsqueda de autor, sincronización con el escritorio, ajustes
+  (tema, idioma es/en/pt, meta diaria, fuentes de lectura, riel, teleprompter)
+  y exportación/importación mediante la Copia de la casa.
+- Reglas puras portadas (paginación EPUB, timing del teleprompter, estadísticas,
+  recordatorios, OCR de texto, sync) viven en
+  `android-native/app/src/main/java/com/morino23/athena/core/` con tests JVM en
+  `android-native/app/src/test/java/`. Al cambiar una regla de lectura,
+  actualizar el espejo nativo y el TS en el mismo PR.
+- Build/test local: JDK 21 y Android SDK 36; `bun run apk:test`,
+  `bun run apk:debug` y `bun run apk:release` (o `./gradlew` dentro de
+  `android-native/`). El CI ejecuta los tests JVM nativos en cada PR.
+- **Migración de datos:** el APK nativo no lee IndexedDB/OPFS del WebView de la
+  app anterior. Antes de cambiar, sincroniza la app Capacitor con el servidor
+  de escritorio; después, en la app nativa, usa la Copia de la casa → Traer
+  (la biblioteca vacía muestra un acceso directo). El APK de release conserva
+  `applicationId` y firma para instalarse encima de la app anterior.
+- Modos de lectura avanzados de escritorio (X-Ray, notas con candado, lectura
+  dual, etc.) siguen solo en la web; la app nativa cubre el lector, el
+  teleprompter, la racha y la copia de la casa.
 
 ### Revisión de archivos viejos (auditoría de estancamiento)
 
@@ -283,9 +287,7 @@ la casa revisa lo viejo de forma explícita:
   2. **Huérfanos**: archivo que nadie importa y nadie referencia (grep de su
      nombre en `src/`, `server/`, `public/`, `scripts/`, `tests/` y los
      html). Sin referencias reales → se borra. Ojo con los falsos positivos
-     (el motor offline y los tests se referencian por convención, no por
-     import) y con las palabras que contienen a otras («diálogo» contiene
-     «logo»).
+     y con las palabras que contienen a otras («diálogo» contiene «logo»).
   3. **Config podrida en silencio**: los workflows y configs no casan con el
      stack real (`components.json` apuntando a `src/app/globals.css` cuando
      los estilos viven en `src/styles/`), ignores de directorios borrados,
@@ -311,8 +313,9 @@ la casa revisa lo viejo de forma explícita:
   sigue funcionando tal cual. Cambios de esquema = tocar `ESQUEMA` en
   `db.ts` + su test, con cuidado de no romper bibliotecas existentes.
 - Toda respuesta API sigue `{ ok: boolean, data?: T, error?: string }`.
-  El motor offline replica ESTE contrato: si cambias una ruta API, cambias
-  su espejo en `public/athena-offline.js` y sus tests en el mismo PR.
+  La app nativa consume las rutas de la Copia de la casa en `server/api.ts`
+  (sync). Si cambias una de esas rutas, actualiza `ServerSync.kt` y sus tests
+  en el mismo PR.
 
 ## Commits
 
@@ -336,7 +339,7 @@ repo: una persona + agentes, release automática en cada push a `main`).
   lógico, se parte en varios PRs. Nada de ramas largas ni releases acumuladas.
 - Cambios rutinarios (dependencias, tooling, docs): van directos; la puerta
   verde de CI (tsc + lint + tests) es su única validación.
-- Cambios en **lectura/teleprompter, esquema de BD, contrato API/offline o
+- Cambios en **lectura/teleprompter, esquema de BD, contrato API de la copia o
   empaquetado** hacen la vuelta de espiral: diseño corto (OpenSpec) → spike
   visual desechable si hay pantalla de por medio → medir en escritorio →
   medir en APK → corregir → release → **periodo de prueba en uso real antes
@@ -353,12 +356,11 @@ repo: una persona + agentes, release automática en cada push a `main`).
 3. `bun test` pasa.
 4. ¿Tocaste el esquema de `src/lib/db.ts`? → sus tests (formato en disco
    incluido) actualizados en el mismo PR.
-5. ¿Tocaste una ruta de `server/api.ts`? → actualiza su espejo en
-   `public/athena-offline.js` y `tests/offline-engine.test.ts`
-   (mismo contrato, mismo PR).
+5. ¿Tocaste una ruta de `server/api.ts` usada por la copia? → actualiza
+   `android-native/.../data/ServerSync.kt` y sus tests (mismo contrato, mismo PR).
 6. ¿Tocaste UI de lectura? → prueba de humo en el APK (o emulador), no solo
    en el navegador del escritorio.
-7. ¿Tocaste el empaquetado? → `bun run apk:sync` o
+7. ¿Tocaste el empaquetado? → `bun run apk:test`/`apk:release` o
    `bash scripts/package-linux.sh` según el destino.
 
 ## Prohibido

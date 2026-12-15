@@ -297,30 +297,6 @@ def render_tile(size: int, round_shape: bool = False) -> Image.Image:
     return img.resize((size, size), Image.LANCZOS)
 
 
-def render_splash(width: int, height: int, font_path: Path) -> Image.Image:
-    ss = 2
-    img = Image.new("RGB", (width * ss, height * ss), INK)
-    draw = ImageDraw.Draw(img)
-    base = min(width, height) * ss
-    mark = base * 0.17
-    gap = mark * 0.2
-    font_size = mark * 0.84
-    font = ImageFont.truetype(str(font_path), int(font_size))
-    tracking = -font_size * 0.022
-    advances = [draw.textlength(ch, font=font) for ch in "ATHENA"]
-    text_w = sum(advances) + tracking * (len(advances) - 1)
-    total_w = mark + gap + text_w
-    left = (width * ss - total_w) / 2
-    top = (height * ss - mark) / 2
-    draw_mark(draw, left, top, mark / 108.0, PAPER, ACCENT_BRIGHT, INK)
-    baseline = top + mark * 0.5 + mark * 0.30
-    x = left + mark + gap
-    for ch, adv in zip("ATHENA", advances):
-        draw.text((x, baseline), ch, font=font, fill=PAPER, anchor="ls")
-        x += adv + tracking
-    return img.resize((width, height), Image.LANCZOS)
-
-
 # -------------------------------------------------------------------- main
 
 def main() -> None:
@@ -336,18 +312,16 @@ def main() -> None:
 
         # App icons and launcher vectors for the native Android project.
         densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-        for project in ("android-native",):
-            res = ROOT / project / "app/src/main/res"
-            (res / "drawable").mkdir(parents=True, exist_ok=True)
-            (res / "drawable/ic_launcher_foreground.xml").write_text(vector_xml(False), encoding="utf-8")
-            (res / "drawable/ic_launcher_monochrome.xml").write_text(vector_xml(True), encoding="utf-8")
-            if project == "android-native":
-                (res / "drawable/ic_notification.xml").write_text(notification_vector_xml(), encoding="utf-8")
-            for dpi, size in densities.items():
-                d = res / f"mipmap-{dpi}"
-                d.mkdir(parents=True, exist_ok=True)
-                render_tile(size).save(d / "ic_launcher.png", optimize=True)
-                render_tile(size, round_shape=True).save(d / "ic_launcher_round.png", optimize=True)
+        res = ROOT / "android-native" / "app/src/main/res"
+        (res / "drawable").mkdir(parents=True, exist_ok=True)
+        (res / "drawable/ic_launcher_foreground.xml").write_text(vector_xml(False), encoding="utf-8")
+        (res / "drawable/ic_launcher_monochrome.xml").write_text(vector_xml(True), encoding="utf-8")
+        (res / "drawable/ic_notification.xml").write_text(notification_vector_xml(), encoding="utf-8")
+        for dpi, size in densities.items():
+            d = res / f"mipmap-{dpi}"
+            d.mkdir(parents=True, exist_ok=True)
+            render_tile(size).save(d / "ic_launcher.png", optimize=True)
+            render_tile(size, round_shape=True).save(d / "ic_launcher_round.png", optimize=True)
 
         print("Brand assets regenerated.")
     finally:
