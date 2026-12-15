@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!--
-      Adaptive icon background: brand ink (#17130F). The foreground vector
-      draws the marble-and-terracotta book under a pediment from
-      scripts/generate-brand-assets.py.
-    -->
-    <color name="ic_launcher_background">#17130F</color>
-</resources>

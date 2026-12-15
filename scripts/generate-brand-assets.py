@@ -334,9 +334,9 @@ def main() -> None:
         # Packaging icon for Linux (256 px RGBA, rounded tile).
         render_tile(256).save(ROOT / "packaging/linux/athena.png", optimize=True)
 
-        # App icons and launcher vectors for both Android projects.
+        # App icons and launcher vectors for the native Android project.
         densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-        for project in ("android", "android-native"):
+        for project in ("android-native",):
             res = ROOT / project / "app/src/main/res"
             (res / "drawable").mkdir(parents=True, exist_ok=True)
             (res / "drawable/ic_launcher_foreground.xml").write_text(vector_xml(False), encoding="utf-8")
@@ -348,12 +348,6 @@ def main() -> None:
                 d.mkdir(parents=True, exist_ok=True)
                 render_tile(size).save(d / "ic_launcher.png", optimize=True)
                 render_tile(size, round_shape=True).save(d / "ic_launcher_round.png", optimize=True)
-
-        # Legacy splash bitmaps for Capacitor (Android 12+ uses the vector).
-        for splash in sorted((ROOT / "android/app/src/main/res").glob("drawable*/splash.png")):
-            with Image.open(splash) as old:
-                w, h = old.size
-            render_splash(w, h, temp_ttf).save(splash, optimize=True)
 
         print("Brand assets regenerated.")
     finally:

@@ -18,8 +18,7 @@ describe("brand · the book-portico is one drawing everywhere", () => {
   const icon = leer("public/brand/athena-icon.svg");
   const wordmark = leer("public/brand/athena-wordmark.svg");
   const react = leer("src/components/brand/AthenaMark.tsx");
-  const vector = leer("android/app/src/main/res/drawable/ic_launcher_foreground.xml");
-  const nativeVector = leer("android-native/app/src/main/res/drawable/ic_launcher_foreground.xml");
+const nativeVector = leer("android-native/app/src/main/res/drawable/ic_launcher_foreground.xml");
 
   const sharedPieces = [
     "M54 19.5 C55 19.5 56 20 56.8 20.7",
@@ -34,7 +33,6 @@ describe("brand · the book-portico is one drawing everywhere", () => {
       ["athena-icon.svg", icon],
       ["athena-wordmark.svg", wordmark],
       ["AthenaMark.tsx", react],
-      ["android foreground", vector],
       ["android-native foreground", nativeVector],
     ] as const) {
       for (const piece of sharedPieces) {
@@ -49,13 +47,11 @@ describe("brand · the book-portico is one drawing everywhere", () => {
       expect(source.toUpperCase()).toContain("#F3F0E8");
       expect(source.toUpperCase()).toContain("#DC5A3A");
     }
-    for (const source of [icon, wordmark, vector, nativeVector]) {
+    for (const source of [icon, wordmark, nativeVector]) {
       expect(source.toUpperCase()).not.toContain("#B58A3A");
       expect(source.toUpperCase()).not.toContain("#E0A94E");
       expect(source.toUpperCase()).not.toContain("#F1EEE6");
     }
-    expect(vector.toUpperCase()).toContain("#F3F0E8");
-    expect(vector.toUpperCase()).toContain("#DC5A3A");
   });
 
   test("the wordmark is outlined paths on a self-contained ink plate", () => {
@@ -75,11 +71,8 @@ describe("brand · the book-portico is one drawing everywhere", () => {
     expect(favicon).not.toContain("<text");
   });
 
-  test("the adaptive icon background is brand ink in both Android projects", () => {
-    for (const file of [
-      "android/app/src/main/res/values/ic_launcher_background.xml",
-      "android-native/app/src/main/res/values/ic_launcher_background.xml",
-    ]) {
+  test("the adaptive icon background is brand ink in the native Android project", () => {
+    for (const file of ["android-native/app/src/main/res/values/ic_launcher_background.xml"]) {
       const bg = leer(file);
       const value = bg.match(/<color name="ic_launcher_background">(#[0-9A-Fa-f]{6})<\/color>/);
       expect(value).not.toBeNull();

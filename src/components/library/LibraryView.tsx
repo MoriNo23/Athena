@@ -16,13 +16,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { useSettings } from "@/lib/settings";
-import {
-  isStreakReminderNative,
-  reminderPromptDismissed,
-  shouldShowReminderPrompt,
-  syncReadingNotifications,
-} from "@/lib/streak-reminder";
-import { ReminderSetupDialog } from "@/components/library/ReminderSetupDialog";
 import { useI18n } from "@/lib/i18n";
 import { setBackHandler } from "@/lib/back-handler";
 import { HeroMenu } from "@/components/library/HeroMenu";
@@ -65,8 +58,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   const rail = useSettings((s) => s.rail);
   const dailyGoal = useSettings((s) => s.reading.dailyGoal);
   const setReading = useSettings((s) => s.setReading);
-  const { t, lang } = useI18n();
-  const hydrated = useSettings((s) => s.hydrated);
+  const { t } = useI18n();
 
   const { books, fetchBooks, updateBook, stats, failed } = useLibraryBooks();
 
@@ -117,40 +109,6 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [books]);
-
-  // Local reading notifications (Android): the chosen daily reminder plus the
-  // automatic daily follow-up of books in progress. Reconcile whenever the
-  // library, language or reminder time changes.
-  const reminderTime = useSettings((s) => s.reading.streakReminderTime);
-  useEffect(() => {
-    if (!hydrated || books === null) return;
-    void syncReadingNotifications({ streak: stats.streak, books });
-  }, [hydrated, books, stats.streak, reminderTime, lang]);
-
-  // A permission or setting changed outside the app does not remount the
-  // library; reconcile once more whenever the app comes back to the front.
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState !== "visible" || !hydrated || books === null) return;
-      void syncReadingNotifications({ streak: stats.streak, books });
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [hydrated, books, stats.streak, lang]);
-
-  // First-run reminder dialog (APK only): asks for the daily hour once, and
-  // only requests the OS notification permission when the user taps activate.
-  const [reminderPromptDismissedState, setReminderPromptDismissedState] = useState(() =>
-    reminderPromptDismissed(),
-  );
-  const showReminderSetup =
-    hydrated &&
-    books !== null &&
-    shouldShowReminderPrompt({
-      native: isStreakReminderNative(),
-      reminderTime,
-      dismissed: reminderPromptDismissedState,
-    });
 
   const {
     dragOver,
@@ -670,11 +628,6 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
             ...(saved.extras ? { extras: saved.extras } : {}),
           })
         }
-      />
-
-      <ReminderSetupDialog
-        open={showReminderSetup}
-        onDone={() => setReminderPromptDismissedState(true)}
       />
 
       {/* ---- Biblioteca por carpeta: elegir/escanear ---- */}
