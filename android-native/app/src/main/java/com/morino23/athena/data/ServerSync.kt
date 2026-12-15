@@ -378,6 +378,9 @@ class ServerSync(context: Context) {
         val rail = settings.optJSONObject("rail") ?: JSONObject().also { settings.put("rail", it) }
         rail.put("segments", appSettings.railSegments)
         rail.put("theme", appSettings.railTheme)
+        rail.put("position", appSettings.railPosition)
+        rail.put("showLabels", appSettings.railShowLabels)
+        rail.put("celebrate", appSettings.railCelebrate)
         val teleprompter = settings.optJSONObject("teleprompter") ?: JSONObject().also {
             settings.put("teleprompter", it)
         }
@@ -520,6 +523,12 @@ class ServerSync(context: Context) {
                 val theme = rail.optString("theme")
                 if (theme in AppSettingsStore.RAIL_THEMES) appSettings.railTheme = theme
             }
+            if (rail.has("position")) {
+                val position = rail.optString("position")
+                if (position in AppSettingsStore.RAIL_POSITIONS) appSettings.railPosition = position
+            }
+            if (rail.has("showLabels")) appSettings.railShowLabels = rail.optBoolean("showLabels", true)
+            if (rail.has("celebrate")) appSettings.railCelebrate = rail.optBoolean("celebrate", true)
         }
         settings.optJSONObject("teleprompter")?.let { tp ->
             if (tp.has("wps") && !tp.isNull("wps")) {

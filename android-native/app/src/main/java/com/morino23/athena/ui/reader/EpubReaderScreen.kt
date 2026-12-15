@@ -1,6 +1,7 @@
 package com.morino23.athena.ui.reader
 
 import android.graphics.BitmapFactory
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -57,6 +59,7 @@ import com.morino23.athena.ui.teleprompter.TeleprompterScreen
 import com.morino23.athena.i18n.LocalText
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlin.math.roundToInt
 
 @Composable
 fun EpubReaderScreen(
@@ -69,6 +72,11 @@ fun EpubReaderScreen(
     val context = LocalContext.current
     val settingsStore = remember { AppSettingsStore(context.applicationContext) }
     val continuous = remember { settingsStore.epubContinuous }
+    val railPosition = remember { settingsStore.railPosition }
+    val railSegments = remember { settingsStore.railSegments }
+    val railTheme = remember { settingsStore.railTheme }
+    val railShowLabels = remember { settingsStore.railShowLabels }
+    val railCelebrate = remember { settingsStore.railCelebrate }
     var document by remember(book.id) { mutableStateOf<EpubDocument?>(null) }
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var page by remember(book.id) { mutableStateOf(book.currentPage.coerceAtLeast(1)) }
@@ -158,6 +166,35 @@ fun EpubReaderScreen(
             }
         }
     }
+    val railProgress = if (total > 0) {
+        if (page >= total) 1f else ((page - 1).toFloat() / total).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    var lastMilestone by remember(book.id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(page, total, railSegments, railCelebrate) {
+        if (total <= 0) return@LaunchedEffect
+        val segmentsNow = railSegments.coerceIn(4, 24)
+        val boundaries = (1..segmentsNow).map { idx ->
+            ((idx.toFloat() * total) / segmentsNow).roundToInt().coerceIn(1, total)
+        }
+        val passed = boundaries.count { page >= it }
+        val previous = lastMilestone
+        if (previous == null) {
+            lastMilestone = passed
+        } else if (passed > previous) {
+            lastMilestone = passed
+            if (railCelebrate && page < total) {
+                val pct = ((page.toFloat() / total) * 100).roundToInt()
+                Toast.makeText(
+                    context,
+                    t("mile.title", "n" to passed, "m" to segmentsNow) + " · " +
+                        t("mile.body", "pct" to pct, "page" to page),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
     if (teleprompterOpen && pages != null) {
         TeleprompterScreen(
             title = book.title,
@@ -188,6 +225,20 @@ fun EpubReaderScreen(
                     { teleprompterOpen = true }
                 } else null,
             )
+            if (railPosition == "top") {
+                ReaderRail(
+                    progress = railProgress,
+                    currentPage = page,
+                    totalPages = total,
+                    segments = railSegments,
+                    theme = railTheme,
+                    showLabels = railShowLabels,
+                    position = railPosition,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     error != null -> ReaderMessage(error ?: t("common.error"))
@@ -231,6 +282,35 @@ fun EpubReaderScreen(
                         }
                     }
                 }
+                if (railPosition == "left" || railPosition == "right") {
+                    ReaderRail(
+                        progress = railProgress,
+                        currentPage = page,
+                        totalPages = total,
+                        segments = railSegments,
+                        theme = railTheme,
+                        showLabels = railShowLabels,
+                        position = railPosition,
+                        modifier = Modifier
+                            .align(if (railPosition == "left") Alignment.CenterStart else Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .padding(vertical = 16.dp, horizontal = 4.dp),
+                    )
+                }
+            }
+            if (railPosition == "bottom") {
+                ReaderRail(
+                    progress = railProgress,
+                    currentPage = page,
+                    totalPages = total,
+                    segments = railSegments,
+                    theme = railTheme,
+                    showLabels = railShowLabels,
+                    position = railPosition,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                )
             }
             if (document != null && total > 0) {
                 if (page >= total && !finished) {

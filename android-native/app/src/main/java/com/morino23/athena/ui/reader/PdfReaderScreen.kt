@@ -1,11 +1,13 @@
 package com.morino23.athena.ui.reader
 
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -34,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.PdfPageRenderer
 import com.morino23.athena.data.PdfOcrCache
 import com.morino23.athena.data.PdfOcrExtractor
@@ -45,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.morino23.athena.i18n.LocalText
+import kotlin.math.roundToInt
 
 @Composable
 fun PdfReaderScreen(
@@ -56,6 +60,12 @@ fun PdfReaderScreen(
     val colors = LocalReaderColors.current
     val readerFont = rememberReaderFontFamily()
     val context = LocalContext.current
+    val settingsStore = remember { AppSettingsStore(context.applicationContext) }
+    val railPosition = remember { settingsStore.railPosition }
+    val railSegments = remember { settingsStore.railSegments }
+    val railTheme = remember { settingsStore.railTheme }
+    val railShowLabels = remember { settingsStore.railShowLabels }
+    val railCelebrate = remember { settingsStore.railCelebrate }
     var page by remember(book.id) { mutableStateOf(book.currentPage.coerceAtLeast(1)) }
     var pageCount by remember(book.id) { mutableStateOf(book.totalPages.coerceAtLeast(1)) }
     var renderer by remember(book.id) { mutableStateOf<PdfPageRenderer?>(null) }
@@ -181,6 +191,35 @@ fun PdfReaderScreen(
             ocrError = t("reader.ocrError")
         }
     }
+    val railProgress = if (pageCount > 0) {
+        if (page >= pageCount) 1f else ((page - 1).toFloat() / pageCount).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    var lastMilestone by remember(book.id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(page, pageCount, railSegments, railCelebrate) {
+        if (pageCount <= 0) return@LaunchedEffect
+        val segmentsNow = railSegments.coerceIn(4, 24)
+        val boundaries = (1..segmentsNow).map { idx ->
+            ((idx.toFloat() * pageCount) / segmentsNow).roundToInt().coerceIn(1, pageCount)
+        }
+        val passed = boundaries.count { page >= it }
+        val previous = lastMilestone
+        if (previous == null) {
+            lastMilestone = passed
+        } else if (passed > previous) {
+            lastMilestone = passed
+            if (railCelebrate && page < pageCount) {
+                val pct = ((page.toFloat() / pageCount) * 100).roundToInt()
+                Toast.makeText(
+                    context,
+                    t("mile.title", "n" to passed, "m" to segmentsNow) + " · " +
+                        t("mile.body", "pct" to pct, "page" to page),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
 
     if (teleprompterOpen) {
         PdfTeleprompterScreen(
@@ -210,13 +249,31 @@ fun PdfReaderScreen(
             ocrLabel = if (showText) t("reader.imageMode") else t("reader.textMode"),
             onTeleprompter = { teleprompterOpen = true },
         )
+        if (railPosition == "top") {
+            ReaderRail(
+                progress = railProgress,
+                currentPage = page,
+                totalPages = pageCount,
+                segments = railSegments,
+                theme = railTheme,
+                showLabels = railShowLabels,
+                position = railPosition,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(scrollState),
-            contentAlignment = Alignment.TopCenter,
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState),
+                contentAlignment = Alignment.TopCenter,
+            ) {
             when {
                 error != null -> Text(
                     text = error ?: t("common.error"),
@@ -273,6 +330,36 @@ fun PdfReaderScreen(
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
             }
+            }
+            if (railPosition == "left" || railPosition == "right") {
+                ReaderRail(
+                    progress = railProgress,
+                    currentPage = page,
+                    totalPages = pageCount,
+                    segments = railSegments,
+                    theme = railTheme,
+                    showLabels = railShowLabels,
+                    position = railPosition,
+                    modifier = Modifier
+                        .align(if (railPosition == "left") Alignment.CenterStart else Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .padding(vertical = 16.dp, horizontal = 4.dp),
+                )
+            }
+        }
+        if (railPosition == "bottom") {
+            ReaderRail(
+                progress = railProgress,
+                currentPage = page,
+                totalPages = pageCount,
+                segments = railSegments,
+                theme = railTheme,
+                showLabels = railShowLabels,
+                position = railPosition,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+            )
         }
         if (error == null) {
             if (page >= pageCount && !finished) {

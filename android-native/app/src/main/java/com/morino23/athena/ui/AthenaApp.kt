@@ -272,6 +272,9 @@ fun AthenaApp(
                 initialEpubContinuous = appSettingsStore.epubContinuous,
                 initialRailSegments = appSettingsStore.railSegments,
                 initialRailTheme = appSettingsStore.railTheme,
+                initialRailPosition = appSettingsStore.railPosition,
+                initialRailShowLabels = appSettingsStore.railShowLabels,
+                initialRailCelebrate = appSettingsStore.railCelebrate,
                 onDismiss = { showAppSettings = false },
                 onSave = { draft ->
                     appSettingsStore.lang = draft.lang
@@ -291,6 +294,9 @@ fun AthenaApp(
                     appSettingsStore.epubContinuous = draft.epubContinuous
                     appSettingsStore.railSegments = draft.railSegments
                     appSettingsStore.railTheme = draft.railTheme
+                    appSettingsStore.railPosition = draft.railPosition
+                    appSettingsStore.railShowLabels = draft.railShowLabels
+                    appSettingsStore.railCelebrate = draft.railCelebrate
                     railSegments = draft.railSegments
                     railTheme = draft.railTheme
                     dailyGoal = draft.dailyGoal

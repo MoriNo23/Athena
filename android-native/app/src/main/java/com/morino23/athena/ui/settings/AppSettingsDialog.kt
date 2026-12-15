@@ -61,6 +61,9 @@ data class AppSettingsDraft(
     val epubContinuous: Boolean,
     val railSegments: Int,
     val railTheme: String,
+    val railPosition: String,
+    val railShowLabels: Boolean,
+    val railCelebrate: Boolean,
 )
 
 @Composable
@@ -83,6 +86,9 @@ fun AppSettingsDialog(
     initialEpubContinuous: Boolean,
     initialRailSegments: Int,
     initialRailTheme: String,
+    initialRailPosition: String,
+    initialRailShowLabels: Boolean,
+    initialRailCelebrate: Boolean,
     onDismiss: () -> Unit,
     onSave: (AppSettingsDraft) -> Unit,
 ) {
@@ -108,6 +114,9 @@ fun AppSettingsDialog(
     var epubContinuous by remember { mutableStateOf(initialEpubContinuous) }
     var railSegments by remember { mutableStateOf(initialRailSegments) }
     var railTheme by remember { mutableStateOf(initialRailTheme) }
+    var railPosition by remember { mutableStateOf(initialRailPosition) }
+    var railShowLabels by remember { mutableStateOf(initialRailShowLabels) }
+    var railCelebrate by remember { mutableStateOf(initialRailCelebrate) }
     var imageError by remember { mutableStateOf<String?>(null) }
     var importingImage by remember { mutableStateOf(false) }
 
@@ -271,6 +280,29 @@ fun AppSettingsDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
+                    t("settings.railPosition"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                listOf("top", "bottom", "left", "right").forEach { position ->
+                    val labelKey = when (position) {
+                        "top" -> "settings.railTop"
+                        "bottom" -> "settings.railBottom"
+                        "right" -> "settings.railRight"
+                        else -> "settings.railLeft"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { railPosition = position },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RadioButton(selected = railPosition == position, onClick = { railPosition = position })
+                        Text(t(labelKey), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Text(
                     t("settings.railSegments", "n" to railSegments),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -303,6 +335,8 @@ fun AppSettingsDialog(
                         Text(t("rail.theme.$theme"), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                ToggleRow(t("settings.railLabels"), railShowLabels) { railShowLabels = it }
+                ToggleRow(t("settings.railCelebrate"), railCelebrate) { railCelebrate = it }
 
                 Text(
                     t("settings.guide"),
@@ -422,6 +456,9 @@ fun AppSettingsDialog(
                         epubContinuous = epubContinuous,
                         railSegments = railSegments,
                         railTheme = railTheme,
+                        railPosition = railPosition,
+                        railShowLabels = railShowLabels,
+                        railCelebrate = railCelebrate,
                     )
                 )
             }) {

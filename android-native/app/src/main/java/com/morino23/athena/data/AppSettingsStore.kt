@@ -59,6 +59,26 @@ class AppSettingsStore(context: Context) {
             prefs.edit().putString(KEY_RAIL_THEME, if (value in RAIL_THEMES) value else "egeo").apply()
         }
 
+    var railPosition: String
+        get() = prefs.getString(KEY_RAIL_POSITION, "left").orEmpty().let { position ->
+            if (position in RAIL_POSITIONS) position else "left"
+        }
+        set(value) {
+            prefs.edit().putString(KEY_RAIL_POSITION, if (value in RAIL_POSITIONS) value else "left").apply()
+        }
+
+    var railShowLabels: Boolean
+        get() = prefs.getBoolean(KEY_RAIL_LABELS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_RAIL_LABELS, value).apply()
+        }
+
+    var railCelebrate: Boolean
+        get() = prefs.getBoolean(KEY_RAIL_CELEBRATE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_RAIL_CELEBRATE, value).apply()
+        }
+
     var teleprompterWps: Float
         get() = prefs.getFloat(KEY_WPS, DEFAULT_WPS)
         set(value) {
@@ -153,6 +173,7 @@ class AppSettingsStore(context: Context) {
         const val MAX_FONT_SCALE = 1.6f
         const val DEFAULT_DAILY_GOAL = 20
         val RAIL_THEMES = setOf("egeo", "dynamic", "amber", "emerald", "rose", "violet", "cyan")
+        val RAIL_POSITIONS = setOf("top", "bottom", "left", "right")
 
         private const val KEY_THEME = "theme"
         private const val KEY_LANG = "language"
@@ -160,6 +181,9 @@ class AppSettingsStore(context: Context) {
         private const val KEY_EPUB_CONTINUOUS = "epub_continuous"
         private const val KEY_RAIL_SEGMENTS = "rail_segments"
         private const val KEY_RAIL_THEME = "rail_theme"
+        private const val KEY_RAIL_POSITION = "rail_position"
+        private const val KEY_RAIL_LABELS = "rail_labels"
+        private const val KEY_RAIL_CELEBRATE = "rail_celebrate"
         private const val KEY_WPS = "teleprompter_wps"
         private const val KEY_FONT_SCALE = "teleprompter_font_scale"
         private const val KEY_DAILY_GOAL = "daily_goal"
