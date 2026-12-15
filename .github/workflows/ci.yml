@@ -17,6 +17,7 @@ on:
       - "public/**"
       - "tests/**"
       - "scripts/**"
+      - "android-native/**"
       - "index.html"
       - "login.html"
       - "vite.config.ts"
@@ -54,7 +55,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE_REF"
           NEW=$(jq -r .version package.json)
           OLD=$(git show "FETCH_HEAD:package.json" | jq -r .version)
-          if git diff --quiet FETCH_HEAD HEAD -- src server public tests scripts android index.html login.html vite.config.ts capacitor.config.ts package.json bun.lock .github/workflows; then
+          if git diff --quiet FETCH_HEAD HEAD -- src server public tests scripts android android-native index.html login.html vite.config.ts capacitor.config.ts package.json bun.lock .github/workflows; then
             echo "No code changes in this PR; version bump not required ($NEW)."
           elif [ "$NEW" = "$OLD" ]; then
             echo "::error::Code changes require a version bump in package.json (still $OLD) in the same PR, or the release rewrites the existing tag and installed APKs never update."
@@ -71,3 +72,19 @@ jobs:
 
       - name: Tests
         run: bun test
+
+  android-native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Native JVM tests (no emulator)
+        run: |
+          cd android-native
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace

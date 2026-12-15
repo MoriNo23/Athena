@@ -98,8 +98,12 @@ describe("empaquetado móvil · firma", () => {
     const wf = leer(".github/workflows/release-android.yml");
     // sin este paso, un secreto ausente daría un APK firmado con debug y el
     // release saldría «bien» pero roto para quienes ya lo tienen instalado
-    expect(wf).toContain("Comprobar los secretos de firma");
+    expect(wf).toContain("Check signing secrets");
     expect(wf).toContain("ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}");
+    // El build nativo también comprueba la huella del keystore de Athena.
+    const nativeGradle = leer("android-native/app/build.gradle.kts");
+    expect(nativeGradle).toContain("ANDROID_KEYSTORE_BASE64");
+    expect(nativeGradle).toContain("expectedFingerprint");
   });
 });
 
@@ -277,8 +281,8 @@ describe("empaquetado móvil · el atrás tiene test ejecutable", () => {
   test("el CI ejecuta los tests de JVM antes de compilar el APK", () => {
     // el COMANDO, no la mención: la cabecera del workflow ya nombra
     // assembleRelease en un comentario
-    const tests = workflow.indexOf("./gradlew testDebugUnitTest");
-    const build = workflow.indexOf("./gradlew assembleRelease");
+    const tests = workflow.indexOf("./gradlew :app:testDebugUnitTest");
+    const build = workflow.indexOf("./gradlew :app:assembleRelease");
     expect(tests).toBeGreaterThan(-1);
     expect(build).toBeGreaterThan(-1);
     // el test va ANTES: un APK que cierra la app no debe llegar a publicarse
