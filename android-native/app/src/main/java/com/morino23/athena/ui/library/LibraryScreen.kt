@@ -195,7 +195,7 @@ private fun LibraryHeader(
                 Text("Aviso", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = onSync) {
-                Text("Traer del ordenador", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                Text("Copia de la casa", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }
     }

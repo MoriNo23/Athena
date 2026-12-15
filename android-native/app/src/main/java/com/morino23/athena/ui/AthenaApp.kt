@@ -209,10 +209,15 @@ fun AthenaApp() {
                     showSyncDialog = false
                     refresh()
                 },
-                onSync = { url, token ->
+                onPull = { url, token ->
                     syncStore.baseUrl = url.trim()
                     syncStore.token = token.trim()
                     ServerSync(appContext).pull(url, token)
+                },
+                onPush = { url, token ->
+                    syncStore.baseUrl = url.trim()
+                    syncStore.token = token.trim()
+                    ServerSync(appContext).push(url, token)
                 },
             )
         }

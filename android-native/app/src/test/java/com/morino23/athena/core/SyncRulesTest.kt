@@ -55,4 +55,11 @@ class SyncRulesTest {
         assertNull(SyncRules.parseServerDate("mañana"))
         assertFalse(SyncRules.parseServerDate("2026-02-30") != null)
     }
+
+    @Test
+    fun `formats dates in the server ISO format`() {
+        val millis = SyncRules.parseServerDate("2026-12-15T02:40:00.000Z")!!
+        assertEquals("2026-12-15T02:40:00.000Z", SyncRules.formatServerDate(millis))
+        assertNull(SyncRules.formatServerDate(null))
+    }
 }

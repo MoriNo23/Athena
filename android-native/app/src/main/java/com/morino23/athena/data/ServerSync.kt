@@ -2,12 +2,14 @@ package com.morino23.athena.data
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.util.Base64
 import com.morino23.athena.core.SyncRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -17,6 +19,11 @@ data class SyncReport(
     val added: Int,
     val updated: Int,
     val filesDownloaded: Int,
+    val vocabItems: Int,
+)
+
+data class PushReport(
+    val sentBooks: Int,
     val vocabItems: Int,
 )
 
@@ -216,6 +223,185 @@ class ServerSync(context: Context) {
             filesDownloaded = filesDownloaded,
             vocabItems = vocabItems,
         )
+    }
+
+    /** The phone wins: send every local book (file + cover) and then meta. */
+    suspend fun push(baseUrlRaw: String, token: String): PushReport = withContext(Dispatchers.IO) {
+        val baseUrl = SyncRules.normalizeBaseUrl(baseUrlRaw)
+            ?: throw IllegalArgumentException("Escribe la dirección del ordenador")
+        val tokenValue = token.trim()
+        val books = db.exportBooks()
+        for (book in books) {
+            val file = File(appContext.filesDir, book.filePath).takeIf {
+                it.exists() && it.isFile && it.length() > 0
+            }
+            val coverBytes = book.coverPath?.let { relative ->
+                File(appContext.filesDir, relative).takeIf { it.exists() && it.isFile }?.readBytes()
+            }
+            postBook(baseUrl, tokenValue, bookJson(book), file, book.fileName, coverBytes)
+        }
+        val vocab = db.exportVocab()
+        if (vocab.isNotEmpty()) {
+            postMeta(baseUrl, tokenValue, vocab)
+        }
+        PushReport(sentBooks = books.size, vocabItems = vocab.size)
+    }
+
+    private fun bookJson(book: SyncedBook): String {
+        val json = JSONObject()
+        json.put("id", book.id)
+        json.put("title", book.title)
+        json.put("author", book.author ?: JSONObject.NULL)
+        json.put("fileName", book.fileName)
+        json.put("totalPages", book.totalPages)
+        json.put("currentPage", book.currentPage)
+        json.put("milestones", book.milestones ?: JSONObject.NULL)
+        json.put("dailyGoal", book.dailyGoal ?: JSONObject.NULL)
+        json.put("extras", extrasJson(book.extras) ?: JSONObject.NULL)
+        json.put("finishedAt", SyncRules.formatServerDate(book.finishedAt) ?: JSONObject.NULL)
+        json.put("readCount", book.readCount)
+        json.put("lastReadAt", SyncRules.formatServerDate(book.lastReadAt) ?: JSONObject.NULL)
+        json.put("createdAt", SyncRules.formatServerDate(book.createdAt) ?: JSONObject.NULL)
+        val badge = book.badge?.let { b ->
+            JSONObject().apply {
+                put("tier", b.tier)
+                put("readings", b.readings)
+                put("earnedAt", SyncRules.formatServerDate(b.earnedAt) ?: JSONObject.NULL)
+                put("updatedAt", SyncRules.formatServerDate(b.updatedAt) ?: JSONObject.NULL)
+            }
+        }
+        json.put("badge", badge ?: JSONObject.NULL)
+        val sessions = JSONArray()
+        book.sessions.forEach { session ->
+            sessions.put(
+                JSONObject().apply {
+                    put("pagesRead", session.pagesRead)
+                    put("minutes", session.minutes)
+                    put("date", SyncRules.formatServerDate(session.date) ?: JSONObject.NULL)
+                }
+            )
+        }
+        json.put("sessions", sessions)
+        return json.toString()
+    }
+
+    private fun extrasJson(raw: String?): Any? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching { JSONObject(raw) }.getOrNull()
+            ?: runCatching { JSONArray(raw) }.getOrNull()
+    }
+
+    private fun postBook(
+        baseUrl: String,
+        token: String,
+        bookJson: String,
+        file: File?,
+        fileName: String,
+        coverBytes: ByteArray?,
+    ) {
+        val boundary = "----AthenaSync" + UUID.randomUUID().toString().replace("-", "")
+        val crlf = "\r\n".toByteArray(Charsets.UTF_8)
+        val jsonBytes = bookJson.toByteArray(Charsets.UTF_8)
+        val bookHeader = ("--$boundary\r\n" +
+            "Content-Disposition: form-data; name=\"book\"\r\n" +
+            "Content-Type: application/json; charset=utf-8\r\n\r\n").toByteArray(Charsets.UTF_8)
+        val safeName = fileName.replace("\"", "_").ifBlank { file?.name ?: "libro.pdf" }
+        val fileHeader = if (file != null) {
+            val mime = if (safeName.lowercase().endsWith(".epub")) "application/epub+zip" else "application/pdf"
+            ("--$boundary\r\n" +
+                "Content-Disposition: form-data; name=\"file\"; filename=\"$safeName\"\r\n" +
+                "Content-Type: $mime\r\n\r\n").toByteArray(Charsets.UTF_8)
+        } else {
+            null
+        }
+        val coverData = coverBytes?.let {
+            "data:image/jpeg;base64," + Base64.encodeToString(it, Base64.NO_WRAP)
+        }
+        val coverHeader = coverData?.let {
+            ("--$boundary\r\n" +
+                "Content-Disposition: form-data; name=\"cover\"\r\n\r\n").toByteArray(Charsets.UTF_8)
+        }
+        val coverPayload = coverData?.toByteArray(Charsets.UTF_8)
+        val closing = "--$boundary--\r\n".toByteArray(Charsets.UTF_8)
+
+        var total = bookHeader.size.toLong() + jsonBytes.size + crlf.size
+        if (file != null && fileHeader != null) total += fileHeader.size + file.length() + crlf.size
+        if (coverHeader != null && coverPayload != null) total += coverHeader.size + coverPayload.size + crlf.size
+        total += closing.size
+
+        val conn = (URL("$baseUrl/api/sync/book").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = 180_000
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            if (token.isNotBlank()) setRequestProperty("X-Athena-Token", token)
+            setFixedLengthStreamingMode(total)
+        }
+        try {
+            conn.outputStream.use { out ->
+                out.write(bookHeader)
+                out.write(jsonBytes)
+                out.write(crlf)
+                if (file != null && fileHeader != null) {
+                    out.write(fileHeader)
+                    FileInputStream(file).use { input -> input.copyTo(out) }
+                    out.write(crlf)
+                }
+                if (coverHeader != null && coverPayload != null) {
+                    out.write(coverHeader)
+                    out.write(coverPayload)
+                    out.write(crlf)
+                }
+                out.write(closing)
+            }
+            readResponse(conn, "La copia del libro falló")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun postMeta(baseUrl: String, token: String, vocab: List<SyncedVocab>) {
+        val array = JSONArray()
+        vocab.forEach { entry ->
+            array.put(
+                JSONObject().apply {
+                    put("word", entry.word)
+                    put("lang", entry.lang)
+                    put("short", entry.short)
+                    put("bookId", entry.bookId ?: JSONObject.NULL)
+                    put("bookTitle", entry.bookTitle)
+                    put("page", entry.page)
+                    put("createdAt", SyncRules.formatServerDate(entry.createdAt) ?: JSONObject.NULL)
+                }
+            )
+        }
+        val body = JSONObject().apply { put("vocab", array) }.toString().toByteArray(Charsets.UTF_8)
+        val conn = (URL("$baseUrl/api/sync/meta").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            if (token.isNotBlank()) setRequestProperty("X-Athena-Token", token)
+            setFixedLengthStreamingMode(body.size)
+        }
+        try {
+            conn.outputStream.use { out -> out.write(body) }
+            readResponse(conn, "La copia de ajustes/vocabulario falló")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun readResponse(conn: HttpURLConnection, fallbackError: String) {
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) {
+            val apiError = runCatching { JSONObject(text).optString("error") }.getOrNull()
+            throw IOException(apiError?.takeIf { it.isNotBlank() } ?: fallbackError)
+        }
     }
 
     private fun parseSessions(array: JSONArray?): List<SyncedSession> {

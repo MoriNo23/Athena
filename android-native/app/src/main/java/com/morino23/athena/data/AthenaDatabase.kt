@@ -228,4 +228,96 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
             db.endTransaction()
         }
     }
+
+    /** Full book rows (with sessions and badge) for the manual push sync. */
+    fun exportBooks(): List<SyncedBook> {
+        val out = mutableListOf<SyncedBook>()
+        val columns = arrayOf(
+            "id", "title", "author", "fileName", "filePath", "coverPath",
+            "totalPages", "currentPage", "milestones", "dailyGoal", "extras",
+            "finishedAt", "readCount", "createdAt", "lastReadAt", "origin",
+            "fileHash", "fileBytes", "fileMtime", "fileMissingAt",
+        )
+        readableDatabase.query("Book", columns, null, null, null, null, "createdAt ASC").use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0)
+                val sessions = mutableListOf<SyncedSession>()
+                readableDatabase.rawQuery(
+                    "SELECT pagesRead, minutes, date FROM ReadingSession WHERE bookId = ? ORDER BY date ASC",
+                    arrayOf(id),
+                ).use { sc ->
+                    while (sc.moveToNext()) {
+                        sessions += SyncedSession(
+                            pagesRead = sc.getInt(0),
+                            minutes = sc.getInt(1),
+                            date = sc.getLong(2),
+                        )
+                    }
+                }
+                val badge = readableDatabase.rawQuery(
+                    "SELECT id, tier, readings, earnedAt, updatedAt FROM Badge WHERE bookId = ? LIMIT 1",
+                    arrayOf(id),
+                ).use { bc ->
+                    if (bc.moveToFirst()) {
+                        SyncedBadge(
+                            id = if (bc.isNull(0)) null else bc.getString(0),
+                            tier = bc.getInt(1),
+                            readings = bc.getInt(2),
+                            earnedAt = if (bc.isNull(3)) null else bc.getLong(3),
+                            updatedAt = if (bc.isNull(4)) null else bc.getLong(4),
+                        )
+                    } else {
+                        null
+                    }
+                }
+                out += SyncedBook(
+                    id = id,
+                    title = c.getString(1),
+                    author = if (c.isNull(2)) null else c.getString(2),
+                    fileName = c.getString(3),
+                    filePath = c.getString(4),
+                    coverPath = if (c.isNull(5)) null else c.getString(5),
+                    totalPages = c.getInt(6),
+                    currentPage = c.getInt(7),
+                    milestones = if (c.isNull(8)) null else c.getInt(8),
+                    dailyGoal = if (c.isNull(9)) null else c.getInt(9),
+                    extras = if (c.isNull(10)) null else c.getString(10),
+                    finishedAt = if (c.isNull(11)) null else c.getLong(11),
+                    readCount = c.getInt(12),
+                    createdAt = c.getLong(13),
+                    lastReadAt = if (c.isNull(14)) null else c.getLong(14),
+                    origin = c.getString(15) ?: "subido",
+                    fileHash = if (c.isNull(16)) null else c.getString(16),
+                    fileBytes = if (c.isNull(17)) null else c.getLong(17),
+                    fileMtime = if (c.isNull(18)) null else c.getDouble(18),
+                    fileMissingAt = if (c.isNull(19)) null else c.getLong(19),
+                    sessions = sessions,
+                    badge = badge,
+                )
+            }
+        }
+        return out
+    }
+
+    fun exportVocab(): List<SyncedVocab> {
+        val out = mutableListOf<SyncedVocab>()
+        readableDatabase.rawQuery(
+            "SELECT id, word, lang, short, bookId, bookTitle, page, createdAt FROM Vocab ORDER BY createdAt ASC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += SyncedVocab(
+                    id = c.getString(0),
+                    word = c.getString(1),
+                    lang = c.getString(2),
+                    short = c.getString(3),
+                    bookId = if (c.isNull(4)) null else c.getString(4),
+                    bookTitle = c.getString(5) ?: "",
+                    page = c.getInt(6),
+                    createdAt = c.getLong(7),
+                )
+            }
+        }
+        return out
+    }
 }

@@ -2,6 +2,7 @@ package com.morino23.athena.ui.sync
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -14,39 +15,73 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.morino23.athena.data.PushReport
 import com.morino23.athena.data.SyncReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private enum class SyncDirection { PULL, PUSH }
 
 @Composable
 fun SyncDialog(
     initialUrl: String,
     initialToken: String,
     onDismiss: () -> Unit,
-    onSync: suspend (String, String) -> SyncReport,
+    onPull: suspend (String, String) -> SyncReport,
+    onPush: suspend (String, String) -> PushReport,
 ) {
     var url by remember { mutableStateOf(initialUrl) }
     var token by remember { mutableStateOf(initialToken) }
     var running by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var report by remember { mutableStateOf<SyncReport?>(null) }
+    var resultText by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    fun start(direction: SyncDirection) {
+        error = null
+        running = true
+        scope.launch {
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    when (direction) {
+                        SyncDirection.PULL -> {
+                            val report = onPull(url, token)
+                            "Listo: ${report.added} nuevos · ${report.updated} actualizados · ${report.filesDownloaded} ficheros descargados" +
+                                if (report.vocabItems > 0) " · ${report.vocabItems} palabras" else ""
+                        }
+                        SyncDirection.PUSH -> {
+                            val report = onPush(url, token)
+                            "Listo: ${report.sentBooks} libros enviados" +
+                                if (report.vocabItems > 0) " · ${report.vocabItems} palabras" else ""
+                        }
+                    }
+                }
+            }
+            running = false
+            outcome
+                .onSuccess { resultText = it }
+                .onFailure {
+                    error = it.message?.takeIf { message -> message.isNotBlank() }
+                        ?: "No se pudo conectar con el ordenador. Revisa la dirección y que esté encendido."
+                }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = { if (!running) onDismiss() },
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
-            Text("Traer biblioteca del ordenador", style = MaterialTheme.typography.titleLarge)
+            Text("Copia de la casa", style = MaterialTheme.typography.titleLarge)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val result = report
+                val result = resultText
                 if (result == null) {
                     Text(
-                        "El ordenador manda: su biblioteca y progreso entran aquí; lo que solo vive en el móvil se queda.",
+                        "Traer: el ordenador manda; su biblioteca y progreso entran aquí. Enviar: el móvil manda; tus libros y progreso actualizan el ordenador. Lo que solo existe en un lado se conserva.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -69,7 +104,7 @@ fun SyncDialog(
                     )
                     if (running) {
                         Text(
-                            "Trayendo biblioteca…",
+                            "Sincronizando…",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -79,8 +114,7 @@ fun SyncDialog(
                     }
                 } else {
                     Text(
-                        "Listo: ${result.added} nuevos · ${result.updated} actualizados · ${result.filesDownloaded} ficheros descargados" +
-                            if (result.vocabItems > 0) " · ${result.vocabItems} palabras" else "",
+                        result,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -88,32 +122,19 @@ fun SyncDialog(
             }
         },
         confirmButton = {
-            if (report == null) {
-                TextButton(
-                    enabled = !running,
-                    onClick = {
-                        error = null
-                        running = true
-                        scope.launch {
-                            val outcome = runCatching {
-                                withContext(Dispatchers.IO) { onSync(url, token) }
-                            }
-                            running = false
-                            outcome
-                                .onSuccess { report = it }
-                                .onFailure {
-                                    error = it.message?.takeIf { message -> message.isNotBlank() }
-                                        ?: "No se pudo conectar con el ordenador. Revisa la dirección y que esté encendido."
-                                }
-                        }
-                    },
-                ) {
-                    Text("Traer", color = MaterialTheme.colorScheme.primary)
+            if (resultText == null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(enabled = !running, onClick = { start(SyncDirection.PULL) }) {
+                        Text("Traer", color = MaterialTheme.colorScheme.primary)
+                    }
+                    TextButton(enabled = !running, onClick = { start(SyncDirection.PUSH) }) {
+                        Text("Enviar", color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         },
         dismissButton = {
-            if (report != null) {
+            if (resultText != null) {
                 TextButton(onClick = onDismiss) { Text("Cerrar") }
             } else {
                 TextButton(onClick = onDismiss, enabled = !running) { Text("Cancelar") }

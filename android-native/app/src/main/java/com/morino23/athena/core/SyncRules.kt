@@ -87,4 +87,12 @@ object SyncRules {
         }
         return null
     }
+
+    fun formatServerDate(millis: Long?): String? {
+        val value = millis ?: return null
+        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return format.format(java.util.Date(value))
+    }
 }
