@@ -21,6 +21,7 @@ import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.ReadingReminderStore
 import com.morino23.athena.data.ServerSync
+import com.morino23.athena.data.SyncedSession
 import com.morino23.athena.data.SyncStore
 import com.morino23.athena.notifications.ReadingNotifications
 import com.morino23.athena.ui.library.LibraryScreen
@@ -47,6 +48,8 @@ fun AthenaApp(
     val appSettingsStore = remember { AppSettingsStore(appContext) }
     val scope = rememberCoroutineScope()
     var books by remember { mutableStateOf<List<Book>>(emptyList()) }
+    var sessions by remember { mutableStateOf<List<SyncedSession>>(emptyList()) }
+    var dailyGoal by remember { mutableStateOf(appSettingsStore.dailyGoal) }
     var loading by remember { mutableStateOf(true) }
     var importing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -123,8 +126,11 @@ fun AthenaApp(
     fun refresh(showLoading: Boolean = false) {
         scope.launch {
             if (showLoading) loading = true
-            runCatching { repository.listBooks() }
-                .onSuccess { books = it }
+            runCatching { repository.listBooks() to repository.listSessions() }
+                .onSuccess { (loadedBooks, loadedSessions) ->
+                    books = loadedBooks
+                    sessions = loadedSessions
+                }
                 .onFailure { error = it.message ?: "No se pudo cargar la biblioteca" }
             loading = false
         }
@@ -168,6 +174,8 @@ fun AthenaApp(
     } else {
         LibraryScreen(
             books = books,
+            sessions = sessions,
+            dailyGoal = dailyGoal,
             loading = loading,
             importing = importing,
             errorMessage = error,
@@ -217,6 +225,7 @@ fun AthenaApp(
                     showSyncDialog = false
                     reminderTime = reminderStore.reminderTime
                     promptDismissed = reminderStore.promptDismissed
+                    dailyGoal = appSettingsStore.dailyGoal
                     refresh()
                 },
                 onPull = { url, token ->

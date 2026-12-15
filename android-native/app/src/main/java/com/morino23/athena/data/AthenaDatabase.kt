@@ -17,6 +17,10 @@ data class Book(
     val currentPage: Int,
     val createdAt: Long,
     val lastReadAt: Long?,
+    val finishedAt: Long? = null,
+    val readCount: Int = 0,
+    val badgeTier: Int? = null,
+    val badgeReadings: Int = 0,
 ) {
     val progress: Float
         get() = if (totalPages <= 0) 0f else (currentPage - 1).toFloat() / totalPages.toFloat()
@@ -95,14 +99,16 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
 
     fun listBooks(): List<Book> {
         val out = mutableListOf<Book>()
-        readableDatabase.query(
-            "Book",
-            arrayOf(
-                "id", "title", "author", "fileName", "filePath", "coverPath",
-                "totalPages", "currentPage", "createdAt", "lastReadAt",
-            ),
-            null, null, null, null,
-            "CASE WHEN lastReadAt IS NULL THEN 1 ELSE 0 END, lastReadAt DESC, createdAt DESC",
+        readableDatabase.rawQuery(
+            """SELECT b.id, b.title, b.author, b.fileName, b.filePath, b.coverPath,
+                b.totalPages, b.currentPage, b.createdAt, b.lastReadAt, b.finishedAt,
+                b.readCount,
+                (SELECT tier FROM Badge WHERE Badge.bookId = b.id LIMIT 1),
+                (SELECT readings FROM Badge WHERE Badge.bookId = b.id LIMIT 1)
+             FROM Book b
+             ORDER BY CASE WHEN b.lastReadAt IS NULL THEN 1 ELSE 0 END,
+                      b.lastReadAt DESC, b.createdAt DESC""".trimIndent(),
+            null,
         ).use { c ->
             while (c.moveToNext()) {
                 out += Book(
@@ -116,6 +122,10 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
                     currentPage = c.getInt(7),
                     createdAt = c.getLong(8),
                     lastReadAt = if (c.isNull(9)) null else c.getLong(9),
+                    finishedAt = if (c.isNull(10)) null else c.getLong(10),
+                    readCount = c.getInt(11),
+                    badgeTier = if (c.isNull(12)) null else c.getInt(12),
+                    badgeReadings = if (c.isNull(13)) 0 else c.getInt(13),
                 )
             }
         }
@@ -145,6 +155,57 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
             put("lastReadAt", now)
         }
         writableDatabase.update("Book", values, "id = ?", arrayOf(bookId))
+    }
+
+    fun listSessions(): List<SyncedSession> {
+        val out = mutableListOf<SyncedSession>()
+        readableDatabase.rawQuery(
+            "SELECT pagesRead, minutes, date FROM ReadingSession ORDER BY date ASC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += SyncedSession(
+                    pagesRead = c.getInt(0),
+                    minutes = c.getInt(1),
+                    date = c.getLong(2),
+                )
+            }
+        }
+        return out
+    }
+
+    fun markBookFinished(bookId: String, readings: Int, tier: Int, now: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val bookValues = ContentValues().apply {
+                put("readCount", readings)
+                put("finishedAt", now)
+                put("lastReadAt", now)
+            }
+            db.update("Book", bookValues, "id = ?", arrayOf(bookId))
+
+            val existingBadgeId = db.rawQuery(
+                "SELECT id FROM Badge WHERE bookId = ? LIMIT 1",
+                arrayOf(bookId),
+            ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            val badgeValues = ContentValues().apply {
+                put("bookId", bookId)
+                put("tier", tier)
+                put("readings", readings)
+                put("updatedAt", now)
+            }
+            if (existingBadgeId != null) {
+                db.update("Badge", badgeValues, "id = ?", arrayOf(existingBadgeId))
+            } else {
+                badgeValues.put("id", "$bookId-badge")
+                badgeValues.put("earnedAt", now)
+                db.insertWithOnConflict("Badge", null, badgeValues, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     /** Replace one book and its synced sessions/badge, keeping local-only rows. */

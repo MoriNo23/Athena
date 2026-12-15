@@ -439,6 +439,10 @@ class ServerSync(context: Context) {
             }
         }
         val reading = settings.optJSONObject("reading")
+        if (reading != null && reading.has("dailyGoal") && !reading.isNull("dailyGoal")) {
+            val goal = reading.optInt("dailyGoal", AppSettingsStore.DEFAULT_DAILY_GOAL)
+            if (goal in 1..500) appSettings.dailyGoal = goal
+        }
         val rawTime = if (reading == null || !reading.has("streakReminderTime") || reading.isNull("streakReminderTime")) {
             null
         } else {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,12 +14,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,9 +33,11 @@ import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.PdfPageRenderer
+import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.ui.theme.LocalReaderColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 @Composable
 fun PdfReaderScreen(
@@ -52,6 +57,38 @@ fun PdfReaderScreen(
         with(density) { screenWidthDp.dp.roundToPx() }.coerceIn(720, 1600)
     }
     val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var finished by remember(book.id) {
+        mutableStateOf(ReadingStats.isBookFinished(book.finishedAt, book.badgeTier))
+    }
+    var finishing by remember(book.id) { mutableStateOf(false) }
+    var finishMessage by remember(book.id) { mutableStateOf<String?>(null) }
+
+    fun finishBook() {
+        if (finishing || finished) return
+        finishing = true
+        finishMessage = null
+        scope.launch {
+            val result = runCatching { repository.finishBook(book.id) }.getOrNull()
+            finishing = false
+            if (result == null) {
+                finishMessage = "No se pudo registrar la lectura"
+                return@launch
+            }
+            when {
+                result.tier != null -> {
+                    finished = true
+                    finishMessage = "Libro terminado · ${ReadingStats.tierLabel(result.tier)}"
+                }
+                result.reason == "metadata" -> finishMessage = "Falta el autor para la insignia"
+                result.reason == "recent" -> {
+                    finished = true
+                    finishMessage = "Ya registrado hace un momento"
+                }
+                else -> finishMessage = "No se pudo registrar la lectura"
+            }
+        }
+    }
 
     LaunchedEffect(book.id) {
         runCatching { repository.openPdf(book) }
@@ -119,6 +156,30 @@ fun PdfReaderScreen(
             }
         }
         if (error == null) {
+            if (page >= pageCount && !finished) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                ) {
+                    finishMessage?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedInk,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    TextButton(onClick = { finishBook() }, enabled = !finishing) {
+                        Text(
+                            text = if (finishing) "Guardando…" else "Marcar terminado",
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
             ReaderBottomBar(
                 page = page,
                 total = pageCount,

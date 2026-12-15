@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.morino23.athena.core.ReadingStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -18,6 +19,24 @@ class BookRepository(context: Context) {
     private val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
 
     suspend fun listBooks(): List<Book> = withContext(Dispatchers.IO) { db.listBooks() }
+
+    suspend fun listSessions(): List<SyncedSession> = withContext(Dispatchers.IO) { db.listSessions() }
+
+    suspend fun finishBook(bookId: String): FinishResult = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val book = db.listBooks().firstOrNull { it.id == bookId }
+            ?: return@withContext FinishResult(null, 0, "missing")
+        if (book.title.isBlank() || book.author.isNullOrBlank()) {
+            return@withContext FinishResult(null, book.readCount, "metadata")
+        }
+        if (book.finishedAt != null && now - book.finishedAt < 2 * 60 * 1000) {
+            return@withContext FinishResult(book.badgeTier, book.badgeReadings, "recent")
+        }
+        val readings = book.readCount + 1
+        val tier = ReadingStats.tierForReadings(readings)
+        db.markBookFinished(bookId, readings, tier, now)
+        FinishResult(tier, readings, null)
+    }
 
     fun fileFor(book: Book): File = File(appContext.filesDir, book.filePath)
 
@@ -146,3 +165,9 @@ class BookRepository(context: Context) {
         return clean.ifEmpty { name }
     }
 }
+
+data class FinishResult(
+    val tier: Int?,
+    val readings: Int,
+    val reason: String?,
+)

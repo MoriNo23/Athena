@@ -54,6 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.SyncedSession
+import com.morino23.athena.core.ReadingStats
+import com.morino23.athena.core.StatSession
 import com.morino23.athena.ui.brand.AthenaMark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,6 +64,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun LibraryScreen(
     books: List<Book>,
+    sessions: List<SyncedSession>,
+    dailyGoal: Int,
     loading: Boolean,
     importing: Boolean,
     errorMessage: String?,
@@ -72,6 +77,15 @@ fun LibraryScreen(
     onAppSettings: () -> Unit,
     onErrorShown: () -> Unit,
 ) {
+    val statSessions = remember(sessions) {
+        sessions.map { StatSession(it.pagesRead, it.minutes, it.date) }
+    }
+    val finishedCount = remember(books) {
+        books.count { ReadingStats.isBookFinished(it.finishedAt, it.badgeTier) }
+    }
+    val stats = remember(statSessions, finishedCount) {
+        ReadingStats.compute(statSessions, finishedCount, System.currentTimeMillis())
+    }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri)
     }
@@ -113,8 +127,17 @@ fun LibraryScreen(
                         EmptyLibrary(onAdd = { launcher.launch(arrayOf("*/*")) })
                     }
                 } else {
+                    item(key = "stats") {
+                        LibraryStatsSection(stats = stats, dailyGoal = dailyGoal, bookCount = books.size)
+                    }
                     items(books, key = { it.id }) { book ->
                         BookCard(book = book, repository = repository, onOpen = { onOpen(book) })
+                    }
+                    item(key = "calendar") {
+                        StreakCalendar(state = stats.streakState)
+                    }
+                    item(key = "badges") {
+                        BadgeShelf(books = books, repository = repository, onOpen = onOpen)
                     }
                 }
             }
@@ -254,6 +277,7 @@ private fun EmptyLibrary(onAdd: () -> Unit) {
 
 @Composable
 private fun BookCard(book: Book, repository: BookRepository, onOpen: () -> Unit) {
+    val finished = ReadingStats.isBookFinished(book.finishedAt, book.badgeTier)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -310,9 +334,18 @@ private fun BookCard(book: Book, repository: BookRepository, onOpen: () -> Unit)
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = if (book.currentPage > 1) "Continuar  ›" else "Empezar a leer  ›",
+                    text = when {
+                        finished && book.badgeTier != null -> "Terminado · ${ReadingStats.tierLabel(book.badgeTier)}"
+                        finished -> "Terminado · insignia pendiente"
+                        book.currentPage > 1 -> "Continuar  ›"
+                        else -> "Empezar a leer  ›"
+                    },
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (finished) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -321,7 +354,7 @@ private fun BookCard(book: Book, repository: BookRepository, onOpen: () -> Unit)
 }
 
 @Composable
-private fun BookCover(book: Book, repository: BookRepository) {
+internal fun BookCover(book: Book, repository: BookRepository) {
     val cover by produceState<ImageBitmap?>(initialValue = null, key1 = book.coverPath) {
         value = withContext(Dispatchers.IO) {
             repository.coverFile(book)

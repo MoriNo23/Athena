@@ -29,6 +29,12 @@ class AppSettingsStore(context: Context) {
             prefs.edit().putFloat(KEY_FONT_SCALE, value.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)).apply()
         }
 
+    var dailyGoal: Int
+        get() = prefs.getInt(KEY_DAILY_GOAL, DEFAULT_DAILY_GOAL).coerceIn(1, 500)
+        set(value) {
+            prefs.edit().putInt(KEY_DAILY_GOAL, value.coerceIn(1, 500)).apply()
+        }
+
     companion object {
         const val THEME_SYSTEM = "system"
         const val THEME_LIGHT = "light"
@@ -40,9 +46,11 @@ class AppSettingsStore(context: Context) {
         const val DEFAULT_FONT_SCALE = 1f
         const val MIN_FONT_SCALE = 0.8f
         const val MAX_FONT_SCALE = 1.6f
+        const val DEFAULT_DAILY_GOAL = 20
 
         private const val KEY_THEME = "theme"
         private const val KEY_WPS = "teleprompter_wps"
         private const val KEY_FONT_SCALE = "teleprompter_font_scale"
+        private const val KEY_DAILY_GOAL = "daily_goal"
     }
 }
