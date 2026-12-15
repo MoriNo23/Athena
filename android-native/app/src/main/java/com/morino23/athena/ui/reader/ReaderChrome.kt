@@ -24,6 +24,8 @@ fun ReaderTopBar(
     pageLabel: String?,
     onBack: () -> Unit,
     onTeleprompter: (() -> Unit)? = null,
+    onOcr: (() -> Unit)? = null,
+    ocrLabel: String? = null,
 ) {
     val t = LocalText.current
     val colors = LocalReaderColors.current
@@ -50,6 +52,16 @@ fun ReaderTopBar(
                     text = pageLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.mutedInk,
+                )
+            }
+        }
+        if (onOcr != null && ocrLabel != null) {
+            TextButton(onClick = onOcr) {
+                Text(
+                    text = ocrLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }

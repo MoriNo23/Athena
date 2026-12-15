@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -28,11 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.PdfPageRenderer
+import com.morino23.athena.data.PdfOcrCache
+import com.morino23.athena.data.PdfOcrExtractor
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.ui.theme.LocalReaderColors
 import kotlinx.coroutines.Dispatchers
@@ -48,10 +52,18 @@ fun PdfReaderScreen(
 ) {
     val t = LocalText.current
     val colors = LocalReaderColors.current
+    val context = LocalContext.current
     var page by remember(book.id) { mutableStateOf(book.currentPage.coerceAtLeast(1)) }
     var pageCount by remember(book.id) { mutableStateOf(book.totalPages.coerceAtLeast(1)) }
     var renderer by remember(book.id) { mutableStateOf<PdfPageRenderer?>(null) }
     var bitmap by remember(book.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var renderedPage by remember(book.id) { mutableStateOf(0) }
+    var showText by remember(book.id) { mutableStateOf(false) }
+    var ocrText by remember(book.id) { mutableStateOf<String?>(null) }
+    var ocrLoading by remember(book.id) { mutableStateOf(false) }
+    var ocrError by remember(book.id) { mutableStateOf<String?>(null) }
+    val ocrExtractor = remember(book.id) { PdfOcrExtractor() }
+    val ocrCache = remember { PdfOcrCache(context.applicationContext) }
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
@@ -104,8 +116,12 @@ fun PdfReaderScreen(
             }
             .onFailure { error = it.message ?: t("reader.errorOpenPdf") }
     }
-    DisposableEffect(renderer) {
-        onDispose { renderer?.close() }
+    val activeRenderer = renderer
+    DisposableEffect(activeRenderer) {
+        onDispose { activeRenderer?.close() }
+    }
+    DisposableEffect(ocrExtractor) {
+        onDispose { ocrExtractor.close() }
     }
     LaunchedEffect(renderer, page) {
         val currentRenderer = renderer ?: return@LaunchedEffect
@@ -115,10 +131,50 @@ fun PdfReaderScreen(
         }.getOrNull()
         if (rendered != null) {
             bitmap = rendered
+            renderedPage = page
             repository.saveProgress(book.id, page)
             scrollState.scrollTo(0)
         } else if (error == null) {
             error = t("reader.errorRenderPage")
+        }
+    }
+
+    LaunchedEffect(book.id, page) {
+        ocrText = null
+        ocrError = null
+        ocrLoading = false
+    }
+
+    LaunchedEffect(book.id, showText, page, renderedPage, bitmap) {
+        if (!showText) {
+            ocrLoading = false
+            return@LaunchedEffect
+        }
+        ocrError = null
+        val cached = withContext(Dispatchers.IO) { ocrCache.read(book.id, page) }
+        if (cached != null) {
+            ocrText = cached
+            ocrLoading = false
+            return@LaunchedEffect
+        }
+        if (renderedPage != page) return@LaunchedEffect
+        val currentBitmap = bitmap ?: return@LaunchedEffect
+        ocrLoading = true
+        ocrText = null
+        val result = runCatching { ocrExtractor.recognize(currentBitmap) }
+        ocrLoading = false
+        result.onSuccess { recognized ->
+            if (recognized.text.isBlank()) {
+                ocrText = null
+                ocrError = t("reader.noTextFound")
+            } else {
+                ocrText = recognized.text
+                withContext(Dispatchers.IO) {
+                    ocrCache.write(book.id, page, recognized.text)
+                }
+            }
+        }.onFailure {
+            ocrError = t("reader.ocrError")
         }
     }
 
@@ -132,6 +188,8 @@ fun PdfReaderScreen(
             title = book.title,
             pageLabel = t("reader.pageLabel", "page" to page, "total" to pageCount),
             onBack = onBack,
+            onOcr = { showText = !showText },
+            ocrLabel = if (showText) t("reader.imageMode") else t("reader.textMode"),
         )
         Box(
             modifier = Modifier
@@ -147,6 +205,39 @@ fun PdfReaderScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(24.dp),
                 )
+                showText -> when {
+                    ocrLoading -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 80.dp),
+                    ) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            t("reader.recognizingText"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.mutedInk,
+                        )
+                    }
+                    ocrError != null -> Text(
+                        text = ocrError ?: "",
+                        color = colors.ink,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(24.dp),
+                    )
+                    ocrText != null -> SelectionContainer {
+                        Text(
+                            text = ocrText ?: "",
+                            color = colors.ink,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                        )
+                    }
+                    else -> Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 bitmap != null -> Image(
                     bitmap = bitmap!!.asImageBitmap(),
                     contentDescription = t(
