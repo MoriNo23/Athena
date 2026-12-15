@@ -3,10 +3,14 @@ package com.morino23.athena.ui.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -24,11 +28,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.TeleprompterBackgroundStore
 import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.ui.theme.railColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +59,8 @@ data class AppSettingsDraft(
     val dailyGoal: Int,
     val readerFont: String,
     val epubContinuous: Boolean,
+    val railSegments: Int,
+    val railTheme: String,
 )
 
 @Composable
@@ -73,6 +81,8 @@ fun AppSettingsDialog(
     initialDailyGoal: Int,
     initialReaderFont: String,
     initialEpubContinuous: Boolean,
+    initialRailSegments: Int,
+    initialRailTheme: String,
     onDismiss: () -> Unit,
     onSave: (AppSettingsDraft) -> Unit,
 ) {
@@ -96,6 +106,8 @@ fun AppSettingsDialog(
     var dailyGoal by remember { mutableStateOf(initialDailyGoal) }
     var readerFont by remember { mutableStateOf(initialReaderFont) }
     var epubContinuous by remember { mutableStateOf(initialEpubContinuous) }
+    var railSegments by remember { mutableStateOf(initialRailSegments) }
+    var railTheme by remember { mutableStateOf(initialRailTheme) }
     var imageError by remember { mutableStateOf<String?>(null) }
     var importingImage by remember { mutableStateOf(false) }
 
@@ -254,6 +266,45 @@ fun AppSettingsDialog(
                 ToggleRow(t("settings.epubContinuous"), epubContinuous) { epubContinuous = it }
 
                 Text(
+                    t("settings.rail"),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    t("settings.railSegments", "n" to railSegments),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = railSegments.toFloat(),
+                    onValueChange = { railSegments = it.roundToInt().coerceIn(4, 24) },
+                    valueRange = 4f..24f,
+                )
+                Text(
+                    t("settings.railColor"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                listOf("egeo", "dynamic", "amber", "emerald", "rose", "violet", "cyan").forEach { theme ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { railTheme = theme },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RadioButton(selected = railTheme == theme, onClick = { railTheme = theme })
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(railColor(theme))
+                        )
+                        Text(t("rail.theme.$theme"), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                Text(
                     t("settings.guide"),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -369,6 +420,8 @@ fun AppSettingsDialog(
                         dailyGoal = dailyGoal,
                         readerFont = readerFont,
                         epubContinuous = epubContinuous,
+                        railSegments = railSegments,
+                        railTheme = railTheme,
                     )
                 )
             }) {

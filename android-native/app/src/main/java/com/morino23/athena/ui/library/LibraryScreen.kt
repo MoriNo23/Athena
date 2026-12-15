@@ -61,6 +61,7 @@ import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.core.StatSession
 import com.morino23.athena.ui.brand.AthenaMark
 import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.ui.theme.railColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -69,6 +70,8 @@ fun LibraryScreen(
     books: List<Book>,
     sessions: List<SyncedSession>,
     dailyGoal: Int,
+    railSegments: Int,
+    railTheme: String,
     loading: Boolean,
     importing: Boolean,
     errorMessage: String?,
@@ -142,6 +145,8 @@ fun LibraryScreen(
                             repository = repository,
                             onOpen = { onOpen(book) },
                             onFindAuthor = { authorLookupBook = book },
+                            railSegments = railSegments,
+                            railTheme = railTheme,
                         )
                     }
                     item(key = "calendar") {
@@ -312,6 +317,8 @@ private fun BookCard(
     repository: BookRepository,
     onOpen: () -> Unit,
     onFindAuthor: () -> Unit,
+    railSegments: Int,
+    railTheme: String,
 ) {
     val t = LocalText.current
     val finished = ReadingStats.isBookFinished(book.finishedAt, book.badgeTier)
@@ -370,20 +377,35 @@ private fun BookCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Box(
+                val fraction = book.progress.coerceIn(0f, 1f)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .height(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    val fraction = book.progress.coerceIn(0.02f, 1f)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fraction)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
+                    val segments = railSegments.coerceIn(4, 24)
+                    for (index in 0 until segments) {
+                        val start = index.toFloat() / segments
+                        val end = (index + 1).toFloat() / segments
+                        val fill = ((fraction - start) / (end - start)).coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            if (fill > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fill)
+                                        .fillMaxHeight()
+                                        .background(railColor(railTheme))
+                                )
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(

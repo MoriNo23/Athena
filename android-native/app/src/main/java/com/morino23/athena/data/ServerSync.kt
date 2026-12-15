@@ -375,6 +375,9 @@ class ServerSync(context: Context) {
         reading.put("font", appSettings.readerFont)
         reading.put("epubContinuous", appSettings.epubContinuous)
         settings.put("lang", appSettings.lang)
+        val rail = settings.optJSONObject("rail") ?: JSONObject().also { settings.put("rail", it) }
+        rail.put("segments", appSettings.railSegments)
+        rail.put("theme", appSettings.railTheme)
         val teleprompter = settings.optJSONObject("teleprompter") ?: JSONObject().also {
             settings.put("teleprompter", it)
         }
@@ -509,6 +512,15 @@ class ServerSync(context: Context) {
         val appSettings = AppSettingsStore(appContext)
         val lang = settings.optString("lang")
         if (lang in NativeStrings.LANGS) appSettings.lang = lang
+        settings.optJSONObject("rail")?.let { rail ->
+            if (rail.has("segments") && !rail.isNull("segments")) {
+                appSettings.railSegments = rail.optInt("segments", 10).coerceIn(4, 24)
+            }
+            if (rail.has("theme")) {
+                val theme = rail.optString("theme")
+                if (theme in AppSettingsStore.RAIL_THEMES) appSettings.railTheme = theme
+            }
+        }
         settings.optJSONObject("teleprompter")?.let { tp ->
             if (tp.has("wps") && !tp.isNull("wps")) {
                 val wps = tp.optDouble("wps")

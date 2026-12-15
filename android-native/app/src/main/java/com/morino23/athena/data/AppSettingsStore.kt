@@ -45,6 +45,20 @@ class AppSettingsStore(context: Context) {
             prefs.edit().putBoolean(KEY_EPUB_CONTINUOUS, value).apply()
         }
 
+    var railSegments: Int
+        get() = prefs.getInt(KEY_RAIL_SEGMENTS, 10).coerceIn(4, 24)
+        set(value) {
+            prefs.edit().putInt(KEY_RAIL_SEGMENTS, value.coerceIn(4, 24)).apply()
+        }
+
+    var railTheme: String
+        get() = prefs.getString(KEY_RAIL_THEME, "egeo").orEmpty().let { theme ->
+            if (theme in RAIL_THEMES) theme else "egeo"
+        }
+        set(value) {
+            prefs.edit().putString(KEY_RAIL_THEME, if (value in RAIL_THEMES) value else "egeo").apply()
+        }
+
     var teleprompterWps: Float
         get() = prefs.getFloat(KEY_WPS, DEFAULT_WPS)
         set(value) {
@@ -138,11 +152,14 @@ class AppSettingsStore(context: Context) {
         const val MIN_FONT_SCALE = 0.8f
         const val MAX_FONT_SCALE = 1.6f
         const val DEFAULT_DAILY_GOAL = 20
+        val RAIL_THEMES = setOf("egeo", "dynamic", "amber", "emerald", "rose", "violet", "cyan")
 
         private const val KEY_THEME = "theme"
         private const val KEY_LANG = "language"
         private const val KEY_READER_FONT = "reader_font"
         private const val KEY_EPUB_CONTINUOUS = "epub_continuous"
+        private const val KEY_RAIL_SEGMENTS = "rail_segments"
+        private const val KEY_RAIL_THEME = "rail_theme"
         private const val KEY_WPS = "teleprompter_wps"
         private const val KEY_FONT_SCALE = "teleprompter_font_scale"
         private const val KEY_DAILY_GOAL = "daily_goal"

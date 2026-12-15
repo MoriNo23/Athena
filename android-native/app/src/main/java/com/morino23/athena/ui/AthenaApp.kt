@@ -54,6 +54,8 @@ fun AthenaApp(
     var books by remember { mutableStateOf<List<Book>>(emptyList()) }
     var sessions by remember { mutableStateOf<List<SyncedSession>>(emptyList()) }
     var dailyGoal by remember { mutableStateOf(appSettingsStore.dailyGoal) }
+    var railSegments by remember { mutableStateOf(appSettingsStore.railSegments) }
+    var railTheme by remember { mutableStateOf(appSettingsStore.railTheme) }
     var loading by remember { mutableStateOf(true) }
     var importing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -180,6 +182,8 @@ fun AthenaApp(
             books = books,
             sessions = sessions,
             dailyGoal = dailyGoal,
+            railSegments = railSegments,
+            railTheme = railTheme,
             loading = loading,
             importing = importing,
             errorMessage = error,
@@ -231,6 +235,8 @@ fun AthenaApp(
                     reminderTime = reminderStore.reminderTime
                     promptDismissed = reminderStore.promptDismissed
                     dailyGoal = appSettingsStore.dailyGoal
+                    railSegments = appSettingsStore.railSegments
+                    railTheme = appSettingsStore.railTheme
                     onLanguageChange(appSettingsStore.lang)
                     refresh()
                 },
@@ -264,6 +270,8 @@ fun AthenaApp(
                 initialDailyGoal = dailyGoal,
                 initialReaderFont = appSettingsStore.readerFont,
                 initialEpubContinuous = appSettingsStore.epubContinuous,
+                initialRailSegments = appSettingsStore.railSegments,
+                initialRailTheme = appSettingsStore.railTheme,
                 onDismiss = { showAppSettings = false },
                 onSave = { draft ->
                     appSettingsStore.lang = draft.lang
@@ -281,6 +289,10 @@ fun AthenaApp(
                     appSettingsStore.dailyGoal = draft.dailyGoal
                     appSettingsStore.readerFont = draft.readerFont
                     appSettingsStore.epubContinuous = draft.epubContinuous
+                    appSettingsStore.railSegments = draft.railSegments
+                    appSettingsStore.railTheme = draft.railTheme
+                    railSegments = draft.railSegments
+                    railTheme = draft.railTheme
                     dailyGoal = draft.dailyGoal
                     onThemeModeChange(draft.themeMode)
                     onLanguageChange(draft.lang)

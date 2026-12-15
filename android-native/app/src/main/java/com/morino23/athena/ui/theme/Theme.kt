@@ -52,6 +52,16 @@ fun readerFontFamily(id: String): FontFamily = when (id) {
     else -> AthenaSerif
 }
 
+fun railColor(theme: String): Color = when (theme) {
+    "amber" -> Color(0xFFC9973D)
+    "emerald" -> Color(0xFF3E9068)
+    "rose" -> Color(0xFFC25B77)
+    "violet" -> Color(0xFF8656B8)
+    "cyan" -> Color(0xFF3B9CA8)
+    "dynamic" -> Color(0xFFDC5A3A)
+    else -> Color(0xFF4D86B8)
+}
+
 @Composable
 fun rememberReaderFontFamily(): FontFamily {
     val context = LocalContext.current
