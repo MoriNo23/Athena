@@ -146,4 +146,86 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
         }
         writableDatabase.update("Book", values, "id = ?", arrayOf(bookId))
     }
+
+    /** Replace one book and its synced sessions/badge, keeping local-only rows. */
+    fun upsertSyncedBook(book: SyncedBook) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("id", book.id)
+                put("title", book.title)
+                if (book.author == null) putNull("author") else put("author", book.author)
+                put("fileName", book.fileName)
+                put("filePath", book.filePath)
+                if (book.coverPath == null) putNull("coverPath") else put("coverPath", book.coverPath)
+                put("totalPages", book.totalPages)
+                put("currentPage", book.currentPage)
+                if (book.milestones == null) putNull("milestones") else put("milestones", book.milestones)
+                if (book.dailyGoal == null) putNull("dailyGoal") else put("dailyGoal", book.dailyGoal)
+                if (book.extras == null) putNull("extras") else put("extras", book.extras)
+                if (book.finishedAt == null) putNull("finishedAt") else put("finishedAt", book.finishedAt)
+                put("readCount", book.readCount)
+                put("createdAt", book.createdAt)
+                if (book.lastReadAt == null) putNull("lastReadAt") else put("lastReadAt", book.lastReadAt)
+                put("origin", book.origin)
+                if (book.fileHash == null) putNull("fileHash") else put("fileHash", book.fileHash)
+                if (book.fileBytes == null) putNull("fileBytes") else put("fileBytes", book.fileBytes)
+                if (book.fileMtime == null) putNull("fileMtime") else put("fileMtime", book.fileMtime)
+                if (book.fileMissingAt == null) putNull("fileMissingAt") else put("fileMissingAt", book.fileMissingAt)
+            }
+            db.insertWithOnConflict("Book", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+
+            db.delete("ReadingSession", "bookId = ?", arrayOf(book.id))
+            book.sessions.forEachIndexed { index, session ->
+                val sessionValues = ContentValues().apply {
+                    put("id", "${book.id}-$index")
+                    put("bookId", book.id)
+                    put("pagesRead", session.pagesRead)
+                    put("minutes", session.minutes)
+                    put("date", session.date)
+                }
+                db.insertWithOnConflict("ReadingSession", null, sessionValues, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+
+            db.delete("Badge", "bookId = ?", arrayOf(book.id))
+            book.badge?.let { badge ->
+                val badgeValues = ContentValues().apply {
+                    put("id", badge.id?.takeIf { it.isNotBlank() } ?: "${book.id}-badge")
+                    put("bookId", book.id)
+                    put("tier", badge.tier)
+                    put("readings", badge.readings)
+                    put("earnedAt", badge.earnedAt ?: 0L)
+                    put("updatedAt", badge.updatedAt ?: badge.earnedAt ?: System.currentTimeMillis())
+                }
+                db.insertWithOnConflict("Badge", null, badgeValues, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun upsertSyncedVocab(entries: List<SyncedVocab>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            entries.forEach { entry ->
+                val values = ContentValues().apply {
+                    put("id", entry.id)
+                    put("word", entry.word)
+                    put("lang", entry.lang)
+                    put("short", entry.short)
+                    if (entry.bookId == null) putNull("bookId") else put("bookId", entry.bookId)
+                    put("bookTitle", entry.bookTitle)
+                    put("page", entry.page)
+                    put("createdAt", entry.createdAt)
+                }
+                db.insertWithOnConflict("Vocab", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
 }

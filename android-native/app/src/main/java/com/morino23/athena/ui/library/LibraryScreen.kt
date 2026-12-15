@@ -67,6 +67,7 @@ fun LibraryScreen(
     repository: BookRepository,
     onImport: (Uri) -> Unit,
     onOpen: (Book) -> Unit,
+    onSync: () -> Unit,
     onReminderSettings: () -> Unit,
     onErrorShown: () -> Unit,
 ) {
@@ -101,6 +102,7 @@ fun LibraryScreen(
                     LibraryHeader(
                         count = books.size,
                         onAdd = { launcher.launch(arrayOf("*/*")) },
+                        onSync = onSync,
                         onReminderSettings = onReminderSettings,
                     )
                 }
@@ -148,7 +150,12 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun LibraryHeader(count: Int, onAdd: () -> Unit, onReminderSettings: () -> Unit) {
+private fun LibraryHeader(
+    count: Int,
+    onAdd: () -> Unit,
+    onSync: () -> Unit,
+    onReminderSettings: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -169,16 +176,8 @@ private fun LibraryHeader(count: Int, onAdd: () -> Unit, onReminderSettings: () 
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                TextButton(onClick = onReminderSettings) {
-                    Text("Aviso", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                }
-                TextButton(onClick = onAdd) {
-                    Text("+  Agregar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                }
+            TextButton(onClick = onAdd) {
+                Text("+  Agregar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }
         Text(
@@ -191,6 +190,14 @@ private fun LibraryHeader(count: Int, onAdd: () -> Unit, onReminderSettings: () 
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            TextButton(onClick = onReminderSettings) {
+                Text("Aviso", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = onSync) {
+                Text("Traer del ordenador", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 

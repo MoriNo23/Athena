@@ -19,12 +19,15 @@ import androidx.core.content.ContextCompat
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.ReadingReminderStore
+import com.morino23.athena.data.ServerSync
+import com.morino23.athena.data.SyncStore
 import com.morino23.athena.notifications.ReadingNotifications
 import com.morino23.athena.ui.library.LibraryScreen
 import com.morino23.athena.ui.reader.EpubReaderScreen
 import com.morino23.athena.ui.reader.PdfReaderScreen
 import com.morino23.athena.ui.reminders.ReminderSettingsDialog
 import com.morino23.athena.ui.reminders.ReminderSetupDialog
+import com.morino23.athena.ui.sync.SyncDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,6 +38,7 @@ fun AthenaApp() {
     val appContext = context.applicationContext
     val repository = remember { BookRepository(appContext) }
     val reminderStore = remember { ReadingReminderStore(appContext) }
+    val syncStore = remember { SyncStore(appContext) }
     val scope = rememberCoroutineScope()
     var books by remember { mutableStateOf<List<Book>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -46,6 +50,7 @@ fun AthenaApp() {
     var promptDismissed by remember { mutableStateOf(reminderStore.promptDismissed) }
     var showReminderSetup by remember { mutableStateOf(false) }
     var showReminderSettings by remember { mutableStateOf(false) }
+    var showSyncDialog by remember { mutableStateOf(false) }
     var reminderError by remember { mutableStateOf<String?>(null) }
     var pendingActivation by remember { mutableStateOf<String?>(null) }
 
@@ -170,6 +175,7 @@ fun AthenaApp() {
                 }
             },
             onOpen = { book -> openBook = book },
+            onSync = { showSyncDialog = true },
             onReminderSettings = {
                 reminderError = null
                 showReminderSettings = true
@@ -193,6 +199,21 @@ fun AthenaApp() {
                 },
                 onSave = { time -> activateReminder(time) },
                 onDisable = { disableReminder() },
+            )
+        }
+        if (showSyncDialog) {
+            SyncDialog(
+                initialUrl = syncStore.baseUrl.orEmpty(),
+                initialToken = syncStore.token.orEmpty(),
+                onDismiss = {
+                    showSyncDialog = false
+                    refresh()
+                },
+                onSync = { url, token ->
+                    syncStore.baseUrl = url.trim()
+                    syncStore.token = token.trim()
+                    ServerSync(appContext).pull(url, token)
+                },
             )
         }
     }
