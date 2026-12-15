@@ -40,6 +40,7 @@ import com.morino23.athena.data.PdfOcrExtractor
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.rememberReaderFontFamily
+import com.morino23.athena.ui.teleprompter.PdfTeleprompterScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -77,6 +78,7 @@ fun PdfReaderScreen(
     var finished by remember(book.id) {
         mutableStateOf(ReadingStats.isBookFinished(book.finishedAt, book.badgeTier))
     }
+    var teleprompterOpen by remember(book.id) { mutableStateOf(false) }
     var finishing by remember(book.id) { mutableStateOf(false) }
     var finishMessage by remember(book.id) { mutableStateOf<String?>(null) }
 
@@ -180,6 +182,20 @@ fun PdfReaderScreen(
         }
     }
 
+    if (teleprompterOpen) {
+        PdfTeleprompterScreen(
+            book = book,
+            repository = repository,
+            initialPage = page,
+            coverFile = repository.coverFile(book),
+            onClose = { finalPage ->
+                page = finalPage.coerceIn(1, pageCount)
+                teleprompterOpen = false
+            },
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -192,6 +208,7 @@ fun PdfReaderScreen(
             onBack = onBack,
             onOcr = { showText = !showText },
             ocrLabel = if (showText) t("reader.imageMode") else t("reader.textMode"),
+            onTeleprompter = { teleprompterOpen = true },
         )
         Box(
             modifier = Modifier

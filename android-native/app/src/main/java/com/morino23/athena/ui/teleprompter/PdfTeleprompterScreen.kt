@@ -1,0 +1,402 @@
+package com.morino23.athena.ui.teleprompter
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.morino23.athena.core.BlockKind
+import com.morino23.athena.core.TeleprompterTiming
+import com.morino23.athena.data.AppSettingsStore
+import com.morino23.athena.data.Book
+import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.PdfOcrCache
+import com.morino23.athena.data.PdfOcrExtractor
+import com.morino23.athena.data.PdfPageRenderer
+import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.ui.reader.ReaderTopBar
+import com.morino23.athena.ui.theme.LocalReaderColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@Composable
+fun PdfTeleprompterScreen(
+    book: Book,
+    repository: BookRepository,
+    initialPage: Int,
+    coverFile: File? = null,
+    onClose: (Int) -> Unit,
+) {
+    val t = LocalText.current
+    val colors = LocalReaderColors.current
+    val accent = MaterialTheme.colorScheme.primary
+    val context = LocalContext.current
+    val settingsStore = remember { AppSettingsStore(context.applicationContext) }
+    val cache = remember { PdfOcrCache(context.applicationContext) }
+    val extractor = remember { PdfOcrExtractor() }
+    var renderer by remember(book.id) { mutableStateOf<PdfPageRenderer?>(null) }
+    var openError by remember(book.id) { mutableStateOf<String?>(null) }
+    val pageCount = book.totalPages.coerceAtLeast(1)
+    var pageIdx by remember(book.id) { mutableStateOf(initialPage.coerceIn(1, pageCount)) }
+    val pageBlocks = remember { mutableStateMapOf<Int, List<TeleprompterTiming.TeleprompterBlock>>() }
+    var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var playing by remember { mutableStateOf(true) }
+    var wps by remember {
+        mutableStateOf(
+            settingsStore.teleprompterWps.coerceIn(
+                AppSettingsStore.MIN_WPS,
+                AppSettingsStore.MAX_WPS,
+            )
+        )
+    }
+    var fontScale by remember {
+        mutableStateOf(
+            settingsStore.teleprompterFontScale.coerceIn(
+                AppSettingsStore.MIN_FONT_SCALE,
+                AppSettingsStore.MAX_FONT_SCALE,
+            )
+        )
+    }
+    val auto = remember { settingsStore.teleprompterAuto }
+    val sound = remember { settingsStore.teleprompterSound }
+    val cardsBySentence = remember { settingsStore.teleprompterCardsBySentence }
+    val instant = remember { settingsStore.teleprompterInstant }
+    val guide = remember { settingsStore.teleprompterGuide }
+    val background = remember { settingsStore.teleprompterBackground }
+    val backgroundPath = remember { settingsStore.teleprompterBackgroundPath }
+    val backgroundFilter = remember { settingsStore.teleprompterBackgroundFilter }
+    val backgroundFile = remember(background, backgroundPath, coverFile) {
+        when (background) {
+            "portada" -> coverFile
+            "imagen" -> backgroundPath.takeIf { it.isNotBlank() }?.let { File(it) }
+            else -> null
+        }
+    }
+    val backgroundBitmap by produceState<Bitmap?>(initialValue = null, key1 = backgroundFile) {
+        value = withContext(Dispatchers.IO) {
+            backgroundFile?.takeIf { it.exists() }?.let { file ->
+                BitmapFactory.decodeFile(file.absolutePath)
+            }
+        }
+    }
+    var progress by remember { mutableStateOf(0) }
+    var finished by remember { mutableStateOf(false) }
+    var chromeVisible by remember { mutableStateOf(true) }
+    val viewRef = remember { mutableStateOf<TeleprompterView?>(null) }
+    val previousPage = remember(pageIdx, pageCount) { if (pageIdx > 1) pageIdx - 1 else null }
+    val nextPage = remember(pageIdx, pageCount) { if (pageIdx < pageCount) pageIdx + 1 else null }
+    val currentBlocks = pageBlocks[pageIdx]
+
+    fun goTo(target: Int?) {
+        if (target == null) return
+        pageIdx = target
+        finished = false
+        progress = 0
+        loadError = null
+    }
+
+    BackHandler { onClose(pageIdx) }
+    DisposableEffect(Unit) {
+        onDispose { viewRef.value?.release() }
+    }
+    val activeRenderer = renderer
+    DisposableEffect(activeRenderer) {
+        onDispose { activeRenderer?.close() }
+    }
+    DisposableEffect(extractor) {
+        onDispose { extractor.close() }
+    }
+
+    LaunchedEffect(book.id) {
+        runCatching { repository.openPdf(book) }
+            .onSuccess { renderer = it }
+            .onFailure { openError = it.message ?: t("reader.errorOpenPdf") }
+    }
+
+    LaunchedEffect(openError) {
+        if (openError != null) {
+            loading = false
+            loadError = openError
+        }
+    }
+
+    LaunchedEffect(activeRenderer, pageIdx) {
+        val currentRenderer = activeRenderer ?: return@LaunchedEffect
+        if (pageBlocks.containsKey(pageIdx)) {
+            loading = false
+            loadError = null
+            return@LaunchedEffect
+        }
+        loading = true
+        loadError = null
+        val result = runCatching {
+            val cached = withContext(Dispatchers.IO) { cache.read(book.id, pageIdx) }
+            val text = if (cached != null) {
+                cached
+            } else {
+                val bitmap = withContext(Dispatchers.IO) {
+                    currentRenderer.render(pageIdx - 1, 1400)
+                } ?: throw IOException(t("reader.errorRenderPage"))
+                val recognized = try {
+                    extractor.recognize(bitmap).text
+                } finally {
+                    bitmap.recycle()
+                }
+                withContext(Dispatchers.IO) { cache.write(book.id, pageIdx, recognized) }
+                recognized
+            }
+            text.split(Regex("\\n\\s*\\n"))
+                .map { it.replace(Regex("\\s+"), " ").trim() }
+                .filter { it.isNotEmpty() }
+                .map { TeleprompterTiming.TeleprompterBlock(BlockKind.P, it) }
+        }
+        loading = false
+        result.onSuccess { blocks -> pageBlocks[pageIdx] = blocks }
+            .onFailure { loadError = it.message ?: t("reader.ocrError") }
+    }
+
+    LaunchedEffect(pageIdx) { progress = 0 }
+    LaunchedEffect(instant, auto, finished, pageIdx, playing) {
+        if (instant && auto && finished && !playing && pageIdx < pageCount) {
+            delay(TeleprompterTiming.PAGE_TURN_MS)
+            pageIdx += 1
+            finished = false
+            playing = true
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+    ) {
+        val blocks = currentBlocks
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(color = accent)
+                    Text(t("reader.recognizingText"), color = colors.mutedInk, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            loadError != null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(loadError.orEmpty(), color = colors.ink, style = MaterialTheme.typography.bodyLarge)
+            }
+            blocks == null || blocks.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(t("reader.noTextFound"), color = colors.ink, style = MaterialTheme.typography.bodyLarge)
+            }
+            else -> AndroidView(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(top = if (chromeVisible) 52.dp else 0.dp),
+                factory = { viewContext ->
+                    TeleprompterView(viewContext).also { view ->
+                        viewRef.value = view
+                        view.setOnClickListener { chromeVisible = !chromeVisible }
+                    }
+                },
+                update = { view ->
+                    view.setColors(
+                        colors.background.toArgb(),
+                        colors.ink.toArgb(),
+                        colors.mutedInk.toArgb(),
+                        accent.toArgb(),
+                    )
+                    view.setWps(wps)
+                    view.setFontScale(fontScale)
+                    view.setPorFrase(cardsBySentence)
+                    view.setSound(sound)
+                    view.setInstant(instant)
+                    view.setGuideStyle(guide)
+                    view.setBackgroundFilter(backgroundFilter)
+                    view.setBackground(if (background == "tema") null else backgroundBitmap)
+                    view.setContent(pageIdx, blocks)
+                    view.onProgress = { pct -> if (pct != progress) progress = pct }
+                    view.onPageFinished = {
+                        val next = if (pageIdx < pageCount) pageIdx + 1 else null
+                        if (next != null && auto && !instant) {
+                            pageIdx = next
+                            finished = false
+                        } else {
+                            playing = false
+                            finished = true
+                        }
+                    }
+                    view.setPlaying(playing)
+                },
+                onRelease = { view -> view.release() },
+            )
+        }
+
+        if (chromeVisible) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.background.copy(alpha = 0.94f))
+                ) {
+                    ReaderTopBar(
+                        title = book.title,
+                        pageLabel = t("tp.pageLabel", "page" to pageIdx, "pages" to pageCount) +
+                            if (finished) t("tp.endOfBook") else "",
+                        onBack = { onClose(pageIdx) },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp),
+                    shadowElevation = 10.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth((progress / 100f).coerceIn(0f, 1f))
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(onClick = { goTo(previousPage) }, enabled = previousPage != null) {
+                                Text(t("tp.previousPage"), color = if (previousPage != null) colors.ink else colors.mutedInk.copy(alpha = 0.4f))
+                            }
+                            Button(
+                                onClick = { playing = !playing },
+                                enabled = !finished && !loading && !blocks.isNullOrEmpty(),
+                                shape = RoundedCornerShape(4.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            ) {
+                                Text(
+                                    if (playing) t("tp.pause") else t("tp.resume"),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            TextButton(onClick = { goTo(nextPage) }, enabled = nextPage != null) {
+                                Text(t("tp.nextPage"), color = if (nextPage != null) colors.ink else colors.mutedInk.copy(alpha = 0.4f))
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(t("tp.speed"), style = MaterialTheme.typography.labelMedium, color = colors.ink)
+                            Slider(
+                                value = wps,
+                                onValueChange = { value ->
+                                    wps = ((value * 10f).roundToInt() / 10f).coerceIn(0.8f, 4f)
+                                    settingsStore.teleprompterWps = wps
+                                },
+                                valueRange = 0.8f..4f,
+                                enabled = !instant,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                if (instant) {
+                                    t("tp.instantLabel")
+                                } else {
+                                    "${String.format(Locale.US, "%.1f", wps)} ${t("settings.wpsUnit")}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.ink,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(onClick = {
+                                fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f)
+                                settingsStore.teleprompterFontScale = fontScale
+                            }) {
+                                Text("A−", color = colors.ink, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text(
+                                t("tp.text", "n" to (fontScale * 100).roundToInt()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.mutedInk,
+                            )
+                            TextButton(onClick = {
+                                fontScale = (fontScale + 0.1f).coerceAtMost(1.6f)
+                                settingsStore.teleprompterFontScale = fontScale
+                            }) {
+                                Text("A+", color = colors.ink, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
