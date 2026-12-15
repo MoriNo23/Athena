@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -27,12 +31,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,6 +48,7 @@ import com.morino23.athena.core.EpubBlock
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.EpubDocument
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.ReaderBodyStyle
@@ -49,6 +56,7 @@ import com.morino23.athena.ui.theme.rememberReaderFontFamily
 import com.morino23.athena.ui.teleprompter.TeleprompterScreen
 import com.morino23.athena.i18n.LocalText
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 @Composable
 fun EpubReaderScreen(
@@ -58,6 +66,9 @@ fun EpubReaderScreen(
 ) {
     val t = LocalText.current
     val colors = LocalReaderColors.current
+    val context = LocalContext.current
+    val settingsStore = remember { AppSettingsStore(context.applicationContext) }
+    val continuous = remember { settingsStore.epubContinuous }
     var document by remember(book.id) { mutableStateOf<EpubDocument?>(null) }
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var page by remember(book.id) { mutableStateOf(book.currentPage.coerceAtLeast(1)) }
@@ -69,6 +80,7 @@ fun EpubReaderScreen(
     var finishing by remember(book.id) { mutableStateOf(false) }
     var finishMessage by remember(book.id) { mutableStateOf<String?>(null) }
     val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
 
     LaunchedEffect(book.id) {
         runCatching { repository.loadEpub(book) }
@@ -78,10 +90,10 @@ fun EpubReaderScreen(
             }
             .onFailure { error = it.message ?: t("reader.errorOpenEpub") }
     }
-    LaunchedEffect(document, page) {
+    LaunchedEffect(document, page, continuous) {
         if (document != null) {
             repository.saveProgress(book.id, page)
-            scrollState.scrollTo(0)
+            if (!continuous) scrollState.scrollTo(0)
         }
     }
 
@@ -116,6 +128,36 @@ fun EpubReaderScreen(
 
     val pages = document?.pages
     val total = pages?.size ?: book.totalPages
+    val continuousBlocks = remember(pages) {
+        buildList {
+            pages?.forEachIndexed { index, epubPage ->
+                epubPage.blocks.forEach { block -> add((index + 1) to block) }
+            }
+        }
+    }
+    val pageStartIndex = remember(pages) {
+        val count = pages?.size ?: 0
+        val starts = IntArray(count + 1)
+        var cursor = 0
+        pages?.forEachIndexed { index, epubPage ->
+            starts[index] = cursor
+            cursor += epubPage.blocks.size
+        }
+        if (count > 0) starts[count] = cursor
+        starts
+    }
+    LaunchedEffect(document, continuous, pages) {
+        if (document != null && continuous && pages != null && pages.isNotEmpty()) {
+            val targetPage = page.coerceIn(1, pages.size)
+            listState.scrollToItem(pageStartIndex.getOrElse(targetPage - 1) { 0 })
+            snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
+                val mapped = continuousBlocks.getOrNull(index)?.first
+                if (mapped != null && mapped != page) {
+                    page = mapped
+                }
+            }
+        }
+    }
     if (teleprompterOpen && pages != null) {
         TeleprompterScreen(
             title = book.title,
@@ -153,6 +195,20 @@ fun EpubReaderScreen(
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                     else -> {
+                        if (continuous && pages != null && continuousBlocks.isNotEmpty()) {
+                            SelectionContainer {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    items(continuousBlocks) { entry ->
+                                        BlockView(block = entry.second)
+                                    }
+                                }
+                            }
+                        } else {
                         val currentPage = pages?.getOrNull((page - 1).coerceAtLeast(0))
                         if (currentPage == null) {
                             ReaderMessage(t("reader.errorPageMissing"))
@@ -171,6 +227,7 @@ fun EpubReaderScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -204,8 +261,32 @@ fun EpubReaderScreen(
                 ReaderBottomBar(
                     page = page,
                     total = total,
-                    onPrev = { if (page > 1) page -= 1 },
-                    onNext = { if (page < total) page += 1 },
+                    onPrev = {
+                        if (page > 1) {
+                            if (continuous) {
+                                val target = page - 1
+                                scope.launch {
+                                    listState.scrollToItem(pageStartIndex.getOrElse(target - 1) { 0 })
+                                    page = target
+                                }
+                            } else {
+                                page -= 1
+                            }
+                        }
+                    },
+                    onNext = {
+                        if (page < total) {
+                            if (continuous) {
+                                val target = page + 1
+                                scope.launch {
+                                    listState.scrollToItem(pageStartIndex.getOrElse(target - 1) { 0 })
+                                    page = target
+                                }
+                            } else {
+                                page += 1
+                            }
+                        }
+                    },
                 )
             }
         }

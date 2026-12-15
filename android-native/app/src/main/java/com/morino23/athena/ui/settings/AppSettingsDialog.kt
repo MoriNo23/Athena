@@ -52,6 +52,7 @@ data class AppSettingsDraft(
     val backgroundFilter: Int,
     val dailyGoal: Int,
     val readerFont: String,
+    val epubContinuous: Boolean,
 )
 
 @Composable
@@ -71,6 +72,7 @@ fun AppSettingsDialog(
     initialBackgroundFilter: Int,
     initialDailyGoal: Int,
     initialReaderFont: String,
+    initialEpubContinuous: Boolean,
     onDismiss: () -> Unit,
     onSave: (AppSettingsDraft) -> Unit,
 ) {
@@ -93,6 +95,7 @@ fun AppSettingsDialog(
     var backgroundFilter by remember { mutableStateOf(initialBackgroundFilter) }
     var dailyGoal by remember { mutableStateOf(initialDailyGoal) }
     var readerFont by remember { mutableStateOf(initialReaderFont) }
+    var epubContinuous by remember { mutableStateOf(initialEpubContinuous) }
     var imageError by remember { mutableStateOf<String?>(null) }
     var importingImage by remember { mutableStateOf(false) }
 
@@ -248,6 +251,7 @@ fun AppSettingsDialog(
                     onValueChange = { dailyGoal = it.roundToInt().coerceIn(1, 500) },
                     valueRange = 5f..200f,
                 )
+                ToggleRow(t("settings.epubContinuous"), epubContinuous) { epubContinuous = it }
 
                 Text(
                     t("settings.guide"),
@@ -364,6 +368,7 @@ fun AppSettingsDialog(
                         backgroundFilter = backgroundFilter,
                         dailyGoal = dailyGoal,
                         readerFont = readerFont,
+                        epubContinuous = epubContinuous,
                     )
                 )
             }) {

@@ -39,6 +39,12 @@ class AppSettingsStore(context: Context) {
             prefs.edit().putString(KEY_READER_FONT, safe).apply()
         }
 
+    var epubContinuous: Boolean
+        get() = prefs.getBoolean(KEY_EPUB_CONTINUOUS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_EPUB_CONTINUOUS, value).apply()
+        }
+
     var teleprompterWps: Float
         get() = prefs.getFloat(KEY_WPS, DEFAULT_WPS)
         set(value) {
@@ -136,6 +142,7 @@ class AppSettingsStore(context: Context) {
         private const val KEY_THEME = "theme"
         private const val KEY_LANG = "language"
         private const val KEY_READER_FONT = "reader_font"
+        private const val KEY_EPUB_CONTINUOUS = "epub_continuous"
         private const val KEY_WPS = "teleprompter_wps"
         private const val KEY_FONT_SCALE = "teleprompter_font_scale"
         private const val KEY_DAILY_GOAL = "daily_goal"

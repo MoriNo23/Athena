@@ -263,6 +263,7 @@ fun AthenaApp(
                 initialBackgroundFilter = appSettingsStore.teleprompterBackgroundFilter,
                 initialDailyGoal = dailyGoal,
                 initialReaderFont = appSettingsStore.readerFont,
+                initialEpubContinuous = appSettingsStore.epubContinuous,
                 onDismiss = { showAppSettings = false },
                 onSave = { draft ->
                     appSettingsStore.lang = draft.lang
@@ -279,6 +280,7 @@ fun AthenaApp(
                     appSettingsStore.teleprompterBackgroundFilter = draft.backgroundFilter
                     appSettingsStore.dailyGoal = draft.dailyGoal
                     appSettingsStore.readerFont = draft.readerFont
+                    appSettingsStore.epubContinuous = draft.epubContinuous
                     dailyGoal = draft.dailyGoal
                     onThemeModeChange(draft.themeMode)
                     onLanguageChange(draft.lang)

@@ -373,6 +373,7 @@ class ServerSync(context: Context) {
         reading.put("streakReminderTime", reminderStore.reminderTime ?: JSONObject.NULL)
         reading.put("dailyGoal", appSettings.dailyGoal)
         reading.put("font", appSettings.readerFont)
+        reading.put("epubContinuous", appSettings.epubContinuous)
         settings.put("lang", appSettings.lang)
         val teleprompter = settings.optJSONObject("teleprompter") ?: JSONObject().also {
             settings.put("teleprompter", it)
@@ -576,6 +577,9 @@ class ServerSync(context: Context) {
             if (font == "literata" || font == "garamond" || font == "atkinson") {
                 appSettings.readerFont = font
             }
+        }
+        if (reading != null && reading.has("epubContinuous")) {
+            appSettings.epubContinuous = reading.optBoolean("epubContinuous", false)
         }
         val rawTime = if (reading == null || !reading.has("streakReminderTime") || reading.isNull("streakReminderTime")) {
             null
