@@ -96,6 +96,9 @@ fun TeleprompterScreen(
             )
         )
     }
+    val auto = remember { settingsStore.teleprompterAuto }
+    val sound = remember { settingsStore.teleprompterSound }
+    val cardsBySentence = remember { settingsStore.teleprompterCardsBySentence }
     var progress by remember { mutableStateOf(0) }
     var finished by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
@@ -136,11 +139,13 @@ fun TeleprompterScreen(
                 )
                 view.setWps(wps)
                 view.setFontScale(fontScale)
+                view.setPorFrase(cardsBySentence)
+                view.setSound(sound)
                 view.setContent(pageIdx, pageBlocks[pageIdx])
                 view.onProgress = { pct -> if (pct != progress) progress = pct }
                 view.onPageFinished = {
                     val next = findPage(pageBlocks, pageIdx + 1, 1)
-                    if (next != null) {
+                    if (next != null && auto) {
                         pageIdx = next
                         finished = false
                     } else {

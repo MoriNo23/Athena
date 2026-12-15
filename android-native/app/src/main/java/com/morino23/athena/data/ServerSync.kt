@@ -373,6 +373,9 @@ class ServerSync(context: Context) {
         }
         teleprompter.put("wps", appSettings.teleprompterWps.toDouble())
         teleprompter.put("fontScale", appSettings.teleprompterFontScale.toDouble())
+        teleprompter.put("auto", appSettings.teleprompterAuto)
+        teleprompter.put("sound", appSettings.teleprompterSound)
+        teleprompter.put("tarjetasPorFrase", appSettings.teleprompterCardsBySentence)
 
         val bodyJson = JSONObject().apply { put("settings", settings) }
         if (vocab.isNotEmpty()) {
@@ -436,6 +439,11 @@ class ServerSync(context: Context) {
             if (tp.has("fontScale") && !tp.isNull("fontScale")) {
                 val fontScale = tp.optDouble("fontScale")
                 if (!fontScale.isNaN()) appSettings.teleprompterFontScale = fontScale.toFloat()
+            }
+            if (tp.has("auto")) appSettings.teleprompterAuto = tp.optBoolean("auto", false)
+            if (tp.has("sound")) appSettings.teleprompterSound = tp.optBoolean("sound", true)
+            if (tp.has("tarjetasPorFrase")) {
+                appSettings.teleprompterCardsBySentence = tp.optBoolean("tarjetasPorFrase", true)
             }
         }
         val reading = settings.optJSONObject("reading")

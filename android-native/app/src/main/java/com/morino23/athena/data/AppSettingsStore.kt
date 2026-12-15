@@ -35,6 +35,24 @@ class AppSettingsStore(context: Context) {
             prefs.edit().putInt(KEY_DAILY_GOAL, value.coerceIn(1, 500)).apply()
         }
 
+    var teleprompterAuto: Boolean
+        get() = prefs.getBoolean(KEY_AUTO, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_AUTO, value).apply()
+        }
+
+    var teleprompterSound: Boolean
+        get() = prefs.getBoolean(KEY_SOUND, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SOUND, value).apply()
+        }
+
+    var teleprompterCardsBySentence: Boolean
+        get() = prefs.getBoolean(KEY_CARDS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_CARDS, value).apply()
+        }
+
     companion object {
         const val THEME_SYSTEM = "system"
         const val THEME_LIGHT = "light"
@@ -52,5 +70,8 @@ class AppSettingsStore(context: Context) {
         private const val KEY_WPS = "teleprompter_wps"
         private const val KEY_FONT_SCALE = "teleprompter_font_scale"
         private const val KEY_DAILY_GOAL = "daily_goal"
+        private const val KEY_AUTO = "teleprompter_auto"
+        private const val KEY_SOUND = "teleprompter_sound"
+        private const val KEY_CARDS = "teleprompter_cards"
     }
 }

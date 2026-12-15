@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.SystemClock
 import android.text.Layout
 import android.text.SpannableStringBuilder
@@ -75,6 +77,9 @@ class TeleprompterView(context: Context) : View(context) {
     private var finished = false
     private var wps = 2.5f
     private var fontScale = 1f
+    private var porFrase = true
+    private var sound = true
+    private var toneGenerator: ToneGenerator? = null
     private var nextActionAt = 0L
     private var lastFrame = 0L
     private var frameScheduled = false
@@ -153,10 +158,25 @@ class TeleprompterView(context: Context) : View(context) {
         }
     }
 
+    fun setPorFrase(value: Boolean) {
+        if (porFrase == value) return
+        porFrase = value
+        if (pendingBlocks.isNotEmpty() && builtWidth > 0) {
+            buildLayout()
+            scheduleFrame()
+        }
+    }
+
+    fun setSound(value: Boolean) {
+        sound = value
+    }
+
     fun release() {
         playing = false
         removeCallbacks(frameRunnable)
         frameScheduled = false
+        toneGenerator?.release()
+        toneGenerator = null
     }
 
     private fun beginPlayback() {
@@ -201,7 +221,7 @@ class TeleprompterView(context: Context) : View(context) {
             return
         }
         val bodyPx = 19f * scaledDensity * fontScale
-        val stream = TeleprompterTiming.buildStream(pendingBlocks, porFrase = false)
+        val stream = TeleprompterTiming.buildStream(pendingBlocks, porFrase = porFrase)
         val sb = SpannableStringBuilder()
         val endByCursor = IntArray(stream.steps.size + 1)
         val headingEnds = mutableMapOf<Int, Int>()
@@ -325,6 +345,8 @@ class TeleprompterView(context: Context) : View(context) {
             nextActionAt = now + max(1L, wait.roundToLong())
         } else {
             cursor += 1
+            val stepChar = s.steps.getOrNull(cursor - 1)?.char
+            if (sound && stepChar != null && !stepChar.isBlank()) tick()
             if (cursor >= s.steps.size) {
                 nextActionAt = now + 40L
             } else {
@@ -340,6 +362,15 @@ class TeleprompterView(context: Context) : View(context) {
         nextActionAt = 0L
         onProgress?.invoke(100)
         onPageFinished?.invoke()
+    }
+
+    private fun tick() {
+        runCatching {
+            val generator = toneGenerator ?: ToneGenerator(AudioManager.STREAM_MUSIC, 30).also {
+                toneGenerator = it
+            }
+            generator.startTone(ToneGenerator.TONE_PROP_BEEP, 12)
+        }
     }
 
     private fun notifyProgress() {
@@ -404,5 +435,7 @@ class TeleprompterView(context: Context) : View(context) {
         super.onDetachedFromWindow()
         removeCallbacks(frameRunnable)
         frameScheduled = false
+        toneGenerator?.release()
+        toneGenerator = null
     }
 }
