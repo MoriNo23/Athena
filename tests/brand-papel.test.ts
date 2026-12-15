@@ -1,11 +1,11 @@
 /**
- * Marca y papel (change marca-portico).
+ * Athena brand and paper surfaces.
  *
- * El pórtico de Athena vive en cuatro sitios y los cuatro tienen que seguir
- * siendo el MISMO dibujo: el SVG del README, el componente de React, el
- * favicon y el icono del APK. Un cambio de coordenadas en uno solo no rompe
- * el build — simplemente la marca se parte en dos dibujos distintos, y eso
- * solo se nota mirando. Estos tests lo notan sin mirar.
+ * The mark is a book under a classical pediment ("el pórtico del libro"):
+ * a rounded pediment, two gently bowed pages and a slender terracotta ribbon
+ * on a 108-unit grid. The same geometry has to
+ * exist in the SVG assets, the React component and both Android vector icons;
+ * a change in only one place silently splits the brand in two.
  */
 import { describe, test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -14,85 +14,109 @@ import { dirname, join } from "node:path";
 const RAIZ = dirname(import.meta.dir);
 const leer = (rel: string) => readFileSync(join(RAIZ, rel), "utf8");
 
-/** coordenadas del SVG de marca, normalizadas a "x,y" sin decimales */
-function puntos(svg: string, etiqueta: string): string[] {
-  const m = svg.match(new RegExp(`points="${etiqueta}"`));
-  return m ? [m[0]] : [];
-}
-
-describe("marca · el pórtico es un solo dibujo en todas partes", () => {
-  const icono = leer("public/brand/athena-icon.svg");
+describe("brand · the book-portico is one drawing everywhere", () => {
+  const icon = leer("public/brand/athena-icon.svg");
   const wordmark = leer("public/brand/athena-wordmark.svg");
-  const react = leer("src/components/brand/AthenaPortico.tsx");
+  const react = leer("src/components/brand/AthenaMark.tsx");
   const vector = leer("android/app/src/main/res/drawable/ic_launcher_foreground.xml");
+  const nativeVector = leer("android-native/app/src/main/res/drawable/ic_launcher_foreground.xml");
 
-  test("el frontón es la misma geometría (120,20 200,68 40,68)", () => {
-    for (const [nombre, texto] of [
-      ["athena-icon.svg", icono],
+  const sharedPieces = [
+    "M54 19.5 C55 19.5 56 20 56.8 20.7",
+    "M54 30.4 C54.8 30.4 55.5 30.7 56.1 31.3",
+    "M51 56.5 C44 53.5 33 51 23 50.2",
+    "M57 56.5 C64 53.5 75 51 85 50.2",
+    "M51.6 56.5 C52.9 56.1 55.1 56.1 56.4 56.5",
+  ];
+
+  test("SVG, React and Android vectors share the book-portico geometry", () => {
+    for (const [name, source] of [
+      ["athena-icon.svg", icon],
       ["athena-wordmark.svg", wordmark],
-      ["AthenaPortico.tsx", react],
+      ["AthenaMark.tsx", react],
+      ["android foreground", vector],
+      ["android-native foreground", nativeVector],
     ] as const) {
-      expect(`${nombre}:${puntos(texto, "120,20 200,68 40,68").length}`).toBe(`${nombre}:1`);
+      for (const piece of sharedPieces) {
+        expect(`${name}:${source.includes(piece)}`).toBe(`${name}:true`);
+      }
     }
   });
 
-  test("el icono del APK usa la misma paleta de la casa", () => {
-    // bronce, oro y mármol; nada del azul/naranja del mock
-    for (const color of ["#B58A3A", "#E0A94E", "#F1EEE6"]) {
-      expect(icono.toUpperCase()).toContain(color.toUpperCase());
-      expect(vector.toUpperCase()).toContain(color.toUpperCase());
+  test("brand palette: ink, marble and terracotta replace bronze and gold", () => {
+    for (const source of [icon, wordmark]) {
+      expect(source.toUpperCase()).toContain("#17130F");
+      expect(source.toUpperCase()).toContain("#F3F0E8");
+      expect(source.toUpperCase()).toContain("#DC5A3A");
     }
-    expect(vector.toUpperCase()).not.toContain("#0044FF");
-    expect(vector.toUpperCase()).not.toContain("#FF5500");
+    for (const source of [icon, wordmark, vector, nativeVector]) {
+      expect(source.toUpperCase()).not.toContain("#B58A3A");
+      expect(source.toUpperCase()).not.toContain("#E0A94E");
+      expect(source.toUpperCase()).not.toContain("#F1EEE6");
+    }
+    expect(vector.toUpperCase()).toContain("#F3F0E8");
+    expect(vector.toUpperCase()).toContain("#DC5A3A");
   });
 
-  test("el wordmark no depende de fuentes: va hecho con trazos", () => {
-    // <text> tomaría la fuente que tenga el visor (GitHub incluido) y el
-    // logotipo cambiaría de forma en cada máquina.
-    // se mira el marcado, no los comentarios (que sí nombran el elemento)
-    const marcado = wordmark.replace(/<!--[\s\S]*?-->/g, "");
-    expect(marcado).not.toContain("<text");
-    expect(wordmark).toContain("prefers-color-scheme: dark");
+  test("the wordmark is outlined paths on a self-contained ink plate", () => {
+    expect(wordmark).not.toContain("<text");
+    expect(wordmark).toContain('aria-label="ATHENA"');
+    expect(wordmark).toContain('fill="#17130F"');
+    expect(wordmark).not.toContain("@media");
   });
 
-  test("el fondo del icono adaptativo ya no es el blanco de plantilla", () => {
-    const bg = leer("android/app/src/main/res/values/ic_launcher_background.xml");
-    const valor = bg.match(/<color name="ic_launcher_background">(#[0-9A-Fa-f]{6})<\/color>/);
-    expect(valor).not.toBeNull();
-    expect(valor![1].toLowerCase()).toBe("#211d16");
-  });
-
-  test("el favicon es el sello de trazos, no el dibujo detallado", () => {
+  test("the favicon is the simplified book-portico tile", () => {
     const favicon = leer("public/athena-seal.svg");
-    // a 16 px el pórtico completo solo deja manchas: el favicon usa 7 trazos
-    expect(favicon).toContain('stroke="#E0A94E"');
-    expect(favicon).not.toContain("<polygon");
+    expect(favicon).toContain('viewBox="0 0 64 64"');
+    expect(favicon.toUpperCase()).toContain("#17130F");
+    expect(favicon.toUpperCase()).toContain("#F3F0E8");
+    expect(favicon.toUpperCase()).toContain("#DC5A3A");
+    expect(favicon).toContain('fill-rule="evenodd"');
+    expect(favicon).not.toContain("<text");
+  });
+
+  test("the adaptive icon background is brand ink in both Android projects", () => {
+    for (const file of [
+      "android/app/src/main/res/values/ic_launcher_background.xml",
+      "android-native/app/src/main/res/values/ic_launcher_background.xml",
+    ]) {
+      const bg = leer(file);
+      const value = bg.match(/<color name="ic_launcher_background">(#[0-9A-Fa-f]{6})<\/color>/);
+      expect(value).not.toBeNull();
+      expect(value![1].toUpperCase()).toBe("#17130F");
+    }
+  });
+
+  test("both apps render the mark through the same React component", () => {
+    expect(leer("src/components/library/LibraryView.tsx")).toContain("AthenaMark");
+    expect(leer("src/components/auth/LoginForm.tsx")).toContain("AthenaMark");
+    expect(leer("src/components/library/LibraryView.tsx")).not.toContain("AthenaPortico");
   });
 });
 
-describe("papel · las texturas viven en CSS, no en imágenes", () => {
+describe("paper · the textures live in CSS, not images", () => {
   const css = leer("src/styles/globals.css");
 
-  test("cuaderno (biblioteca) y pergamino (lector) existen y son CSS puro", () => {
+  test("notebook (library) and parchment (reader) exist as pure CSS", () => {
     expect(css).toContain(".papel-cuaderno::before");
     expect(css).toContain(".papel-pergamino::before");
-    // ni una URL: cero peso en el APK y cero peticiones
-    const bloque = css.slice(css.indexOf(".papel-cuaderno"), css.indexOf(".papel-ficha"));
-    expect(bloque).not.toContain("url(");
+    // Not a single URL: no weight in the APK and no extra requests.
+    const block = css.slice(css.indexOf(".papel-cuaderno"), css.indexOf(".papel-ficha"));
+    expect(block).not.toContain("url(");
   });
 
-  test("la textura nunca atrapa el puntero ni se pinta encima del texto", () => {
-    for (const clase of [".papel-cuaderno::before", ".papel-pergamino::before"]) {
-      const ini = css.indexOf(clase);
-      const bloque = css.slice(ini, css.indexOf("}", ini));
-      expect(bloque).toContain("pointer-events: none");
-      expect(bloque).toContain("z-index: -1");
+  test("the texture never captures the pointer or paints above text", () => {
+    for (const className of [".papel-cuaderno::before", ".papel-pergamino::before"]) {
+      const start = css.indexOf(className);
+      const block = css.slice(start, css.indexOf("}", start));
+      expect(block).toContain("pointer-events: none");
+      expect(block).toContain("z-index: -1");
     }
   });
 
-  test("están cableadas donde toca", () => {
-    expect(leer("src/components/library/LibraryView.tsx")).toContain("papel-cuaderno");
-    expect(leer("src/components/library/BookCard.tsx")).toContain("papel-ficha");
+  test("the editorial surfaces are wired where they belong", () => {
+    expect(leer("src/components/library/LibraryView.tsx")).toContain("editorial-page");
+    expect(leer("src/components/library/BookCard.tsx")).toContain("book-row");
     expect(leer("src/components/reader/ReaderStage.tsx")).toContain("papel-pergamino");
   });
 });

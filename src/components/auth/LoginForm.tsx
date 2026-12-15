@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
-import { AthenaPortico } from "@/components/brand/AthenaPortico";
+import { AthenaMark } from "@/components/brand/AthenaMark";
 
 /**
  * Formulario de la puerta real /login (era LockGate del change auth-api):
@@ -39,41 +39,61 @@ export function LoginForm({ destino }: { destino: string }) {
   };
 
   return (
-    <main className="h-dvh grid place-items-center px-6">
-      <div className="brutal-flat bg-card/40 px-6 py-14 text-center animate-fade-up w-full max-w-md">
-        <AthenaPortico className="mx-auto mb-3 h-16 w-auto text-primary" />
-        <p className="font-display text-3xl font-medium tracking-tight">Athena</p>
-        <h2 className="font-display text-2xl font-medium mt-4">{t("lib.lockTitle")}</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
-          {t("lib.lockBody")}
-        </p>
-        <form
-          className="mx-auto mt-5 flex max-w-sm items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!loading) entrar();
-          }}
-        >
-          <Input
-            id="login-password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={t("lib.lockPlaceholder")}
-            autoFocus
-            aria-invalid={!!error}
-            aria-describedby={error ? "login-error" : undefined}
-          />
-          <Button type="submit" disabled={loading || !password}>
-            {t("lib.lockButton")}
-          </Button>
-        </form>
-        {error && (
-          <p id="login-error" role="alert" className="mt-3 text-sm text-destructive">
-            {error}
+    <main className="editorial-login">
+      <section className="flex min-h-0 flex-col justify-between p-6 sm:p-10 lg:p-14">
+        <div className="flex items-center gap-3">
+          <AthenaMark className="h-8 w-8 shrink-0 text-foreground" />
+          <span className="editorial-label">Athena</span>
+        </div>
+
+        <div className="max-w-md py-10">
+          <h1 className="editorial-title !text-[clamp(3.5rem,7vw,6.5rem)]">{t("lib.lockTitle")}</h1>
+          <p className="mt-6 max-w-sm font-serif-editorial text-lg leading-snug text-muted-foreground">
+            {t("lib.lockBody")}
           </p>
-        )}
-      </div>
+          <form
+            className="mt-8 flex max-w-sm flex-col gap-3 sm:flex-row sm:items-stretch"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!loading) entrar();
+            }}
+          >
+            <Input
+              id="login-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={t("lib.lockPlaceholder")}
+              autoFocus
+              aria-invalid={!!error}
+              aria-describedby={error ? "login-error" : undefined}
+              className="h-11 flex-1"
+            />
+            <Button type="submit" className="h-11 px-6" disabled={loading || !password}>
+              {t("lib.lockButton")}
+            </Button>
+          </form>
+          {error && (
+            <p id="login-error" role="alert" className="mt-4 border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <p className="editorial-meta text-muted-foreground">
+          ATHENA / LOCAL-FIRST READING
+        </p>
+      </section>
+
+      <figure className="editorial-photo relative hidden min-h-0 overflow-hidden lg:block">
+        <img
+          src="/editorial/athena-bust.jpg"
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover object-[50%_22%]"
+          loading="eager"
+          decoding="async"
+        />
+      </figure>
     </main>
   );
 }

@@ -98,22 +98,6 @@ function pagePct(lit: number, offsets: number[]): number {
   return Math.min(100, Math.max(0, ((lit - from) / len) * 100));
 }
 
-/** el flujo llegó al final del libro (última página del libro ya encendida) */
-function isAtEnd(
-  bookDone: boolean,
-  win: StreamWindow | null,
-  lit: number,
-  totalChars: number,
-  numPages: number
-): boolean {
-  if (bookDone) return true;
-  if (!win) return false;
-  const last = win.start + win.pages.length - 1;
-  // hueco de carga: la siguiente aún no entró en la ventana pero existe
-  if (win.pages[win.pages.length - 1] == null && last < numPages) return false;
-  return lit >= totalChars && totalChars > 0 && last >= numPages;
-}
-
 /** etiqueta del botón de avance según el estado de la reproducción */
 function nextLabelFor(atEnd: boolean, pageDone: boolean, t: (k: string) => string): string {
   if (atEnd) return t("tp.end");
@@ -317,6 +301,39 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
     stageViewAnchor,
   } = tpWin;
 
+  // ---------- progreso y estado de inicio imperativos ----------
+  // El motor publica cada encendido por callback, sin setState por letra:
+  // React solo se re-renderiza en transiciones reales (pausa, fin de página,
+  // botón prev habilitado/deshabilitado). El ancho de la barra se actualiza
+  // con transform (compositor) y aria-valuenow cuando cambia el entero.
+  const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const progressCtxRef = useRef<{ win: StreamWindow | null; pageOffsets: number[] }>({
+    win: null,
+    pageOffsets: [],
+  });
+  progressCtxRef.current = { win, pageOffsets };
+  const lastPctRef = useRef(-1);
+  const atStartRef = useRef(true);
+  const [atStart, setAtStart] = useState(true);
+  const publishLit = useCallback((lit: number) => {
+    const ctx = progressCtxRef.current;
+    const pct = pagePct(lit, ctx.pageOffsets);
+    const rounded = Math.round(pct);
+    if (rounded !== lastPctRef.current) {
+      lastPctRef.current = rounded;
+      if (progressFillRef.current) {
+        progressFillRef.current.style.transform = `scaleX(${pct / 100})`;
+      }
+      progressBarRef.current?.setAttribute("aria-valuenow", String(rounded));
+    }
+    const nextAtStart = !ctx.win || (ctx.win.start <= 1 && lit <= 0);
+    if (atStartRef.current !== nextAtStart) {
+      atStartRef.current = nextAtStart;
+      setAtStart(nextAtStart);
+    }
+  }, []);
+
   // El cruce de página virtual NO es un evento (teleprompter-cruce-sin-evento):
   // la página nueva se AÑADE debajo de la columna y el texto leído permanece
   // encima hasta que el scroll lo saca de vista; la poda frontal ocurre fuera
@@ -348,9 +365,11 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
     plainHeadings: tpSet.headingStyle === "texto",
     wps: wps,
     tick: tpTick,
+    sweep: tpSet.guideStyle === "barrido",
+    onLit: publishLit,
   });
 
-  const { lit, playing, setPlaying, pageDone, bookDone, forward, rewindOne, stepForward, goToNextPage, goToPrevPage } = player;
+  const { playing, setPlaying, pageDone, bookDone, forward, rewindOne, stepForward, goToNextPage, goToPrevPage } = player;
 
   // ---------- aviso de descanso (change teleprompter-descanso-lectura) ----------
   // Lectura sostenida en pantalla se degrada: atención en piloto automático,
@@ -538,9 +557,8 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
   }, [forward, rewindOne, stepForward, goToNextPage, goToPrevPage, onClose, pageDone, bookDone, changeFont, toggleFullscreen, setPlaying, scrollRef, cancelViewAnim, descansoTerminar]);
 
   const stale = isStaleWindow(win, pageNum);
-  const atEnd = isAtEnd(bookDone, win, lit, totalChars, numPages);
+  const atEnd = bookDone;
   const nextLabel = nextLabelFor(atEnd, pageDone, t);
-  const pct = pagePct(lit, pageOffsets);
 
   const tpGhostEntries = useMemo<ShortcutGhostEntry[]>(
     () => [
@@ -857,14 +875,15 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
       {/* Progreso de la página (auto-ocultable) */}
       <div className="tp-chrome tp-progress absolute inset-x-0 z-20 px-5">
         <div
+          ref={progressBarRef}
           className="h-1 w-full overflow-hidden rounded-full bg-foreground/10"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(pct)}
+          aria-valuenow={0}
           data-testid="tp-progress"
         >
-          <div className="tp-progress-fill h-full rounded-full" style={{ width: `${pct}%` }} />
+          <div ref={progressFillRef} className="tp-progress-fill h-full rounded-full" />
         </div>
       </div>
 
@@ -1007,7 +1026,7 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
           size="icon"
           className="h-11 w-11 sm:h-9 sm:w-9"
           onClick={rewindOne}
-          disabled={!win || (win.start <= 1 && lit <= 0)}
+          disabled={!win || atStart}
           aria-label={t("tp.rewind")}
           data-testid="tp-prev"
         >

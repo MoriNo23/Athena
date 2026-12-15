@@ -21,6 +21,8 @@ export default tseslint.config(
       "release/**",
       "build/**",
       "android/**",
+      "android-native/**",
+      ".apk-tmp/**",
       "public/**",
       "db/**",
       "scripts/**",
@@ -53,4 +55,3 @@ export default tseslint.config(
     },
   }
 );
-

@@ -19,16 +19,16 @@ import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/hooks/use-toast";
 import {
   cancelStreakReminder,
-  ensureStreakReminder,
   isStreakReminderNative,
   requestReminderPermission,
+  syncReadingNotifications,
 } from "@/lib/streak-reminder";
 import {
   browserNotifySupported,
   fireBrowserNotify,
   requestBrowserNotify,
 } from "@/lib/browser-notify";
-import { computeStreakState, dayKey, groupSessionsByDay } from "@/core/reading";
+import { computeStreakState, groupSessionsByDay } from "@/core/reading";
 import {
   BookDTO,
   FilterPreset,
@@ -96,9 +96,10 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
     try {
       const res = await fetch("/api/books", { cache: "no-store" });
       const data = await res.json();
-      const dayMap = groupSessionsByDay((data.books ?? []).flatMap((b: { sessions: never[] }) => b.sessions));
+      const books = data.books ?? [];
+      const dayMap = groupSessionsByDay(books.flatMap((b: { sessions: never[] }) => b.sessions));
       const st = computeStreakState(dayMap);
-      await ensureStreakReminder(st.streak, dayMap.has(dayKey(new Date())));
+      await syncReadingNotifications({ streak: st.streak, books });
     } catch {
       /* sin red: la biblioteca reprograma al montar */
     }
@@ -502,6 +503,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">{t("config.reminderHint")}</p>
+                  <p className="text-xs text-muted-foreground">{t("config.followUpHint")}</p>
                 </>
               ) : (
                 <>

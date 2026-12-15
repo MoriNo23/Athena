@@ -17,14 +17,12 @@ import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { useSettings } from "@/lib/settings";
 import {
-  DEFAULT_REMINDER_TIME,
-  dismissReminderPrompt,
-  ensureStreakReminder,
   isStreakReminderNative,
   reminderPromptDismissed,
-  requestReminderPermission,
   shouldShowReminderPrompt,
+  syncReadingNotifications,
 } from "@/lib/streak-reminder";
+import { ReminderSetupDialog } from "@/components/library/ReminderSetupDialog";
 import { useI18n } from "@/lib/i18n";
 import { setBackHandler } from "@/lib/back-handler";
 import { HeroMenu } from "@/components/library/HeroMenu";
@@ -40,7 +38,6 @@ import { useBookUpload } from "@/hooks/use-book-upload";
 import { useBookActions } from "@/hooks/use-book-actions";
 import { formatMinutes } from "@/core/reading";
 import {
-  Bell,
   Clock3,
   Flame,
   FolderOpen,
@@ -52,10 +49,9 @@ import {
   Target,
   Trophy,
   UploadCloud,
-  X,
 } from "lucide-react";
 import type { BookDTO } from "@/core/types";
-import { AthenaSello } from "@/components/brand/AthenaPortico";
+import { AthenaMark } from "@/components/brand/AthenaMark";
 
 export type { BookWithSessions } from "@/hooks/use-library-books";
 import type { BookWithSessions } from "@/hooks/use-library-books";
@@ -69,7 +65,8 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   const rail = useSettings((s) => s.rail);
   const dailyGoal = useSettings((s) => s.reading.dailyGoal);
   const setReading = useSettings((s) => s.setReading);
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const hydrated = useSettings((s) => s.hydrated);
 
   const { books, fetchBooks, updateBook, stats, failed } = useLibraryBooks();
 
@@ -121,34 +118,39 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [books]);
 
-  // Aviso de racha (Android): reprograma o cancela según el día de hoy.
-  // Depende también de la hora guardada: al hidratar desde el fichero el
-  // ajuste llega tarde y sin esta dependencia el aviso nunca se programaba.
+  // Local reading notifications (Android): the chosen daily reminder plus the
+  // automatic daily follow-up of books in progress. Reconcile whenever the
+  // library, language or reminder time changes.
   const reminderTime = useSettings((s) => s.reading.streakReminderTime);
   useEffect(() => {
-    void ensureStreakReminder(stats.streak, stats.readToday);
-  }, [stats.streak, stats.readToday, reminderTime]);
+    if (!hydrated || books === null) return;
+    void syncReadingNotifications({ streak: stats.streak, books });
+  }, [hydrated, books, stats.streak, reminderTime, lang]);
 
-  // Tarjeta «avísame» (solo APK): el permiso se pide al pulsarla, nunca al
-  // arrancar. Al dar permiso se fija la hora propuesta y el efecto de
-  // arriba programa el aviso; la hora se cambia luego en los ajustes.
+  // A permission or setting changed outside the app does not remount the
+  // library; reconcile once more whenever the app comes back to the front.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || !hydrated || books === null) return;
+      void syncReadingNotifications({ streak: stats.streak, books });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [hydrated, books, stats.streak, lang]);
+
+  // First-run reminder dialog (APK only): asks for the daily hour once, and
+  // only requests the OS notification permission when the user taps activate.
   const [reminderPromptDismissedState, setReminderPromptDismissedState] = useState(() =>
     reminderPromptDismissed(),
   );
-  const showReminderPrompt = shouldShowReminderPrompt({
-    native: isStreakReminderNative(),
-    streak: stats.streak,
-    reminderTime,
-    dismissed: reminderPromptDismissedState,
-  });
-  const activarAvisoRacha = async () => {
-    const ok = await requestReminderPermission();
-    if (!ok) {
-      toast({ title: t("config.reminderDenied"), variant: "destructive" });
-      return;
-    }
-    setReading({ streakReminderTime: DEFAULT_REMINDER_TIME });
-  };
+  const showReminderSetup =
+    hydrated &&
+    books !== null &&
+    shouldShowReminderPrompt({
+      native: isStreakReminderNative(),
+      reminderTime,
+      dismissed: reminderPromptDismissedState,
+    });
 
   const {
     dragOver,
@@ -349,33 +351,60 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   };
 
   return (
-    <div className="papel-cuaderno chrome-safe-top mx-auto w-full max-w-6xl px-4 py-5 sm:px-8 sm:py-8">
-      {/* ---- Hero de Atenea ---- */}
-      {/* Móvil: identidad a todo lo ancho (sello menor, subtítulo a 2 líneas)
-          y las acciones vuelan a su propia fila; en el hero ya no hay icono
-          destructivo a 24px de la CTA principal (vive en el menú «⋯»). */}
-      <header className="athena-hero mb-5 animate-fade-up px-5 py-6 sm:mb-8 sm:px-8 sm:py-7">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          <div className="flex min-w-56 flex-1 items-center gap-4 sm:gap-5">
-            <AthenaSello className="seal-glow h-12 w-12 shrink-0 text-primary sm:h-16 sm:w-16" />
-            <div className="min-w-0">
-              <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">Athena</h1>
-              <p className="mt-1 max-w-xl text-sm text-muted-foreground line-clamp-2 sm:line-clamp-none">
-                {t("lib.heroSubtitle")}
-              </p>
-            </div>
+    <div className="editorial-page chrome-safe-top">
+      {/* Editorial masthead: typographic page on the left, classical plate
+          on the right. Actions stay in the top rail on every breakpoint. */}
+      <header className="editorial-masthead">
+        <div className="editorial-topbar flex-wrap gap-x-3 gap-y-3">
+          <div className="order-1 mr-auto flex items-center gap-3">
+            <AthenaMark className="h-8 w-8 shrink-0 text-foreground" />
+            <span className="editorial-label">Athena</span>
+            <span className="editorial-meta hidden text-muted-foreground sm:inline">
+              / {t("lib.yourBooks")}
+            </span>
           </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <div className="order-3 flex w-full items-center gap-2 sm:order-2 sm:w-auto">
+            <Button size="sm" variant="outline" className="flex-1 gap-2 sm:flex-none" onClick={() => void abrirCarpeta()} data-testid="lib-carpeta">
+              <FolderOpen className="h-4 w-4" /> {t("lib.folder")}
+            </Button>
+            <Button size="sm" className="flex-1 gap-2 sm:flex-none" onClick={() => fileInputRef.current?.click()}>
+              <Plus className="h-4 w-4" /> {t("lib.addBook")}
+            </Button>
+          </div>
+          <div className="order-2 flex items-center gap-1 sm:order-3">
             <LanguageMenu compact />
             <ThemeToggle />
-            <Button size="lg" variant="outline" className="gap-2" onClick={() => void abrirCarpeta()} data-testid="lib-carpeta">
-              <FolderOpen className="h-5 w-5" /> {t("lib.folder")}
-            </Button>
-            <Button size="lg" className="gap-2" onClick={() => fileInputRef.current?.click()}>
-              <Plus className="h-5 w-5" /> {t("lib.addBook")}
-            </Button>
             <HeroMenu onResetAll={() => setResetAllOpen(true)} />
           </div>
+        </div>
+        <div className="grid grid-cols-1 gap-8 py-8 lg:grid-cols-12 lg:gap-10 lg:py-12">
+          <div className="flex flex-col justify-between gap-8 lg:col-span-8">
+            <div>
+              <h1 className="editorial-title text-foreground">Athena</h1>
+              <div className="mt-8 border-t border-foreground/80 pt-5">
+                <p className="editorial-lead text-foreground/80">{t("lib.heroSubtitle")}</p>
+              </div>
+            </div>
+            <div className="hidden items-baseline justify-between gap-4 border-t border-border pt-4 lg:flex">
+              <span className="editorial-label text-muted-foreground">{t("lib.yourBooks")}</span>
+              <span className="editorial-meta text-foreground">
+                {books === null ? "—" : String(visibleBooks?.length ?? books.length).padStart(2, "0")}
+              </span>
+            </div>
+          </div>
+          <figure className="editorial-photo relative min-h-[240px] border border-foreground/20 sm:min-h-[300px] lg:col-span-4 lg:min-h-[420px]">
+            <img
+              src="/editorial/athena-bust.jpg"
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover object-[50%_22%]"
+              loading="eager"
+              decoding="async"
+            />
+            <figcaption className="absolute inset-x-4 bottom-4 z-10 flex items-end justify-between text-[10px] font-medium uppercase tracking-[0.14em] text-white/90">
+              <span>Athena</span>
+              <span className="font-mono normal-case tracking-normal text-white/70">vol. I</span>
+            </figcaption>
+          </figure>
         </div>
         <input
           ref={fileInputRef}
@@ -389,71 +418,39 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         />
       </header>
 
-      {/* ---- Aviso de racha (solo APK, sin hora elegida): pedir permiso
-          aquí, a la vista, en vez de esconderlo en los ajustes del lector */}
-      {showReminderPrompt && (
-        <div
-          className="brutal-flat mb-5 flex flex-wrap items-center gap-3 bg-card px-4 py-3 animate-fade-up sm:mb-8"
-          data-testid="reminder-prompt"
-        >
-          <Bell className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">{t("reminder.promptTitle")}</p>
-            <p className="text-sm text-muted-foreground">
-              {t("reminder.promptBody", { time: DEFAULT_REMINDER_TIME })}
-            </p>
-          </div>
-          <Button size="sm" className="min-h-11 sm:min-h-9" onClick={() => void activarAvisoRacha()}>
-            {t("reminder.promptCta")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="tap-44 h-9 w-9 shrink-0"
-            aria-label={t("reminder.promptDismiss")}
-            onClick={() => {
-              dismissReminderPrompt();
-              setReminderPromptDismissedState(true);
-            }}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-      )}
-
-      {/* ---- Biblioteca ---- */}
-      <section>
+      {/* ---- Library ledger ---- */}
+      <section className="pt-10 pb-12">
         <h2 className="sr-only">{t("lib.yourBooks")}</h2>
         {books === null ? (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="book-ledger">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-36 rounded-xl" />
+              <Skeleton key={i} className="h-36 border-b border-border" />
             ))}
           </div>
         ) : books.length === 0 && failed ? (
-          <div className="brutal-flat bg-card/40 px-6 py-14 text-center animate-fade-up" role="alert" data-testid="library-load-error">
-            <h2 className="font-display text-2xl font-medium">{t("lib.errorTitle")}</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+          <div className="border-y border-foreground/20 px-6 py-20 text-center" role="alert" data-testid="library-load-error">
+            <h2 className="editorial-section-title">{t("lib.errorTitle")}</h2>
+            <p className="font-serif-editorial mx-auto mt-3 max-w-md text-lg leading-snug text-muted-foreground">
               {t("lib.errorBody")}
             </p>
-            <Button className="mt-5 gap-2" variant="outline" onClick={() => void fetchBooks()}>
+            <Button className="mt-6 gap-2" variant="outline" onClick={() => void fetchBooks()}>
               {t("lib.retryLoad")}
             </Button>
           </div>
         ) : books.length === 0 ? (
-          <div className="brutal-flat bg-card/40 px-6 py-14 text-center animate-fade-up">
-            <h2 className="font-display text-2xl font-medium">{t("lib.emptyTitle")}</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+          <div className="border-y border-foreground/20 px-6 py-20 text-center">
+            <h2 className="editorial-section-title">{t("lib.emptyTitle")}</h2>
+            <p className="font-serif-editorial mx-auto mt-3 max-w-md text-lg leading-snug text-muted-foreground">
               {t("lib.emptyBody")}
             </p>
-            <Button className="mt-5 gap-2" onClick={() => fileInputRef.current?.click()}>
+            <Button className="mt-6 gap-2" onClick={() => fileInputRef.current?.click()}>
               <Plus className="h-5 w-5" /> {t("lib.addBook")}
             </Button>
           </div>
         ) : (
           <>
           {failed && (
-            <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" role="alert" data-testid="library-refresh-error">
+            <div className="mb-6 flex flex-wrap items-center gap-2 border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" role="alert" data-testid="library-refresh-error">
               <span className="flex-1">{t("lib.errorBody")}</span>
               <Button variant="outline" size="sm" onClick={() => void fetchBooks()}>
                 {t("lib.retryLoad")}
@@ -461,19 +458,19 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
             </div>
           )}
           {books.length > 1 && (
-            <div className="mb-4 flex gap-2">
+            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Search className="pointer-events-none absolute left-0 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <Input
                   ref={searchRef}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t("lib.searchPh")}
                   aria-label={t("lib.searchPh")}
-                  className="h-11 pl-9 pr-11"
+                  className="h-11 border-0 border-b border-transparent bg-transparent pl-7 pr-11 text-base focus-visible:border-foreground focus-visible:ring-0"
                   data-testid="library-search"
                 />
-                <kbd aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border border-border bg-card px-1.5 font-mono text-[11px] text-muted-foreground">
+                <kbd aria-hidden="true" className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 rounded-none border border-border bg-transparent px-1.5 font-mono text-[11px] text-muted-foreground">
                   /
                 </kbd>
               </div>
@@ -481,7 +478,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
                 value={sortMode}
                 onChange={(e) => setSortMode(e.target.value as "continue" | "title" | "added")}
                 aria-label={t("lib.sortAria")}
-                className="h-11 shrink-0 rounded-md border border-input bg-background px-2 text-sm"
+                className="h-11 shrink-0 border-0 border-b border-border bg-transparent px-0 text-xs font-semibold uppercase tracking-[0.1em] focus:outline-none sm:min-w-40"
                 data-testid="library-sort"
               >
                 <option value="continue">{t("lib.sortContinue")}</option>
@@ -491,15 +488,15 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
             </div>
           )}
           {(visibleBooks ?? []).length === 0 ? (
-            <div className="mb-4 flex flex-col items-center gap-3 text-center" data-testid="library-search-empty">
-              <p className="text-sm text-muted-foreground">{t("lib.searchEmpty")}</p>
+            <div className="flex flex-col items-center gap-3 border-y border-border px-4 py-16 text-center" data-testid="library-search-empty">
+              <p className="font-serif-editorial text-lg text-muted-foreground">{t("lib.searchEmpty")}</p>
               <Button variant="outline" size="sm" className="min-h-11 sm:min-h-9" onClick={() => setQuery("")}>
                 {t("lib.searchClear")}
               </Button>
             </div>
           ) : (
-          <div className="mb-5 grid grid-cols-1 gap-4 sm:mb-8 lg:grid-cols-2">
-            {(visibleBooks ?? []).map((book, idx) => (
+          <div className="book-ledger">
+            {(visibleBooks ?? []).map((book) => (
               <BookCard
                 key={book.id}
                 book={book}
@@ -508,9 +505,9 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
                 onOpen={() => onOpen(book)}
                 onDelete={() => setDeleteTarget(book)}
                 onEdit={() => setEditTarget(book)}
+                onFindAuthor={() => setEditTarget(book)}
                 onReset={() => setResetTarget(book)}
                 onRelink={book.fileMissingAt ? () => selectRelink(book) : undefined}
-                style={{ animationDelay: `${140 + idx * 50}ms` }}
               />
             ))}
           </div>
@@ -521,14 +518,24 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
 
       {/* ---- Franja de hábitos (bajo los libros: retomar manda) ---- */}
       {!sinLibros && (
-      <>
-      <section className="mb-5 grid grid-cols-2 gap-4 animate-fade-up sm:mb-8 sm:grid-cols-4" style={{ animationDelay: "60ms" }}>
-        <StatCard icon={<Flame className="h-4.5 w-4.5 text-primary" />} label={t("lib.streak")} value={`${stats.streak} ${stats.streak === 1 ? t("lib.day1") : t("dayN")}`} hint={stats.readToday ? t("lib.streakToday") : stats.streak > 0 ? t("lib.streakKeep") : t("lib.streakStart")} />
-        <StatCard icon={<Target className="h-4.5 w-4.5 text-primary" />} label={t("lib.dailyGoal")} value={`${stats.pagesToday}/${dailyGoal} ${t("lib.pagesShort")}`} hint={stats.pagesToday >= dailyGoal ? t("lib.goalDone") : t("lib.goalLeft", { n: Math.max(0, dailyGoal - stats.pagesToday) })} onClick={() => { setGoalDraft(String(dailyGoal)); setGoalOpen(true); }} />
-        <StatCard icon={<Clock3 className="h-4.5 w-4.5 text-primary" />} label={t("lib.timeToday")} value={formatMinutes(stats.minutesToday)} hint={t("lib.timeHint")} />
-        <StatCard icon={<Trophy className="h-4.5 w-4.5 text-primary" />} label={t("lib.finished")} value={String(stats.finished)} hint={t("lib.finishedHint", { n: books?.length ?? 0 })} />
-      </section>
-      </>
+        <section className="mb-12 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
+          <figure className="editorial-photo editorial-photo--warm relative hidden min-h-[280px] border border-foreground/20 lg:col-span-4 lg:block">
+            <img
+              src="/editorial/parthenon.jpg"
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover object-center"
+              decoding="async"
+            />
+          </figure>
+          <div className="lg:col-span-8">
+            <div className="grid grid-cols-2 border-t border-foreground/80 sm:grid-cols-4">
+              <StatCard icon={<Flame className="h-4 w-4 text-primary" />} label={t("lib.streak")} value={`${stats.streak} ${stats.streak === 1 ? t("lib.day1") : t("dayN")}`} hint={stats.readToday ? t("lib.streakToday") : stats.streak > 0 ? t("lib.streakKeep") : t("lib.streakStart")} />
+              <StatCard icon={<Target className="h-4 w-4 text-primary" />} label={t("lib.dailyGoal")} value={`${stats.pagesToday}/${dailyGoal} ${t("lib.pagesShort")}`} hint={stats.pagesToday >= dailyGoal ? t("lib.goalDone") : t("lib.goalLeft", { n: Math.max(0, dailyGoal - stats.pagesToday) })} onClick={() => { setGoalDraft(String(dailyGoal)); setGoalOpen(true); }} />
+              <StatCard icon={<Clock3 className="h-4 w-4 text-primary" />} label={t("lib.timeToday")} value={formatMinutes(stats.minutesToday)} hint={t("lib.timeHint")} />
+              <StatCard icon={<Trophy className="h-4 w-4 text-primary" />} label={t("lib.finished")} value={String(stats.finished)} hint={t("lib.finishedHint", { n: books?.length ?? 0 })} />
+            </div>
+          </div>
+        </section>
     )}
 
       {!sinLibros && (
@@ -536,26 +543,31 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         {/* ---- Calendario de la racha ---- */}
         {stats.streak === 0 && !stats.readToday && stats.streakState.readDays.size > 0 && (
           <p
-            className="brutal-flat mx-auto mb-4 w-full max-w-xl bg-card px-4 py-3 text-center text-sm text-muted-foreground"
+            className="editorial-notice mx-auto mb-6 w-full max-w-xl px-4 py-3 text-center text-sm text-muted-foreground"
             data-testid="streak-ended-banner"
           >
             {t("lib.streakEnded")}
           </p>
         )}
-      <StreakCalendar state={stats.streakState} today={new Date()} />
-
-      {/* ---- Insignias (colección) ---- */}
-      {books !== null && books.length > 0 && <BadgeShelf books={books} onOpen={onOpen} />}
+        <div className="mb-12 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
+          <div className="lg:col-span-7">
+            <StreakCalendar state={stats.streakState} today={new Date()} />
+          </div>
+          {books !== null && books.length > 0 && (
+            <div className="lg:col-span-5">
+              <BadgeShelf books={books} onOpen={onOpen} />
+            </div>
+          )}
+        </div>
         </>
       )}
 
       {/* ---- Zona de subida ---- */}
       {!sinLibros && (
       <section
-        className={`brutal-flat mb-5 border-dashed p-6 text-center transition-all animate-fade-up sm:mb-8 ${
-          dragOver ? "border-primary bg-primary/8 scale-[1.01]" : "border-[var(--ink)]/45"
+        className={`mb-8 flex flex-wrap items-center justify-between gap-3 border-y border-border px-0 py-5 transition-colors ${
+          dragOver ? "border-primary bg-primary/5" : ""
         }`}
-        style={{ animationDelay: "120ms" }}
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -573,10 +585,10 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
           </div>
         ) : (
           <>
-            <UploadCloud className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">
+            <UploadCloud className="h-5 w-5 shrink-0 text-muted-foreground" />
+            <p className="flex-1 text-sm text-muted-foreground">
               {t("lib.dropPre")}<span className="text-foreground font-medium">{t("lib.dropFormats")}</span>{t("lib.dropMid")}{" "}
-              <button className="text-primary underline-offset-4 hover:underline" onClick={() => fileInputRef.current?.click()}>
+              <button className="text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary" onClick={() => fileInputRef.current?.click()}>
                 {t("lib.dropChoose")}
               </button>{" "}
               {t("lib.dropPost")}
@@ -601,7 +613,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
                 <img
                   src={pendingFile.cover}
                   alt={t("lib.coverGenerated")}
-                  className="h-36 w-auto border-2 border-[var(--ink)] shadow-[3px_3px_0_0_var(--ink)]"
+                  className="h-36 w-auto border border-border"
                 />
               )}
               <div className="grid flex-1 content-center gap-4">
@@ -658,6 +670,11 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
             ...(saved.extras ? { extras: saved.extras } : {}),
           })
         }
+      />
+
+      <ReminderSetupDialog
+        open={showReminderSetup}
+        onDone={() => setReminderPromptDismissedState(true)}
       />
 
       {/* ---- Biblioteca por carpeta: elegir/escanear ---- */}
@@ -830,13 +847,13 @@ function StatCard({
 }) {
   const contenido = (
     <>
-      <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="editorial-label flex items-center gap-2 text-muted-foreground">
         <span className="shrink-0">{icon}</span>
         <span className="min-w-0 leading-snug">{label}</span>
         {onClick && <Pencil className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
       </div>
-      <div className="mt-auto font-display text-2xl font-semibold tabular-nums">{value}</div>
-      <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>
+      <div className="mt-auto pt-6 font-display text-[clamp(1.5rem,2.1vw,2.1rem)] font-semibold leading-none tracking-[-0.05em] tabular-nums">{value}</div>
+      <div className="mt-2 font-serif-editorial text-base leading-tight text-muted-foreground">{hint}</div>
     </>
   );
   /* flex-col + mt-auto en el valor: cuando una etiqueta envuelve a 2 líneas
@@ -846,11 +863,11 @@ function StatCard({
       <button
         type="button"
         onClick={onClick}
-        className="brutal flex w-full flex-col bg-card p-4 text-left transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-[8.5rem] w-full flex-col border-b border-border px-0 py-5 text-left transition-colors hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:border-b-0 sm:border-r sm:px-4 sm:last:border-r-0"
       >
         {contenido}
       </button>
     );
   }
-  return <div className="brutal flex flex-col bg-card p-4">{contenido}</div>;
+  return <div className="flex min-h-[8.5rem] flex-col border-b border-border px-0 py-5 sm:border-b-0 sm:border-r sm:px-4 sm:last:border-r-0">{contenido}</div>;
 }

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      Fondo del icono adaptativo: el sepia hondo de la ventana (#211D16), el
-      mismo de athena_ventana. Antes era #FFFFFF: un cuadrado blanco puro en
-      el launcher, que es justo el color que la app ya no usa en ningún sitio.
+      Adaptive icon background: brand ink (#17130F). The foreground vector
+      draws the marble-and-terracotta book under a pediment from
+      scripts/generate-brand-assets.py.
     -->
-    <color name="ic_launcher_background">#211D16</color>
+    <color name="ic_launcher_background">#17130F</color>
 </resources>

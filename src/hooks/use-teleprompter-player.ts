@@ -59,6 +59,10 @@ interface UseTeleprompterPlayerOpts {
   wps: number | null;
   /** tic de tipeo (WebAudio); ya filtrado por el ajuste de sonido */
   tick: () => void;
+  /** guía de barrido: solo entonces se marca `.now` y se anima la barra */
+  sweep?: boolean;
+  /** progreso imperativo (no pasa por estado de React): evita un render por letra */
+  onLit?: (lit: number) => void;
 }
 
 /** Apaga la barra del barrido: página completa o rebobinado no tienen palabra activa. */
@@ -106,13 +110,28 @@ export function useTeleprompterPlayer({
   plainHeadings,
   wps,
   tick,
+  sweep = true,
+  onLit,
 }: UseTeleprompterPlayerOpts) {
-  const [lit, setLit] = useState(0);
   const [playing, setPlaying] = useState(true);
   /** la página actual se agotó: sin Auto espera la orden */
   const [pageDone, setPageDone] = useState(false);
   const [bookDone, setBookDone] = useState(false);
   const litRef = useRef(0);
+  const onLitRef = useRef(onLit);
+  useEffect(() => {
+    onLitRef.current = onLit;
+  }, [onLit]);
+  const sweepRef = useRef(sweep);
+  useEffect(() => {
+    sweepRef.current = sweep;
+  }, [sweep]);
+  /** Publica el encendido al UI por callback imperativo. No hay estado: en
+      el APK cada setState por letra re-renderizaba el overlay ~24 veces/s y
+      el WebView repintaba de más. */
+  const publishLit = useCallback(() => {
+    onLitRef.current?.(litRef.current);
+  }, []);
   /** Cuántos spans leading están encendidos en el DOM VIVO (última cifra que
       `paint` dejó aplicada). Guardar la cifra evita el repaso masivo: cada
       re-arranque del motor (append, pausa, poda) volvía a recorrer TODOS los
@@ -248,7 +267,6 @@ export function useTeleprompterPlayer({
       crossedRef.current = 0;
       lastFiredRef.current = start;
       setWin(opened);
-      setLit(0);
       setPlaying(true);
       setPageDone(false);
       setBookDone(false);
@@ -337,7 +355,6 @@ export function useTeleprompterPlayer({
     // ancla: el primer carácter de la primera página retenida queda donde está
     stageViewAnchor(prunedLen, 0);
     litRef.current = Math.max(0, litRef.current - prunedLen);
-    setLit(litRef.current);
     // La poda NO toca clases: los nodos retenidos conservan su encendido y sus
     // índices se reasientan igual que litRef — el repaso del motor se puede
     // saltar (guardia del paint) y la poda ni parpadea.
@@ -363,6 +380,8 @@ export function useTeleprompterPlayer({
     const spans = Array.from(root.querySelectorAll<HTMLSpanElement>(".tp-ch"));
     if (spans.length === 0) return;
     spansRef.current = spans;
+    // sincroniza el progreso imperativo con la ventana/offsets recién pintados
+    publishLit();
 
     // ---------- palabras (barrido) ----------
     // El overlay envuelve cada palabra en `.tp-w`. La palabra se enciende
@@ -394,6 +413,15 @@ export function useTeleprompterPlayer({
       return teleprompterWordSweepMs(stream.steps, start, end, vel);
     };
     const markWord = (wi: number) => {
+      // En guía de foco no hay barrido: marcar `.now` cada palabra solo
+      // generaba recalcs de estilo y una animación que el CSS ocultaba.
+      if (!sweepRef.current) {
+        if (nowWord >= 0) {
+          wordEls[nowWord]?.classList.remove("now");
+          nowWord = -1;
+        }
+        return;
+      }
       if (wi === nowWord) return;
       if (nowWord >= 0) wordEls[nowWord]?.classList.remove("now");
       nowWord = wi;
@@ -440,7 +468,7 @@ export function useTeleprompterPlayer({
           syncHeadings(end);
           markWord(-1);
           litRef.current = end;
-          setLit(end);
+          publishLit();
           // revelado instantáneo: la página entera se enciende de golpe, así
           // que está terminada en cuanto aparece.
           markIfLastLine(end - 1);
@@ -477,6 +505,8 @@ export function useTeleprompterPlayer({
     let i = Math.min(litRef.current, spans.length);
     paint(i);
     syncHeadings(i);
+    let needsScroll = true;
+    let lastScrollWord = -2;
 
     const headingAt = (idx: number) =>
       plainHeadings
@@ -521,29 +551,46 @@ export function useTeleprompterPlayer({
       // el título se enciende completo (fundido del bloque, no letra a letra)
       const heading = headingAt(i);
       const end = heading ? heading.start + heading.length : i + 1;
-      for (let k = i; k < end; k++) spans[k]?.classList.add("on");
-      // barrido: la palabra se enciende entera en cuanto llega su primer
-      // carácter; el timeline sigue carácter a carácter (ritmo y pausas intactos)
-      const wi = end > 0 ? wordOfChar[Math.min(end, spans.length) - 1] : -1;
-      if (wi >= 0) {
-        const upto = Math.min(wordEnd[wi] ?? end, spans.length);
-        for (let k = end; k < upto; k++) spans[k]?.classList.add("on");
-        markWord(wi);
-      }
       if (heading) {
+        for (let k = i; k < end; k++) spans[k]?.classList.add("on");
         spans[i]?.closest<HTMLElement>(".tp-block")?.classList.add("on");
+        markWord(-1);
         const vel = wpsRef.current ?? TELEPROMPTER_WPS_DEFAULT;
         root.style.setProperty("--tp-heading-fade", `${headingFadeMs(vel)}ms`);
+      } else {
+        // La palabra se enciende entera al llegar su primer carácter. En los
+        // caracteres siguientes ya está encendida: no se toca el DOM ni se
+        // recalcula estilo. Antes se llamaba classList.add por letra (~24/s).
+        const last = Math.min(end, spans.length) - 1;
+        if (!spans[last]?.classList.contains("on")) {
+          const wi = last >= 0 ? wordOfChar[last] : -1;
+          if (wi >= 0) {
+            const wordStart = wi > 0 ? (wordEnd[wi - 1] ?? 0) : 0;
+            const upto = Math.min(wordEnd[wi] ?? end, spans.length);
+            for (let k = Math.max(i, wordStart); k < upto; k++) spans[k]?.classList.add("on");
+            markWord(wi);
+          } else {
+            spans[last]?.classList.add("on");
+          }
+        }
       }
       if (stream.steps[i]?.char.trim()) tick();
       paintedRef.current = end;
 
       // el título se centra en la zona cómoda: un encabezado de dos líneas no
-      // queda partido por el borde al llegar el cuerpo
-      scrollToChar(heading ? heading.start + Math.floor(heading.length / 2) : end - 1);
+      // queda partido por el borde al llegar el cuerpo. La cámara solo se
+      // reordena al cambiar de palabra (o al arrancar): dentro de una palabra
+      // todos los caracteres comparten renglón y leer layout por letra forzaba
+      // un reflow sincrónico ~24 veces/s.
+      const scrollWord = end > 0 ? wordOfChar[Math.min(end, spans.length) - 1] : -1;
+      if (needsScroll || scrollWord !== lastScrollWord) {
+        scrollToChar(heading ? heading.start + Math.floor(heading.length / 2) : end - 1);
+        needsScroll = false;
+        lastScrollWord = scrollWord;
+      }
       i = end;
       litRef.current = i;
-      setLit(i);
+      publishLit();
       markIfLastLine(i - 1);
 
       // el piso del título garantiza que la coreografía termine antes del
@@ -577,7 +624,7 @@ export function useTeleprompterPlayer({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [win, stream, totalChars, pageOffsets, numPages, playing, pageDone, bookDone, auto, plainHeadings, instante, tick, scrollToChar, pruneFront, crossBoundaries, markIfLastLine, firePageRead, scrollRef, spansRef]);
+  }, [win, stream, totalChars, pageOffsets, numPages, playing, pageDone, bookDone, auto, plainHeadings, instante, tick, scrollToChar, pruneFront, crossBoundaries, markIfLastLine, firePageRead, scrollRef, spansRef, publishLit]);
 
   // ---------- Auto: el revelado instantáneo descansa antes de seguir ----------
   useEffect(() => {
@@ -617,11 +664,11 @@ export function useTeleprompterPlayer({
     if (heading) spans[heading.start]?.closest<HTMLElement>(".tp-block")?.classList.add("on");
     litRef.current = end;
     paintedRef.current = end;
-    setLit(end);
+    publishLit();
     clearActiveWord();
     markIfLastLine(end - 1);
     scrollToChar(end - 1);
-  }, [pageOffsets, scrollToChar, spansRef, stream, totalChars, markIfLastLine, plainHeadings]);
+  }, [pageOffsets, scrollToChar, spansRef, stream, totalChars, markIfLastLine, plainHeadings, publishLit]);
 
   /** `Shift+→`: salto a la página siguiente. Sin cruce de DOM: enciende el
       resto de la página en curso (ya está en la columna), anuncia la
@@ -645,14 +692,14 @@ export function useTeleprompterPlayer({
     }
     litRef.current = end;
     paintedRef.current = end;
-    setLit(end);
+    publishLit();
     // antes del cruce: `end` aún pertenece a la página que se estaba leyendo
     markIfLastLine(end - 1);
     clearActiveWord();
     crossBoundaries(litRef.current);
     setPageDone(false);
     setPlaying(true);
-  }, [crossBoundaries, numPages, pageOffsets, setLit, spansRef, stream, totalChars, winRef, markIfLastLine, plainHeadings]);
+  }, [crossBoundaries, numPages, pageOffsets, publishLit, spansRef, stream, totalChars, winRef, markIfLastLine, plainHeadings]);
 
   // ---------- rebobinado ----------
   const loadPreviousPage = useCallback(() => {
@@ -675,7 +722,6 @@ export function useTeleprompterPlayer({
       // encenderlos (relectura completa), forzar el repaso una vez
       paintedRef.current = -1;
       setWin(next);
-      setLit(all);
       setPageDone(false);
       setBookDone(false);
       // el flujo queda al inicio de la página 1 de la ventana (la anterior
@@ -716,7 +762,7 @@ export function useTeleprompterPlayer({
     }
     litRef.current = to;
     paintedRef.current = to;
-    setLit(to);
+    publishLit();
     clearActiveWord();
     // el encendido volvió atrás: las fronteras que quedaron por delante del
     // carácter activo se vuelven a cruzar (y a anunciar) al re-leerlas
@@ -725,7 +771,7 @@ export function useTeleprompterPlayer({
     }
     // rebobinado: cámara directa, sin la animación del avance (ver design.md)
     scrollToChar(Math.max(0, to - 1), { instant: true });
-  }, [stream, loadPreviousPage, scrollToChar, spansRef, winRef, pageOffsets]);
+  }, [stream, loadPreviousPage, scrollToChar, spansRef, winRef, pageOffsets, publishLit]);
 
   // ---------- avance ----------
   const forward = useCallback(() => {
@@ -754,7 +800,7 @@ export function useTeleprompterPlayer({
     }
     litRef.current = end;
     paintedRef.current = end;
-    setLit(end);
+    publishLit();
     markIfLastLine(end - 1);
     clearActiveWord();
     // Revelado completo SIN orden de vista: el resto del texto se enciende
@@ -762,7 +808,7 @@ export function useTeleprompterPlayer({
     // compás de quietud (pageDone) y el flujo sigue solo; sin Auto, espera.
     if (win && win.start + crossedRef.current < numPages) setPageDone(true);
     else setBookDone(true);
-  }, [bookDone, pageDone, playing, win, crossBoundaries, numPages, pageOffsets, totalChars, stream, spansRef, markIfLastLine, plainHeadings]);
+  }, [bookDone, pageDone, playing, win, crossBoundaries, numPages, pageOffsets, totalChars, stream, spansRef, markIfLastLine, plainHeadings, publishLit]);
 
-  return { lit, playing, setPlaying, pageDone, bookDone, forward, rewindOne, stepForward, goToNextPage, goToPrevPage };
+  return { playing, setPlaying, pageDone, bookDone, forward, rewindOne, stepForward, goToNextPage, goToPrevPage };
 }

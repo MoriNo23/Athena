@@ -625,7 +625,10 @@ html:not(.dark) .athena-hero .seal-glow {
 }
 .tp-progress-fill {
   background: var(--primary);
-  transition: width 0.2s ease-out;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.2s ease-out;
+  will-change: transform;
 }
 /* La columna continua: un solo flujo con scroll real; el motor sube el
    carácter activo a ~40 % del alto mientras las letras se encienden. */
@@ -643,7 +646,7 @@ html:not(.dark) .athena-hero .seal-glow {
    spans de una página no arrastra al resto (el WebView del APK repinta menos
    por cuadro — parte del fix del parpadeo «las letras desaparecen»). */
 .tp-page {
-  contain: layout style;
+  contain: layout style paint;
 }
 .tp-block {
   margin: 0 0 1.1em;
@@ -769,19 +772,22 @@ html:not(.dark) .athena-hero .seal-glow {
 }
 /* el título no se enciende letra a letra: lo revela el bloque entero */
 .tp-block-h .tp-ch {
-  opacity: 1;
+  color: var(--reader-ink);
   transition: none;
 }
 .tp-ch {
   /* sin white-space: pre — hereda pre-wrap del flujo para que el texto
      ENVUELVA en los espacios (lección del bug «línea infinita»: pre mataba
      los puntos de quiebre y la columna se desbordaba a lo ancho) */
-  opacity: 0.55;
+  /* Sin `opacity` por span: miles de spans inline con opacity < 1 crean un
+     stacking context/paint layer por letra y en el WebView del APK cada
+     palabra encendida repintaba de más. La tinta atenuada se logra con
+     color transparente (mismo aspecto, cero capas extra). */
+  color: color-mix(in oklab, var(--reader-ink) 55%, transparent);
   /* sin transición en el estado base: apagar (rebobinar) es instantáneo */
   transition: none;
 }
 .tp-ch.on {
-  opacity: 1;
   color: var(--reader-ink);
   /* sin transición: la palabra entera se enciende de golpe; el movimiento lo
      lleva el barrido, cuyo tiempo sale del propio timeline */
@@ -818,7 +824,9 @@ html:not(.dark) .athena-hero .seal-glow {
 /* En pantallas estrechas la letra baja de 24px y el umbral AA sube a 4.5:1:
    el apagado se acerca un punto más para seguir siendo texto legible. */
 @media (max-width: 640px) {
-  .tp-ch,
+  .tp-ch {
+    color: color-mix(in oklab, var(--reader-ink) 68%, transparent);
+  }
   .tp-block-h {
     opacity: 0.68;
   }
@@ -928,7 +936,7 @@ html:not(.dark) .athena-hero .seal-glow {
   }
   .tp-ch,
   .tp-ch.on {
-    opacity: 1 !important;
+    color: var(--reader-ink) !important;
     transition: none;
   }
   .tp-w.now::before {

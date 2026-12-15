@@ -1,0 +1,578 @@
+/* ==========================================================================
+   Athena — Editorial / Swiss Style layer
+   Attic paper, ink, terracotta; grotesk typography, strict grid, large
+   classical photography. Imported after globals.css so its unlayered rules
+   own the shared tokens while legacy components keep working.
+   ========================================================================== */
+
+:root {
+  --font-display: var(--font-geist-sans);
+  /* Brand atoms shared with scripts/generate-brand-assets.py and Android. */
+  --brand-ink: #17130f;
+  --brand-marble: #f3f0e8;
+  --brand-terracotta: #9b2b00;
+  --brand-terracotta-bright: #dc5a3a;
+  --radius: 0rem;
+  --radius-sm: 0rem;
+  --radius-md: 0rem;
+  --radius-lg: 0rem;
+  --radius-xl: 0rem;
+
+  --ink: oklch(0.17 0.012 70);
+  --brutal-shadow: 0 0 0 0 transparent;
+  --brutal-shadow-lg: 0 0 0 0 transparent;
+
+  --background: oklch(0.955 0.011 86);
+  --foreground: oklch(0.17 0.012 70);
+  --card: oklch(0.982 0.007 86);
+  --card-foreground: oklch(0.17 0.012 70);
+  --popover: oklch(0.985 0.006 86);
+  --popover-foreground: oklch(0.17 0.012 70);
+  --primary: oklch(0.46 0.155 38);
+  --primary-foreground: oklch(0.985 0.006 86);
+  --primary-on-tint: oklch(0.36 0.13 38);
+  --secondary: oklch(0.9 0.016 85);
+  --secondary-foreground: oklch(0.22 0.015 70);
+  --muted: oklch(0.91 0.012 85);
+  --muted-foreground: oklch(0.41 0.016 75);
+  --accent: oklch(0.88 0.032 48);
+  --accent-foreground: oklch(0.22 0.02 70);
+  --destructive: oklch(0.5 0.19 25);
+  --border: oklch(0.17 0.012 70 / 22%);
+  --input: oklch(0.17 0.012 70 / 38%);
+  --ring: oklch(0.46 0.155 38 / 45%);
+  --chart-1: oklch(0.46 0.155 38);
+  --chart-2: oklch(0.55 0.12 75);
+  --chart-3: oklch(0.5 0.09 160);
+  --chart-4: oklch(0.5 0.1 280);
+  --chart-5: oklch(0.52 0.09 220);
+  --sidebar: oklch(0.955 0.011 86);
+  --sidebar-foreground: oklch(0.17 0.012 70);
+  --sidebar-primary: oklch(0.46 0.155 38);
+  --sidebar-primary-foreground: oklch(0.985 0.006 86);
+  --sidebar-accent: oklch(0.9 0.016 85);
+  --sidebar-accent-foreground: oklch(0.22 0.015 70);
+  --sidebar-border: oklch(0.17 0.012 70 / 22%);
+  --sidebar-ring: oklch(0.46 0.155 38 / 45%);
+  --scroll-thumb: oklch(0.64 0.013 80);
+
+  --reader-bg: oklch(0.982 0.007 86);
+  --reader-ink: oklch(0.23 0.014 70);
+  --reader-title: oklch(0.17 0.012 70);
+  --reader-rule: oklch(0.62 0.02 80);
+  --tp-bg: var(--reader-bg);
+
+  color-scheme: light;
+}
+
+.dark {
+  --ink: oklch(0.93 0.008 85);
+  --brutal-shadow: 0 0 0 0 transparent;
+  --brutal-shadow-lg: 0 0 0 0 transparent;
+
+  --background: oklch(0.145 0.008 75);
+  --foreground: oklch(0.93 0.008 85);
+  --card: oklch(0.185 0.011 75);
+  --card-foreground: oklch(0.93 0.008 85);
+  --popover: oklch(0.19 0.011 75);
+  --popover-foreground: oklch(0.93 0.008 85);
+  --primary: oklch(0.63 0.17 35);
+  --primary-foreground: oklch(0.145 0.008 75);
+  --primary-on-tint: oklch(0.82 0.09 55);
+  --secondary: oklch(0.24 0.012 75);
+  --secondary-foreground: oklch(0.93 0.008 85);
+  --muted: oklch(0.22 0.01 75);
+  --muted-foreground: oklch(0.73 0.013 80);
+  --accent: oklch(0.27 0.022 45);
+  --accent-foreground: oklch(0.93 0.008 85);
+  --destructive: oklch(0.67 0.17 25);
+  --border: oklch(0.93 0.008 85 / 19%);
+  --input: oklch(0.93 0.008 85 / 30%);
+  --ring: oklch(0.71 0.125 45 / 55%);
+  --chart-1: oklch(0.71 0.125 45);
+  --chart-2: oklch(0.78 0.11 80);
+  --chart-3: oklch(0.72 0.1 150);
+  --chart-4: oklch(0.72 0.1 300);
+  --chart-5: oklch(0.74 0.1 215);
+  --sidebar: oklch(0.175 0.01 75);
+  --sidebar-foreground: oklch(0.93 0.008 85);
+  --sidebar-primary: oklch(0.71 0.125 45);
+  --sidebar-primary-foreground: oklch(0.145 0.008 75);
+  --sidebar-accent: oklch(0.27 0.022 45);
+  --sidebar-accent-foreground: oklch(0.93 0.008 85);
+  --sidebar-border: oklch(0.93 0.008 85 / 19%);
+  --sidebar-ring: oklch(0.71 0.125 45 / 55%);
+  --scroll-thumb: oklch(0.45 0.012 75);
+
+  --reader-bg: oklch(0.19 0.012 75);
+  --reader-ink: oklch(0.92 0.01 85);
+  --reader-title: oklch(0.96 0.01 85);
+  --reader-rule: oklch(0.5 0.02 75);
+  --tp-bg: var(--reader-bg);
+
+  color-scheme: dark;
+}
+
+html {
+  background-color: var(--background);
+}
+
+body {
+  background-color: var(--background);
+  background-image: none;
+  color: var(--foreground);
+  font-family: var(--font-geist-sans);
+  letter-spacing: -0.014em;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+html:not(.dark) body,
+.dark body {
+  background-image: none;
+}
+
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+:focus-visible {
+  outline-color: var(--primary);
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+}
+
+/* ---------- Typography primitives ---------- */
+
+.font-display {
+  font-family: var(--font-geist-sans);
+  letter-spacing: -0.04em;
+}
+
+.font-serif-editorial {
+  font-family: var(--font-eb-garamond), Garamond, Georgia, serif;
+  letter-spacing: -0.015em;
+}
+
+.font-serif-reading {
+  font-family: var(--font-literata), Georgia, serif;
+}
+
+.editorial-page {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1400px;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 3.8vw, 4rem);
+  padding-block: clamp(1.5rem, 3vw, 3rem);
+}
+
+.editorial-topbar {
+  display: flex;
+  min-height: 4rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.editorial-masthead {
+  border-top: 2px solid var(--foreground);
+  border-bottom: 1px solid var(--border);
+}
+
+.editorial-title {
+  font-family: var(--font-geist-sans);
+  font-size: clamp(4.75rem, 13vw, 11.5rem);
+  font-weight: 600;
+  line-height: 0.78;
+  letter-spacing: -0.065em;
+  text-wrap: balance;
+}
+
+.editorial-lead {
+  font-family: var(--font-eb-garamond), Garamond, Georgia, serif;
+  font-size: clamp(1.3rem, 2.15vw, 2rem);
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+  max-width: 28ch;
+  text-wrap: pretty;
+}
+
+.editorial-label {
+  font-family: var(--font-geist-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.editorial-meta {
+  font-family: var(--font-geist-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.editorial-section-title {
+  font-family: var(--font-geist-sans);
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+.editorial-rule {
+  border-top: 1px solid var(--foreground);
+}
+
+.editorial-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--foreground);
+  padding-bottom: 0.65rem;
+  margin-bottom: 0;
+}
+
+.editorial-notice {
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--primary) 6%, var(--card));
+}
+
+/* ---------- Editorial photography ---------- */
+
+.editorial-photo {
+  position: relative;
+  overflow: hidden;
+  background: oklch(0.23 0.012 75);
+}
+
+.editorial-photo img {
+  filter: grayscale(1) contrast(1.06) brightness(0.92);
+  transition:
+    transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1),
+    filter 0.6s ease;
+}
+
+.editorial-photo--warm img {
+  filter: sepia(0.2) saturate(0.82) contrast(1.05) brightness(0.9);
+}
+
+.editorial-photo:hover img {
+  transform: scale(1.025);
+  filter: grayscale(0.7) contrast(1.05) brightness(0.97);
+}
+
+.editorial-photo--warm:hover img {
+  filter: sepia(0.08) saturate(0.95) contrast(1.04) brightness(0.96);
+}
+
+.editorial-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 52%,
+    color-mix(in oklab, var(--foreground) 34%, transparent) 100%
+  );
+}
+
+.dark .editorial-photo::after {
+  background: linear-gradient(
+    180deg,
+    transparent 48%,
+    oklch(0.08 0.008 75 / 68%) 100%
+  );
+}
+
+/* ---------- Book ledger ---------- */
+
+.book-ledger {
+  border-top: 1px solid var(--foreground);
+}
+
+.book-row {
+  border-bottom: 1px solid var(--border);
+  transition: background-color 0.2s ease;
+}
+
+.book-row:hover {
+  background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.book-cover {
+  border: 1px solid color-mix(in oklab, var(--foreground) 22%, transparent);
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.book-row:hover .book-cover {
+  transform: translateY(-2px);
+}
+
+/* Compact library rails keep the editorial accent; the reader rail keeps its
+   user-selected theme. */
+.book-row .rail-fill {
+  background: var(--primary) !important;
+}
+
+.book-row .rail-knob {
+  background-color: var(--primary) !important;
+  box-shadow: none !important;
+}
+
+.book-row .rail-track {
+  background-color: color-mix(in oklab, var(--foreground) 12%, transparent) !important;
+}
+
+[data-testid="library-search"] {
+  background: transparent !important;
+}
+
+.badge-frame {
+  border-radius: 0 !important;
+}
+
+/* ---------- Legacy world bridged into the editorial system ---------- */
+
+.papel-cuaderno {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+.papel-ficha {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+.athena-capa2 {
+  display: none !important;
+}
+
+.athena-hero {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.brutal,
+.brutal-flat {
+  border: 1px solid var(--border) !important;
+  background-color: var(--card);
+  box-shadow: none !important;
+}
+
+.brutal-hover:hover {
+  transform: none !important;
+  border-color: var(--foreground) !important;
+  box-shadow: none !important;
+}
+
+.brutal-press:active {
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.animate-fade-up {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.badge-chip {
+  border: 1px solid currentColor;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-geist-sans);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+button.badge-chip {
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+button.badge-chip:hover {
+  color: var(--primary);
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+}
+
+/* ---------- Shared UI primitives: square, hairline, quiet depth ---------- */
+
+[data-slot="button"] {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  letter-spacing: -0.01em;
+  font-family: var(--font-geist-sans);
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease,
+    opacity 0.18s ease;
+}
+
+[data-slot="button"]:active {
+  transform: none !important;
+}
+
+[data-slot="input"],
+[data-slot="textarea"],
+select {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-family: var(--font-geist-sans);
+}
+
+[data-slot="input"]:focus-visible,
+[data-slot="textarea"]:focus-visible {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 1px var(--foreground);
+}
+
+[data-slot="label"] {
+  font-family: var(--font-geist-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"],
+[data-slot="sheet-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="popover-content"],
+[data-slot="select-content"],
+[data-slot="tooltip-content"] {
+  border-radius: 0 !important;
+  border: 1px solid var(--border) !important;
+  background-color: var(--card);
+  box-shadow: 0 28px 80px -32px oklch(0.05 0.005 70 / 55%) !important;
+  font-family: var(--font-geist-sans);
+}
+
+[data-slot="dialog-overlay"],
+[data-slot="alert-dialog-overlay"],
+[data-slot="sheet-overlay"] {
+  background-color: oklch(0.09 0.006 70 / 58%);
+  backdrop-filter: blur(2px);
+}
+
+[data-slot="dropdown-menu-item"],
+[data-slot="dropdown-menu-sub-trigger"],
+[data-slot="select-item"] {
+  border-radius: 0 !important;
+  font-size: 0.8125rem;
+}
+
+[data-slot="dialog-title"],
+[data-slot="alert-dialog-title"] {
+  font-family: var(--font-geist-sans);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+[data-slot="dialog-description"],
+[data-slot="alert-dialog-description"] {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+[data-slot="progress"] {
+  border-radius: 0 !important;
+  background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+[data-slot="progress-indicator"] {
+  border-radius: 0 !important;
+  background-color: var(--primary);
+}
+
+[data-slot="switch"] {
+  border-radius: 0 !important;
+}
+
+[data-slot="switch-thumb"] {
+  border-radius: 0 !important;
+}
+
+[data-slot="skeleton"] {
+  border-radius: 0 !important;
+  background-color: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+[data-slot="toast"] {
+  border-radius: 0 !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 24px 60px -28px oklch(0.05 0.005 70 / 55%) !important;
+}
+
+/* Square every legacy rounded utility inside the redesigned surfaces. Reader
+   and dialog overlays are portaled, so they are listed explicitly. */
+.editorial-page [class*="rounded"],
+.lector-marco [class*="rounded"],
+[data-slot="dialog-content"] [class*="rounded"],
+[data-slot="alert-dialog-content"] [class*="rounded"],
+[data-slot="sheet-content"] [class*="rounded"],
+[data-slot="dropdown-menu-content"] [class*="rounded"],
+[data-slot="dropdown-menu-sub-content"] [class*="rounded"],
+[data-slot="popover-content"] [class*="rounded"] {
+  border-radius: 0 !important;
+}
+
+/* Quiet, coherent shadows for floating chrome over the reading surface. */
+.lector-marco .shadow-sm,
+.lector-marco .shadow-md,
+.lector-marco .shadow-lg,
+.lector-marco .shadow-xl,
+.lector-marco .shadow-2xl,
+[data-slot="dialog-content"] .shadow-lg,
+[data-slot="dialog-content"] .shadow-xl,
+[data-slot="dialog-content"] .shadow-2xl {
+  box-shadow: 0 24px 70px -32px oklch(0.05 0.005 70 / 55%) !important;
+}
+
+.lector-marco .backdrop-blur {
+  backdrop-filter: none !important;
+}
+
+/* ---------- Editorial login ---------- */
+
+.editorial-login {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editorial-photo img,
+  .book-cover,
+  .editorial-photo:hover img,
+  .book-row:hover .book-cover,
+  button.badge-chip {
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .editorial-login {
+    grid-template-columns: 1fr;
+  }
+}

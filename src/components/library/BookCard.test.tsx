@@ -137,3 +137,20 @@ test("meta diaria cumplida: el resumen de hoy nombra las páginas", () => {
   expect(screen.getByTestId("card-today-summary").textContent).toContain("25/20");
   expect(screen.getByTestId("card-today-summary").textContent).toContain("pág");
 });
+
+test("la insignia de autor faltante abre la búsqueda de autor", () => {
+  let asked = 0;
+  render(
+    <BookCard
+      {...propsBase}
+      book={libro({ author: null })}
+      onFindAuthor={() => {
+        asked++;
+      }}
+    />
+  );
+  const badge = screen.getByTestId("card-badge-needs-author");
+  expect(badge.tagName).toBe("BUTTON");
+  fireEvent.click(badge);
+  expect(asked).toBe(1);
+});

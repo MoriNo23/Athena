@@ -1776,6 +1776,18 @@
       });
     }
 
+    // The sync bridge lives outside createCore but called its inner
+    // prepararNombres, which is not in this scope: the APK copy flow failed
+    // with ReferenceError. This is the file list the bridge preloads in OPFS.
+    function prepararNombres() {
+      var nombres = [];
+      (meta.get("books") || []).forEach(function (b) {
+        if (b.filePath) nombres.push(baseName(b.filePath));
+        if (b.coverPath && b.coverPath.startsWith("/uploads/")) nombres.push(baseName(b.coverPath));
+      });
+      return nombres;
+    }
+
     var sync = {
       /** prueba de conexión: cuántos libros hay en la otra máquina */
       probar: function (base, token) {

@@ -77,7 +77,7 @@ que te devuelven a leer hoy.
 
   **El icono del launcher tiene cuatro piezas y hay que tocar las cuatro.**
   Este repositorio ya perdió dos rondas cambiando solo una: el fondo del icono
-  pasó a sepia, el vector del pórtico se dibujó… y el móvil seguía enseñando
+  pasó a tinta, el vector del libro-pórtico se dibujó… y el móvil seguía enseñando
   la X azul de Capacitor, porque `mipmap-anydpi-v26/ic_launcher.xml` apuntaba
   al PNG de la plantilla y nadie referenciaba el vector.
 
@@ -89,12 +89,12 @@ que te devuelven a leer hoy.
   | PNG heredados | `mipmap-*/ic_launcher{,_round}.png` | Android 7 e inferiores |
 
   Reglas: el adaptativo apunta a `@drawable/`, **nunca** a `@mipmap/`, para el
-  frente; el vector y los PNG llevan la **misma geometría** (vector: escala
-  0,36 sobre el arte de 200×126 → 72 dp de ancho, que es la zona segura;
-  PNG: arte a `72·densidad` px, centrado en el lienzo de 108 dp); el splash
-  es `drawable*/splash.png` **y** `values-v31/styles.xml` (Android 12+ ya no
-  usa el PNG). `tests/mobile-packaging.test.ts` vigila las referencias, la
-  capa monocroma y que no queden restos de la plantilla de Capacitor.
+  frente; el vector y los PNG llevan la **misma geometría** (la del libro-pórtico
+  generado por `scripts/generate-brand-assets.py`; el PNG es la misma figura
+  centrada en el lienzo); el splash es `drawable*/splash.png` **y**
+  `values-v31/styles.xml` (Android 12+ ya no usa el PNG).
+  `tests/mobile-packaging.test.ts` vigila las referencias, la capa monocroma
+  y que no queden restos de la plantilla de Capacitor.
 
   **Los PNG `mipmap-*/ic_launcher_foreground.png` no se vuelven a añadir.**
   Fuera del proyecto, si alguien escribe `@mipmap/ic_launcher_foreground` en
@@ -192,6 +192,83 @@ parece caótico, aunque el código dentro esté ordenado.
 - Los archivos de configuración viejos NO se heredan por inercia: si algo
   referencia rutas que ya no existen (`src/app/`, `.next/`, `prisma/`), se
   corrige o se borra en el PR que lo descubre, no se deja «porque no molesta».
+
+### Marca: el pórtico del libro
+
+- El símbolo de Athena es un **libro bajo un frontón clásico** («el pórtico del
+  libro»): frontón redondeado con tímpano calado, dos páginas ligeramente
+  curvadas y un marcapáginas/riel fino de terracota sobre una grilla de 108
+  unidades. La píldora es papel, no bloque: curvas suaves, esquinas redondeadas
+  y la cinta algo más estrecha. Nada de
+  búhos ni mascotas prestadas de otras apps; el producto es el libro y la
+  última página. Paleta de marca: tinta `#17130F`, mármol `#F3F0E8`, terracota
+  profunda `#9B2B00` (superficies claras) y terracota viva `#DC5A3A` (superficies
+  oscuras y acentos del icono). Los hexes viven en `editorial.css` como
+  `--brand-*` y son la referencia para Android y los assets.
+- **Fuente única de los assets**: `scripts/generate-brand-assets.py` (Pillow,
+  fontTools, brotli) genera `public/brand/athena-icon.svg`,
+  `public/brand/athena-wordmark.svg` (wordmark Geist 620 en trazos, sin
+  `<text>`, sobre placa de tinta), `public/athena-seal.svg`,
+  `packaging/linux/athena.png`, los vectores y mipmaps de `android/` y
+  `android-native/`, y los `drawable*/splash.png` del APK Capacitor. Si cambia
+  la geometría o la paleta, se edita el script, se ejecuta y se actualizan
+  `src/components/brand/AthenaMark.tsx` y `tests/brand-papel.test.ts`.
+- La UI React usa `AthenaMark` (libro-pórtico con `currentColor` para el mármol y
+  `var(--primary)` para el marcapáginas). La app nativa tiene su equivalente
+  Compose en `android-native/.../ui/brand/AthenaMark.kt`. El icono adaptativo
+  pinta el fondo `#17130F` y la capa frontal/monocroma llevan las mismas
+  cuadrículas; el splash de Android 12+ es el mismo vector.
+- `README.md` usa `public/brand/athena-wordmark.svg` (placa de tinta: se lee
+  igual en GitHub claro y oscuro). El favicon es `public/athena-seal.svg`.
+
+### Sistema visual de escritorio: Editorial / Swiss
+
+- La web de escritorio viste un sistema **Editorial / Swiss** propio. Sus
+  tokens, tipografía y componentes viven en `src/styles/editorial.css`, que se
+  importa **después** de `globals.css` y sobreescribe la paleta, `--font-display`
+  (Geist para títulos; EB Garamond para acentos editoriales; Literata/Garamond/
+  Atkinson siguen siendo solo fuentes de lectura) y las primitivas Radix.
+- Papel de mármol cálido, tinta casi negra y acento terracota; grilla estricta,
+  filetes de 1 px, cero radios y sombras suaves solo en superficies flotantes.
+  La fotografía clásica vive en placas intencionales (`public/editorial/`),
+  nunca como fondo fijo de toda la página.
+- Clases propias para superficies nuevas: `editorial-page`, `editorial-masthead`,
+  `editorial-title`, `editorial-lead`, `editorial-label`, `editorial-meta`,
+  `editorial-section-head`, `editorial-photo`, `book-ledger` y `book-row`.
+  Las clases históricas `.brutal*`, `.papel-*` y `.athena-capa2` quedan puenteadas
+  por `editorial.css`: no agregar usos nuevos de esas clases.
+- Al portar la identidad a `android-native/`, reutilizar la misma paleta y
+  jerarquía; las reglas de legibilidad del lector mandan sobre la estética.
+
+### App Android nativa (migración en curso)
+
+- `android-native/` es la app nativa Android (Kotlin + Jetpack Compose).
+  Convive con `android/` (Capacitor) mientras no haya paridad de funciones:
+  el pipeline de release sigue publicando el APK Capacitor hasta el cambio
+  explícito de workflow. No borrar `android/` antes de esa paridad.
+- Mismo `applicationId` (`com.morino23.athena`) y misma versión que nacen de
+  `package.json`; la variante `debug` lleva el sufijo `.debug` para convivir
+  con la app Capacitor instalada. La firma release reutilizará los secretos
+  del CI cuando se conecte el pipeline nativo.
+- Stack: Kotlin 2.2, Compose Material 3, SQLite nativo sin ORM y coroutines.
+  El esquema de `Book`, `ReadingSession`, `Badge` y `Vocab` espeja
+  `src/lib/db.ts`; los ficheros se guardan bajo `filesDir` con rutas relativas
+  (`books/`, `covers/`).
+- Reglas puras portadas (paginación EPUB, timing del teleprompter, etc.) viven
+  en `android-native/app/src/main/java/com/morino23/athena/core/` con tests JVM
+  en `android-native/app/src/test/java/`. Al cambiar una regla de lectura,
+  actualizar el espejo nativo y el TS en el mismo PR hasta retirar uno.
+- Build/test local: JDK 21 y Android SDK 36;
+  `cd android-native && ./gradlew :app:assembleDebug :app:testDebugUnitTest`.
+- **Migración de datos pendiente:** la app Capacitor guarda la biblioteca en
+  IndexedDB/OPFS del WebView y el nativo aún no lee esos datos. No publicar el
+  release nativo con el mismo `applicationId` hasta resolver esa importación
+  (o el puente de sincronización con el escritorio).
+- Fases: base + biblioteca + lector PDF/EPUB + teleprompter nativo Canvas
+  (EPUB; timing portado y probado en dispositivo). Pendiente: texto/OCR de
+  PDF, sync con el servidor de la casa, ajustes, estadísticas y modos,
+  importación del backup histórico y paridad para cambiar el workflow de
+  release.
 
 ### Revisión de archivos viejos (auditoría de estancamiento)
 

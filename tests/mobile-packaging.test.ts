@@ -151,9 +151,9 @@ describe("empaquetado móvil · atrás de Android", () => {
  * los tres sitios donde se decide: el tema, el config y la actividad.
  */
 describe("empaquetado móvil · el blanco del borde no vuelve", () => {
-  const SEPIA = "#211d16";
+  const INK = "#17130f";
 
-  test("el tema pinta la ventana y las barras del sistema del sepia de la casa", () => {
+  test("el tema pinta la ventana y las barras del sistema de la tinta de marca", () => {
     const styles = leer("android/app/src/main/res/values/styles.xml");
     const noActionBar = styles.slice(styles.indexOf("<style name=\"AppTheme.NoActionBar\""));
     expect(noActionBar).toContain("<item name=\"android:windowBackground\">@color/athena_ventana</item>");
@@ -167,10 +167,10 @@ describe("empaquetado móvil · el blanco del borde no vuelve", () => {
     const colors = leer("android/app/src/main/res/values/colors.xml");
     const m = colors.match(/<color name="athena_ventana">(#[0-9A-Fa-f]{6})<\/color>/);
     expect(m).not.toBeNull();
-    expect(m![1].toLowerCase()).toBe(SEPIA);
+    expect(m![1].toLowerCase()).toBe(INK);
     // y el theme-color del index.html (modo oscuro) es el mismo valor
     const index = leer("index.html");
-    expect(index.toLowerCase()).toContain(`content="${SEPIA}"`);
+    expect(index.toLowerCase()).toContain(`content="${INK}"`);
   });
 
   test("las barras del sistema se declaran para que no heredan el índigo de Capacitor", () => {
@@ -186,13 +186,13 @@ describe("empaquetado móvil · el blanco del borde no vuelve", () => {
   });
 
   test("el WebView no arranca blanco (capacitor.config.ts)", () => {
-    expect(leer("capacitor.config.ts").toLowerCase()).toContain(`backgroundcolor: "${SEPIA}"`);
+    expect(leer("capacitor.config.ts").toLowerCase()).toContain(`backgroundcolor: "${INK}"`);
   });
 
   test("la actividad repinta su ventana al recrearse", () => {
     const act = leer("android/app/src/main/java/com/morino23/athena/MainActivity.java");
     expect(act).toContain("setBackgroundDrawable");
-    expect(act.toUpperCase()).toContain(SEPIA.toUpperCase());
+    expect(act.toUpperCase()).toContain(INK.toUpperCase());
   });
 });
 
@@ -382,7 +382,7 @@ describe("empaquetado móvil · el release recibe los secretos de firma", () => 
  * el PNG de Capacitor, y nadie referenciaba el vector. Ningún test miraba el
  * dibujo, solo los colores — así que el fallo pasó el PR y llegó al release.
  */
-describe("empaquetado móvil · el icono del launcher es el pórtico", () => {
+describe("empaquetado móvil · el icono del launcher es el libro-pórtico", () => {
   // sin comentarios: el XML explica el bug antiguo citando la ruta mala
   const sinComentarios = (t: string) => t.replace(/<!--[\s\S]*?-->/g, "");
   const icono = sinComentarios(leer("android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"));
@@ -396,22 +396,22 @@ describe("empaquetado móvil · el icono del launcher es el pórtico", () => {
     }
   });
 
-  test("el vector existe y dibuja el pórtico, no un marco vacío", () => {
+  test("el vector existe y dibuja el libro-pórtico, no un marco vacío", () => {
     const vector = leer("android/app/src/main/res/drawable/ic_launcher_foreground.xml");
-    // las cuatro piezas del templo: frontón, entablamento, columnas, estilóbato
-    expect(vector).toContain("#B58A3A"); // frontón (bronce)
-    expect(vector).toContain("#E0A94E"); // tímpano y metopas (oro)
-    expect(vector).toContain("#F1EEE6"); // mármol
-    // al menos 4 columnas (un path con varios sub-trazos)
-    expect(vector.match(/M[\d.]+,[\d.]+ L/g)!.length).toBeGreaterThanOrEqual(6);
+    // marble pediment/pages and terracotta bookmark; evenOdd carves the tympanum
+    expect(vector).toContain("#F3F0E8");
+    expect(vector).toContain("#DC5A3A");
+    expect(vector).toContain('android:fillType="evenOdd"');
+    expect(vector.match(/android:pathData="/g)!.length).toBeGreaterThanOrEqual(4);
   });
 
   test("capa monocroma para los iconos con tema (Android 13+)", () => {
     expect(icono).toContain("<monochrome");
     const mono = leer("android/app/src/main/res/drawable/ic_launcher_monochrome.xml");
-    // monocroma de verdad: una sola tinta, sin bronce ni oro
-    expect(mono.toUpperCase()).not.toContain("#B58A3A");
-    expect(mono.toUpperCase()).not.toContain("#E0A94E");
+    // monocroma de verdad: una sola tinta, sin terracota ni mármol
+    expect(mono.toUpperCase()).not.toContain("#DC5A3A");
+    expect(mono.toUpperCase()).not.toContain("#F3F0E8");
+    expect(mono.toUpperCase()).toContain("#FFFFFF");
   });
 
   test("sin restos de la plantilla de Capacitor", () => {
@@ -446,7 +446,7 @@ describe("empaquetado móvil · el icono del launcher es el pórtico", () => {
     }
   });
 
-  test("el splash es del pórtico sobre sepia, no la X azul sobre blanco", () => {
+  test("el splash es el libro-pórtico sobre tinta, no la X azul sobre blanco", () => {
     // los PNG no se pueden leer como texto: se mira el tamaño y que exista el
     // splash de Android 12+, que es el que manda en móviles nuevos
     expect(existsSync(join(RAIZ, "android/app/src/main/res/values-v31/styles.xml"))).toBe(true);

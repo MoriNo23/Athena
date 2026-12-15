@@ -28,9 +28,9 @@ const config: CapacitorConfig = {
   appId: "com.morino23.athena",
   appName: "Athena",
   webDir: "out",
-  // Mismo sepia que --background del tema oscuro (globals.css) y que
+  // Same ink as the dark theme background token and
   // android/app/src/main/res/values/colors.xml@athena_ventana.
-  backgroundColor: "#211d16",
+  backgroundColor: "#17130F",
   server: {
     androidScheme: "https",
   },

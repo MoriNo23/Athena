@@ -82,3 +82,79 @@ export async function searchSynopsis(title: string, author: string): Promise<Boo
     return null; // sin red: la biblioteca sigue funcionando
   }
 }
+
+function uniqueAuthors(values: unknown[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const name = clean(value);
+    if (!name) continue;
+    const key = name.toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
+async function tryGoogleAuthors(title: string): Promise<string[]> {
+  const q = new URL("https://www.googleapis.com/books/v1/volumes");
+  q.searchParams.set("q", `intitle:${title}`);
+  q.searchParams.set("maxResults", "10");
+  const res = await fetchT(q.toString());
+  if (!res.ok) return [];
+  const data = (await res.json()) as { items?: { volumeInfo?: { authors?: unknown } }[] };
+  const values = (data.items ?? []).flatMap((item) =>
+    Array.isArray(item.volumeInfo?.authors) ? item.volumeInfo.authors : []
+  );
+  return uniqueAuthors(values);
+}
+
+async function tryOpenLibraryAuthors(title: string): Promise<string[]> {
+  const q = new URL("https://openlibrary.org/search.json");
+  q.searchParams.set("title", title);
+  q.searchParams.set("limit", "10");
+  q.searchParams.set("fields", "key,title,author_name");
+  const res = await fetchT(q.toString());
+  if (!res.ok) return [];
+  const data = (await res.json()) as { docs?: { author_name?: unknown }[] };
+  const values = (data.docs ?? []).flatMap((doc) =>
+    Array.isArray(doc.author_name) ? doc.author_name : []
+  );
+  return uniqueAuthors(values);
+}
+
+/** Suggest author names from a title. Google Books first, Open Library fallback. */
+export async function searchAuthors(title: string): Promise<string[]> {
+  const variants = titleVariants(title);
+  for (const query of variants) {
+    try {
+      const names = await tryGoogleAuthors(query);
+      if (names.length > 0) return names;
+    } catch {
+      /* no response: try the other source */
+    }
+    try {
+      const names = await tryOpenLibraryAuthors(query);
+      if (names.length > 0) return names;
+    } catch {
+      /* keep searching shorter title variants */
+    }
+  }
+  return [];
+}
+
+/** Search the full title first, then a version without bracketed import noise. */
+function titleVariants(title: string): string[] {
+  const full = clean(title);
+  if (!full) return [];
+  const stripped = clean(
+    full
+      .replace(/\[[^\]]*\]/g, " ")
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\{[^}]*\}/g, " ")
+  );
+  return stripped && stripped !== full ? [full, stripped] : [full];
+}

@@ -33,9 +33,9 @@ import com.getcapacitor.BridgeActivity;
  */
 public class MainActivity extends BridgeActivity {
 
-    /** El sepia de la casa: el mismo de background (tema oscuro) y de
+    /** Brand ink: the dark background token and
      *  res/values/colors.xml@athena_ventana. */
-    private static final int SEPIA_VENTANA = Color.parseColor("#211D16");
+    private static final int INK_VENTANA = Color.parseColor("#17130F");
 
     /**
      * El atrás es un gesto que cierra la app en silencio: si algo falla, no
@@ -59,7 +59,7 @@ public class MainActivity extends BridgeActivity {
         // decor view de BridgeActivity puede volver a pintarse al recrear la
         // actividad. Sin esto, el hueco del displayCutout y de los systemBars
         // al girar a horizontal se veía BLANCO en mitad de la lectura.
-        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(SEPIA_VENTANA));
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(INK_VENTANA));
 
         callbackAtras = new OnBackPressedCallback(true) {
             @Override
