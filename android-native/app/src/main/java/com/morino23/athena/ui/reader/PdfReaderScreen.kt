@@ -1,0 +1,130 @@
+package com.morino23.athena.ui.reader
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.morino23.athena.data.Book
+import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.PdfPageRenderer
+import com.morino23.athena.ui.theme.LocalReaderColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+fun PdfReaderScreen(
+    book: Book,
+    repository: BookRepository,
+    onBack: () -> Unit,
+) {
+    val colors = LocalReaderColors.current
+    var page by remember(book.id) { mutableStateOf(book.currentPage.coerceAtLeast(1)) }
+    var pageCount by remember(book.id) { mutableStateOf(book.totalPages.coerceAtLeast(1)) }
+    var renderer by remember(book.id) { mutableStateOf<PdfPageRenderer?>(null) }
+    var bitmap by remember(book.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var error by remember(book.id) { mutableStateOf<String?>(null) }
+    val density = LocalDensity.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val targetWidth = remember(screenWidthDp) {
+        with(density) { screenWidthDp.dp.roundToPx() }.coerceIn(720, 1600)
+    }
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(book.id) {
+        runCatching { repository.openPdf(book) }
+            .onSuccess { opened ->
+                renderer = opened
+                pageCount = opened.pageCount.coerceAtLeast(1)
+                page = book.currentPage.coerceIn(1, pageCount)
+            }
+            .onFailure { error = it.message ?: "No se pudo abrir el PDF" }
+    }
+    DisposableEffect(renderer) {
+        onDispose { renderer?.close() }
+    }
+    LaunchedEffect(renderer, page) {
+        val currentRenderer = renderer ?: return@LaunchedEffect
+        if (page !in 1..pageCount) return@LaunchedEffect
+        val rendered = runCatching {
+            withContext(Dispatchers.IO) { currentRenderer.render(page - 1, targetWidth) }
+        }.getOrNull()
+        if (rendered != null) {
+            bitmap = rendered
+            repository.saveProgress(book.id, page)
+            scrollState.scrollTo(0)
+        } else if (error == null) {
+            error = "No se pudo renderizar esta página"
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .safeDrawingPadding()
+    ) {
+        ReaderTopBar(
+            title = book.title,
+            pageLabel = "Página $page de $pageCount",
+            onBack = onBack,
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            when {
+                error != null -> Text(
+                    text = error ?: "Error",
+                    color = colors.ink,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(24.dp),
+                )
+                bitmap != null -> Image(
+                    bitmap = bitmap!!.asImageBitmap(),
+                    contentDescription = "Página $page de ${book.title}",
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                )
+                else -> Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        if (error == null) {
+            ReaderBottomBar(
+                page = page,
+                total = pageCount,
+                onPrev = { if (page > 1) page -= 1 },
+                onNext = { if (page < pageCount) page += 1 },
+            )
+        }
+    }
+}

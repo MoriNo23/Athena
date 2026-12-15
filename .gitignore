@@ -58,6 +58,15 @@ prompt
 # (ANDROID_KEYSTORE_BASE64 y compañías). Nunca en el repo.
 android/keystore/
 
+# proyecto Android nativo en migración (Gradle local y artefactos)
+android-native/.gradle/
+android-native/.gradle-user/
+android-native/.user-home/
+android-native/.android-user/
+android-native/build/
+android-native/app/build/
+android-native/local.properties
+
 # test evidence and heavy artifacts
 scripts/*.png
 scripts/*.pdf

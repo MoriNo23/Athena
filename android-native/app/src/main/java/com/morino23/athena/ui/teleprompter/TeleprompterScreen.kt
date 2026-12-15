@@ -1,0 +1,249 @@
+package com.morino23.athena.ui.teleprompter
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.morino23.athena.core.BlockKind
+import com.morino23.athena.core.EpubPage
+import com.morino23.athena.core.TeleprompterTiming
+import com.morino23.athena.ui.reader.ReaderTopBar
+import com.morino23.athena.ui.theme.LocalReaderColors
+import kotlin.math.roundToInt
+
+@Composable
+fun TeleprompterScreen(
+    title: String,
+    pages: List<EpubPage>,
+    initialPage: Int,
+    onClose: (Int) -> Unit,
+) {
+    val colors = LocalReaderColors.current
+    val accent = MaterialTheme.colorScheme.primary
+    val pageBlocks = remember(pages) {
+        pages.map { page ->
+            page.blocks
+                .filter { it.kind != BlockKind.IMG && it.text.isNotBlank() }
+                .map { TeleprompterTiming.TeleprompterBlock(it.kind, it.text) }
+        }
+    }
+    val initialIndex = remember(pageBlocks, initialPage) {
+        val wanted = (initialPage - 1).coerceIn(0, (pageBlocks.size - 1).coerceAtLeast(0))
+        findPage(pageBlocks, wanted, 1) ?: findPage(pageBlocks, wanted - 1, -1)
+    }
+
+    if (initialIndex == null) {
+        Box(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize()) {
+                ReaderTopBar(title = title, pageLabel = null, onBack = { onClose(initialPage) })
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Este libro no tiene texto para el teleprompter", color = colors.ink)
+                }
+            }
+        }
+        return
+    }
+
+    var pageIdx by remember { mutableStateOf(initialIndex) }
+    var playing by remember { mutableStateOf(true) }
+    var wps by remember { mutableStateOf(2.5f) }
+    var fontScale by remember { mutableStateOf(1f) }
+    var progress by remember { mutableStateOf(0) }
+    var finished by remember { mutableStateOf(false) }
+    var chromeVisible by remember { mutableStateOf(true) }
+    val viewRef = remember { mutableStateOf<TeleprompterView?>(null) }
+    val previousPage = remember(pageIdx, pageBlocks) { findPage(pageBlocks, pageIdx - 1, -1) }
+    val nextPage = remember(pageIdx, pageBlocks) { findPage(pageBlocks, pageIdx + 1, 1) }
+
+    fun goTo(target: Int?) {
+        if (target == null) return
+        pageIdx = target
+        finished = false
+    }
+
+    BackHandler { onClose(pageIdx + 1) }
+    DisposableEffect(Unit) {
+        onDispose { viewRef.value?.release() }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+            factory = { context ->
+                TeleprompterView(context).also { view ->
+                    viewRef.value = view
+                    view.setOnClickListener { chromeVisible = !chromeVisible }
+                }
+            },
+            update = { view ->
+                view.setColors(
+                    colors.background.toArgb(),
+                    colors.ink.toArgb(),
+                    colors.mutedInk.toArgb(),
+                    accent.toArgb(),
+                )
+                view.setWps(wps)
+                view.setFontScale(fontScale)
+                view.setContent(pageIdx, pageBlocks[pageIdx])
+                view.onProgress = { pct -> if (pct != progress) progress = pct }
+                view.onPageFinished = {
+                    val next = findPage(pageBlocks, pageIdx + 1, 1)
+                    if (next != null) {
+                        pageIdx = next
+                        finished = false
+                    } else {
+                        playing = false
+                        finished = true
+                    }
+                }
+                view.setPlaying(playing)
+            },
+        )
+
+        if (chromeVisible) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors.background.copy(alpha = 0.94f))
+                ) {
+                    ReaderTopBar(
+                        title = title,
+                        pageLabel = "Página ${pageIdx + 1} de ${pages.size}" + if (finished) " · Fin del libro" else "",
+                        onBack = { onClose(pageIdx + 1) },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp),
+                    shadowElevation = 10.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth((progress / 100f).coerceIn(0f, 1f))
+                                    .fillMaxHeight()
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(onClick = { goTo(previousPage) }, enabled = previousPage != null) {
+                                Text("‹  Página", color = if (previousPage != null) colors.ink else colors.mutedInk.copy(alpha = 0.4f))
+                            }
+                            Button(
+                                onClick = { playing = !playing },
+                                enabled = !finished,
+                                shape = RoundedCornerShape(4.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            ) {
+                                Text(if (playing) "Pausar" else "Reanudar", fontWeight = FontWeight.SemiBold)
+                            }
+                            TextButton(onClick = { goTo(nextPage) }, enabled = nextPage != null) {
+                                Text("Página  ›", color = if (nextPage != null) colors.ink else colors.mutedInk.copy(alpha = 0.4f))
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("Velocidad", style = MaterialTheme.typography.labelMedium, color = colors.ink)
+                            Slider(
+                                value = wps,
+                                onValueChange = { value ->
+                                    wps = ((value * 10f).roundToInt() / 10f).coerceIn(0.8f, 4f)
+                                },
+                                valueRange = 0.8f..4f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("%.1f pal/s".format(wps), style = MaterialTheme.typography.labelSmall, color = colors.ink)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(onClick = { fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f) }) {
+                                Text("A−", color = colors.ink, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text("Texto ${(fontScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = colors.mutedInk)
+                            TextButton(onClick = { fontScale = (fontScale + 0.1f).coerceAtMost(1.6f) }) {
+                                Text("A+", color = colors.ink, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun findPage(blocks: List<List<TeleprompterTiming.TeleprompterBlock>>, start: Int, step: Int): Int? {
+    var index = start
+    while (index in blocks.indices) {
+        if (blocks[index].isNotEmpty()) return index
+        index += step
+    }
+    return null
+}

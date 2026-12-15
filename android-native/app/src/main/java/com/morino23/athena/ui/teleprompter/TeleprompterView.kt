@@ -1,0 +1,408 @@
+package com.morino23.athena.ui.teleprompter
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.text.Layout
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.StyleSpan
+import android.view.View
+import androidx.core.content.res.ResourcesCompat
+import com.morino23.athena.R
+import com.morino23.athena.core.BlockKind
+import com.morino23.athena.core.TeleprompterTiming
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/**
+ * Native teleprompter surface.
+ *
+ * The web version mutated thousands of spans and a React tree per letter.
+ * Here the page is laid out once with StaticLayout (text blocks only) and the
+ * hot path is a single Canvas draw: dim layout + clipped ink layout, plus a
+ * smooth camera scroll. Timing comes from the pure core engine.
+ */
+class TeleprompterView(context: Context) : View(context) {
+    var onProgress: ((Int) -> Unit)? = null
+    var onPageFinished: (() -> Unit)? = null
+
+    private val density = resources.displayMetrics.density
+    private val scaledDensity = resources.displayMetrics.scaledDensity
+    private val horizontalPadding = (24f * density).roundToInt()
+    private val contentTop = (18f * density).roundToInt()
+
+    private val literata: Typeface = ResourcesCompat.getFont(context, R.font.literata) ?: Typeface.SERIF
+    private val dimPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = literata
+        color = 0xFF8A7D69.toInt()
+    }
+    private val inkPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = literata
+        color = 0xFFEDE4D3.toInt()
+    }
+    private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    private var bgColor = 0xFF2A241C.toInt()
+    private var inkColor = 0xFFEDE4D3.toInt()
+    private var mutedColor = 0xFF8A7D69.toInt()
+    private var accentColor = 0xFFD6AE62.toInt()
+
+    private var contentKey: Any? = null
+    private var pendingBlocks: List<TeleprompterTiming.TeleprompterBlock> = emptyList()
+    private var stream: TeleprompterTiming.TeleprompterStream? = null
+    private var dimLayout: StaticLayout? = null
+    private var inkLayout: StaticLayout? = null
+    private var layoutEndByCursor: IntArray = IntArray(1)
+    private var layoutTextLength = 0
+    private var headingEndByStart: Map<Int, Int> = emptyMap()
+
+    private var cursor = 0
+    private var playing = false
+    private var finished = false
+    private var wps = 2.5f
+    private var fontScale = 1f
+    private var nextActionAt = 0L
+    private var lastFrame = 0L
+    private var frameScheduled = false
+    private var scrollY = 0f
+    private var lastPercent = -1
+    private var builtWidth = 0
+
+    private val frameRunnable = Runnable {
+        frameScheduled = false
+        onFrame()
+    }
+
+    init {
+        setBackgroundColor(bgColor)
+        isClickable = true
+    }
+
+    fun setColors(background: Int, ink: Int, muted: Int, accent: Int) {
+        if (bgColor == background && inkColor == ink && mutedColor == muted && accentColor == accent) return
+        bgColor = background
+        inkColor = ink
+        mutedColor = muted
+        accentColor = accent
+        setBackgroundColor(bgColor)
+        applyInkColors()
+        invalidate()
+    }
+
+    private fun applyInkColors() {
+        dimPaint.color = mutedColor
+        inkPaint.color = inkColor
+        accentPaint.color = accentColor
+        // StaticLayout keeps its own copy of the TextPaint in several Android
+        // versions; rebuild if the layout already exists so the color applies.
+        if (pendingBlocks.isNotEmpty() && builtWidth > 0) buildLayout()
+        invalidate()
+    }
+
+    fun setContent(key: Any, blocks: List<TeleprompterTiming.TeleprompterBlock>) {
+        if (contentKey == key) return
+        contentKey = key
+        pendingBlocks = blocks
+        cursor = 0
+        finished = false
+        nextActionAt = 0L
+        scrollY = 0f
+        lastPercent = -1
+        if (width > 0) buildLayout()
+        notifyProgress()
+        if (playing) beginPlayback()
+        invalidate()
+    }
+
+    fun setPlaying(value: Boolean) {
+        if (playing == value) return
+        playing = value
+        if (playing && !finished) {
+            beginPlayback()
+        } else {
+            nextActionAt = 0L
+            scheduleFrame()
+        }
+    }
+
+    fun setWps(value: Float) {
+        if (wps == value) return
+        wps = value
+    }
+
+    fun setFontScale(value: Float) {
+        if (fontScale == value) return
+        fontScale = value
+        if (pendingBlocks.isNotEmpty() && builtWidth > 0) {
+            buildLayout()
+            scheduleFrame()
+        }
+    }
+
+    fun release() {
+        playing = false
+        removeCallbacks(frameRunnable)
+        frameScheduled = false
+    }
+
+    private fun beginPlayback() {
+        if (dimLayout == null && width > 0) buildLayout()
+        if (stream == null) return
+        val now = SystemClock.uptimeMillis()
+        nextActionAt = now + max(1L, currentWaitMs().roundToLong())
+        lastFrame = now
+        scheduleFrame()
+    }
+
+    private fun currentWaitMs(): Double {
+        val s = stream ?: return 40.0
+        if (cursor >= s.steps.size) return 40.0
+        return delayFor(s, cursor)
+    }
+
+    private fun delayFor(s: TeleprompterTiming.TeleprompterStream, idx: Int): Double {
+        val step = s.steps.getOrNull(idx) ?: return 40.0
+        return step.holdMs?.toDouble() ?: (step.units * TeleprompterTiming.msPerUnit(wps.toDouble()))
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && (builtWidth != w || dimLayout == null)) {
+            builtWidth = w
+            if (pendingBlocks.isNotEmpty()) buildLayout()
+            scheduleFrame()
+        }
+    }
+
+    private fun buildLayout() {
+        val textWidth = width - horizontalPadding * 2
+        if (textWidth <= 0) return
+        if (pendingBlocks.isEmpty()) {
+            stream = null
+            dimLayout = null
+            inkLayout = null
+            layoutEndByCursor = IntArray(1)
+            layoutTextLength = 0
+            headingEndByStart = emptyMap()
+            return
+        }
+        val bodyPx = 19f * scaledDensity * fontScale
+        val stream = TeleprompterTiming.buildStream(pendingBlocks, porFrase = false)
+        val sb = SpannableStringBuilder()
+        val endByCursor = IntArray(stream.steps.size + 1)
+        val headingEnds = mutableMapOf<Int, Int>()
+
+        for ((idx, block) in stream.blocks.withIndex()) {
+            if (idx > 0) sb.append("\n\n")
+            if (block.kind == BlockKind.LI) sb.append("•  ")
+            val textStart = sb.length
+            sb.append(block.text)
+            val textEnd = sb.length
+            if (block.heading) {
+                headingEnds[block.start] = block.start + block.length
+                val factor = when (block.kind) {
+                    BlockKind.H1 -> 1.62f
+                    BlockKind.H2 -> 1.42f
+                    BlockKind.H3 -> 1.26f
+                    else -> 1.14f
+                }
+                sb.setSpan(
+                    AbsoluteSizeSpan((bodyPx * factor).roundToInt(), false),
+                    textStart, textEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                sb.setSpan(StyleSpan(Typeface.BOLD), textStart, textEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            } else if (block.kind == BlockKind.QUOTE) {
+                sb.setSpan(StyleSpan(Typeface.ITALIC), textStart, textEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            for (word in TeleprompterTiming.wordRanges(block.text)) {
+                val layoutEnd = textStart + word.end
+                val from = block.start + word.start
+                val to = block.start + word.end
+                for (stepIdx in from until to) {
+                    if (stepIdx + 1 < endByCursor.size) endByCursor[stepIdx + 1] = layoutEnd
+                }
+            }
+        }
+        // Cursors in gaps inherit the previous end so the highlight never
+        // jumps backwards between blocks or inside punctuation runs.
+        var carry = 0
+        for (i in endByCursor.indices) {
+            if (endByCursor[i] < carry) endByCursor[i] = carry else carry = endByCursor[i]
+        }
+        dimPaint.textSize = bodyPx
+        inkPaint.textSize = bodyPx
+        dimPaint.color = mutedColor
+        inkPaint.color = inkColor
+        dimLayout = buildStatic(sb, dimPaint, textWidth)
+        inkLayout = buildStatic(sb, inkPaint, textWidth)
+        this.stream = stream
+        layoutEndByCursor = endByCursor
+        layoutTextLength = sb.length
+        headingEndByStart = headingEnds
+        lastFrame = 0L
+        if (cursor > 0) scrollY = targetScrollFor(cursor)
+        invalidate()
+    }
+
+    private fun buildStatic(text: CharSequence, paint: TextPaint, width: Int): StaticLayout {
+        return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(0f, 1.72f)
+            .setIncludePad(false)
+            .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+            .build()
+    }
+
+    private fun scheduleFrame() {
+        if (frameScheduled) return
+        val target = targetScrollFor(cursor)
+        if (!playing && abs(target - scrollY) < 0.25f) {
+            invalidate()
+            return
+        }
+        frameScheduled = true
+        postOnAnimation(frameRunnable)
+    }
+
+    private fun onFrame() {
+        val layout = inkLayout
+        if (layout == null) return
+        val now = SystemClock.uptimeMillis()
+        if (lastFrame == 0L) lastFrame = now
+        val dt = (now - lastFrame).coerceIn(0L, 100L).toFloat()
+        lastFrame = now
+
+        if (playing && !finished) {
+            if (nextActionAt == 0L) nextActionAt = now + max(1L, currentWaitMs().roundToLong())
+            var guard = 0
+            while (playing && !finished && now >= nextActionAt && guard < 4) {
+                guard += 1
+                processStep(now)
+            }
+        }
+
+        val target = targetScrollFor(cursor)
+        if (abs(target - scrollY) > 0.2f) {
+            val alpha = 1f - exp(-dt / 90f)
+            scrollY += (target - scrollY) * alpha
+            if (abs(target - scrollY) < 0.25f) scrollY = target
+        } else {
+            scrollY = target
+        }
+        invalidate()
+        if (playing && !finished) {
+            scheduleFrame()
+        } else if (abs(target - scrollY) > 0.25f) {
+            scheduleFrame()
+        }
+    }
+
+    private fun processStep(now: Long) {
+        val s = stream ?: return
+        if (cursor >= s.steps.size) {
+            finishPage()
+            return
+        }
+        val headingEnd = headingEndByStart[cursor]
+        if (headingEnd != null) {
+            cursor = headingEnd
+            val nextDelay = if (cursor < s.steps.size) delayFor(s, cursor) else 40.0
+            val wait = max(TeleprompterTiming.headingHoldMs(wps.toDouble()), nextDelay)
+            nextActionAt = now + max(1L, wait.roundToLong())
+        } else {
+            cursor += 1
+            if (cursor >= s.steps.size) {
+                nextActionAt = now + 40L
+            } else {
+                nextActionAt = now + max(1L, delayFor(s, cursor).roundToLong())
+            }
+        }
+        notifyProgress()
+    }
+
+    private fun finishPage() {
+        if (finished) return
+        finished = true
+        nextActionAt = 0L
+        onProgress?.invoke(100)
+        onPageFinished?.invoke()
+    }
+
+    private fun notifyProgress() {
+        val s = stream ?: return
+        val percent = if (s.steps.isEmpty()) 100 else ((cursor.toLong() * 100) / s.steps.size).toInt()
+        if (percent != lastPercent) {
+            lastPercent = percent
+            onProgress?.invoke(percent.coerceIn(0, 100))
+        }
+    }
+
+    private fun targetScrollFor(atCursor: Int): Float {
+        val layout = inkLayout ?: return 0f
+        val lit = layoutEndForCursor(atCursor)
+        val line = if (lit <= 0) 0 else layout.getLineForOffset((lit - 1).coerceAtMost(max(0, layoutTextLength - 1)))
+        val lineTop = (contentTop + layout.getLineTop(line)).toFloat()
+        return max(0f, lineTop - height * 0.4f)
+    }
+
+    private fun layoutEndForCursor(atCursor: Int): Int {
+        val idx = atCursor.coerceIn(0, layoutEndByCursor.size - 1)
+        return layoutEndByCursor[idx]
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val dim = dimLayout ?: return
+        val ink = inkLayout ?: return
+        canvas.save()
+        canvas.translate(horizontalPadding.toFloat(), contentTop - scrollY)
+
+        dim.draw(canvas)
+        val litEnd = layoutEndForCursor(cursor)
+        if (litEnd > 0) {
+            val offset = (litEnd - 1).coerceIn(0, max(0, layoutTextLength - 1))
+            val line = ink.getLineForOffset(offset)
+            val lineTop = ink.getLineTop(line)
+            val lineBottom = ink.getLineBottom(line)
+            val lineLeft = ink.getLineLeft(line)
+            val lineRight = ink.getLineRight(line)
+            val lineEnd = ink.getLineEnd(line)
+            val xEnd = if (litEnd >= lineEnd) lineRight else ink.getPrimaryHorizontal(litEnd).coerceIn(lineLeft, lineRight)
+            val clip = Path()
+            if (lineTop > 0) clip.addRect(0f, 0f, ink.width.toFloat(), lineTop.toFloat(), Path.Direction.CW)
+            clip.addRect(lineLeft, lineTop.toFloat(), xEnd, lineBottom.toFloat(), Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(clip)
+            ink.draw(canvas)
+            canvas.restore()
+        }
+        canvas.restore()
+
+        // Focus guide: two quiet side ticks at the 40% reading line.
+        val y = height * 0.4f
+        val tick = 10f * density
+        val inset = 8f * density
+        canvas.drawLine(inset, y - tick, inset, y + tick, accentPaint)
+        canvas.drawLine(width - inset, y - tick, width - inset, y + tick, accentPaint)
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        removeCallbacks(frameRunnable)
+        frameScheduled = false
+    }
+}

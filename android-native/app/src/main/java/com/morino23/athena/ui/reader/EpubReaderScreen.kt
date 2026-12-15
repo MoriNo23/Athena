@@ -1,0 +1,234 @@
+package com.morino23.athena.ui.reader
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.morino23.athena.core.BlockKind
+import com.morino23.athena.core.EpubBlock
+import com.morino23.athena.data.Book
+import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.EpubDocument
+import com.morino23.athena.ui.theme.LocalReaderColors
+import com.morino23.athena.ui.theme.ReaderBodyStyle
+import com.morino23.athena.ui.teleprompter.TeleprompterScreen
+
+@Composable
+fun EpubReaderScreen(
+    book: Book,
+    repository: BookRepository,
+    onBack: () -> Unit,
+) {
+    val colors = LocalReaderColors.current
+    var document by remember(book.id) { mutableStateOf<EpubDocument?>(null) }
+    var error by remember(book.id) { mutableStateOf<String?>(null) }
+    var page by remember(book.id) { mutableStateOf(book.currentPage.coerceAtLeast(1)) }
+    var teleprompterOpen by remember(book.id) { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(book.id) {
+        runCatching { repository.loadEpub(book) }
+            .onSuccess { parsed ->
+                document = parsed
+                page = book.currentPage.coerceIn(1, parsed.pages.size.coerceAtLeast(1))
+            }
+            .onFailure { error = it.message ?: "No se pudo abrir el EPUB" }
+    }
+    LaunchedEffect(document, page) {
+        if (document != null) {
+            repository.saveProgress(book.id, page)
+            scrollState.scrollTo(0)
+        }
+    }
+
+    val pages = document?.pages
+    val total = pages?.size ?: book.totalPages
+    if (teleprompterOpen && pages != null) {
+        TeleprompterScreen(
+            title = book.title,
+            pages = pages,
+            initialPage = page,
+            onClose = { finalPage ->
+                page = finalPage.coerceIn(1, total)
+                teleprompterOpen = false
+            },
+        )
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .safeDrawingPadding()
+        ) {
+            ReaderTopBar(
+                title = book.title,
+                pageLabel = if (document != null) "Página $page de $total" else null,
+                onBack = onBack,
+                onTeleprompter = if (document != null && pages != null && pages.isNotEmpty()) {
+                    { teleprompterOpen = true }
+                } else null,
+            )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    error != null -> ReaderMessage(error ?: "Error")
+                    document == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    }
+                    else -> {
+                        val currentPage = pages?.getOrNull((page - 1).coerceAtLeast(0))
+                        if (currentPage == null) {
+                            ReaderMessage("Esta página no existe")
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(scrollState)
+                                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                            ) {
+                                SelectionContainer {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        for (block in currentPage.blocks) {
+                                            BlockView(block = block)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (document != null && total > 0) {
+                ReaderBottomBar(
+                    page = page,
+                    total = total,
+                    onPrev = { if (page > 1) page -= 1 },
+                    onNext = { if (page < total) page += 1 },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderMessage(text: String) {
+    val colors = LocalReaderColors.current
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = colors.ink, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun BlockView(block: EpubBlock) {
+    val colors = LocalReaderColors.current
+    when (block.kind) {
+        BlockKind.IMG -> {
+            val bytes = block.imageBytes
+            if (bytes != null) {
+                val bitmap = remember(bytes) {
+                    runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+                }
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = block.alt,
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp)
+                            .aspectRatio(bitmap.width.toFloat() / bitmap.height.toFloat().coerceAtLeast(1f))
+                            .clip(RoundedCornerShape(3.dp)),
+                    )
+                }
+            }
+        }
+        BlockKind.H1, BlockKind.H2, BlockKind.H3, BlockKind.H4 -> {
+            val style = when (block.kind) {
+                BlockKind.H1 -> MaterialTheme.typography.headlineMedium
+                BlockKind.H2 -> MaterialTheme.typography.headlineSmall
+                BlockKind.H3 -> MaterialTheme.typography.titleLarge
+                else -> MaterialTheme.typography.titleMedium
+            }
+            Text(
+                text = block.text,
+                style = style.copy(lineHeight = style.fontSize * 1.25f),
+                color = colors.ink,
+                modifier = Modifier.padding(top = 18.dp, bottom = 8.dp),
+            )
+        }
+        BlockKind.QUOTE -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .padding(top = 3.dp, bottom = 3.dp)
+                        .background(colors.rule)
+                )
+                Text(
+                    text = block.text,
+                    style = ReaderBodyStyle.copy(fontStyle = FontStyle.Italic),
+                    color = colors.ink,
+                    modifier = Modifier.padding(start = 14.dp),
+                )
+            }
+        }
+        BlockKind.LI -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, bottom = 6.dp),
+            ) {
+                Text(
+                    text = "•",
+                    style = ReaderBodyStyle,
+                    color = colors.mutedInk,
+                    modifier = Modifier.padding(end = 10.dp),
+                )
+                Text(text = block.text, style = ReaderBodyStyle, color = colors.ink)
+            }
+        }
+        BlockKind.P -> {
+            Text(
+                text = block.text,
+                style = ReaderBodyStyle,
+                color = colors.ink,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+    }
+}
