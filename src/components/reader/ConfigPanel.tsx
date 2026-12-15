@@ -18,17 +18,10 @@ import { useSettings } from "@/lib/settings";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/hooks/use-toast";
 import {
-  cancelStreakReminder,
-  ensureStreakReminder,
-  isStreakReminderNative,
-  requestReminderPermission,
-} from "@/lib/streak-reminder";
-import {
   browserNotifySupported,
   fireBrowserNotify,
   requestBrowserNotify,
 } from "@/lib/browser-notify";
-import { computeStreakState, dayKey, groupSessionsByDay } from "@/core/reading";
 import {
   BookDTO,
   FilterPreset,
@@ -40,7 +33,7 @@ import { RESERVED_HOTKEYS } from "@/hooks/use-reader-hotkeys";
 import type { BookPatch } from "@/hooks/use-book-milestones";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LanguageMenu } from "@/components/library/LanguageMenu";
-import { Bell, BookMarked, Check, ChevronDown, Eye, EyeOff, Keyboard, LayoutPanelLeft, MonitorPlay, Palette, Sparkles, Target } from "lucide-react";
+import { BookMarked, Check, ChevronDown, Eye, EyeOff, Keyboard, LayoutPanelLeft, MonitorPlay, Palette, Sparkles, Target } from "lucide-react";
 
 interface ConfigPanelProps {
   open: boolean;
@@ -84,25 +77,9 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
   const setPreset = useSettings((s) => s.setPreset);
   const dailyGoal = useSettings((s) => s.reading.dailyGoal);
   const setReading = useSettings((s) => s.setReading);
-  const streakReminderTime = useSettings((s) => s.reading.streakReminderTime);
   const epubContinuous = useSettings((s) => s.reading.epubContinuous);
   const { toast } = useToast();
-  const [reminderDraft, setReminderDraft] = useState(streakReminderTime ?? "20:00");
   const [goalDraft, setGoalDraft] = useState<string | null>(null);
-  const reminderNative = isStreakReminderNative();
-
-  /** Reprograma el aviso con el estado REAL de lectura (al activar o cambiar la hora) */
-  const reprogramarAviso = async () => {
-    try {
-      const res = await fetch("/api/books", { cache: "no-store" });
-      const data = await res.json();
-      const dayMap = groupSessionsByDay((data.books ?? []).flatMap((b: { sessions: never[] }) => b.sessions));
-      const st = computeStreakState(dayMap);
-      await ensureStreakReminder(st.streak, dayMap.has(dayKey(new Date())));
-    } catch {
-      /* sin red: la biblioteca reprograma al montar */
-    }
-  };
   const immersion = useSettings((s) => s.immersion);
   const setImmersion = useSettings((s) => s.setImmersion);
 
@@ -454,80 +431,27 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
               <p className="text-xs text-muted-foreground">{t("config.epubContinuousHint")}</p>
             </div>
 
-            {/* --- Aviso de racha (Android): la hora la elige la dueña --- */}
+            {/* --- Aviso del navegador («Athena está encendida») --- */}
             <div className="grid gap-2">
-              <div className="flex items-center justify-between">
-                <Label className="flex items-center gap-2">
-                  <Bell className="h-4 w-4 text-primary" aria-hidden="true" />
-                  {t("config.reminderTitle")}
-                </Label>
-                {reminderNative && (
-                  <Switch
-                    checked={streakReminderTime != null}
-                    onCheckedChange={async (v) => {
-                      if (v !== true) {
-                        setReading({ streakReminderTime: null });
-                        void cancelStreakReminder();
-                        return;
-                      }
-                      const ok = await requestReminderPermission();
-                      if (!ok) {
-                        toast({ title: t("config.reminderDenied"), variant: "destructive" });
-                        return;
-                      }
-                      setReading({ streakReminderTime: reminderDraft });
-                      void reprogramarAviso();
-                    }}
-                    aria-label={t("config.reminderTitle")}
-                  />
-                )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!browserNotifySupported()}
+                  onClick={async () => {
+                    const ok = await requestBrowserNotify();
+                    if (!ok) {
+                      toast({ title: t("config.browserNotifyDenied"), variant: "destructive" });
+                      return;
+                    }
+                    fireBrowserNotify(t("config.browserNotifyTest"), t("config.browserNotifyBody"));
+                  }}
+                >
+                  {t("config.browserNotifyTest")}
+                </Button>
               </div>
-              {reminderNative ? (
-                <>
-                  <div className="flex items-center gap-2">
-                    <Label htmlFor="reminder-time">{t("config.reminderTime")}</Label>
-                    <Input
-                      id="reminder-time"
-                      type="time"
-                      value={reminderDraft}
-                      disabled={streakReminderTime == null}
-                      onChange={(e) => {
-                        setReminderDraft(e.target.value);
-                        if (streakReminderTime != null && e.target.value) {
-                          setReading({ streakReminderTime: e.target.value });
-                          void reprogramarAviso();
-                        }
-                      }}
-                      className="w-32"
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground">{t("config.reminderHint")}</p>
-                </>
-              ) : (
-                <>
-                  <p className="text-xs text-muted-foreground">{t("config.reminderNativeOnly")}</p>
-                  {/* web/escritorio: el aviso de racha no existe, pero el navegador sí avisa («Athena está encendida») */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={!browserNotifySupported()}
-                      onClick={async () => {
-                        const ok = await requestBrowserNotify();
-                        if (!ok) {
-                          toast({ title: t("config.browserNotifyDenied"), variant: "destructive" });
-                          return;
-                        }
-                        fireBrowserNotify(t("config.browserNotifyTest"), t("config.browserNotifyBody"));
-                      }}
-                    >
-                      {t("config.browserNotifyTest")}
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{t("config.browserNotifyHint")}</p>
-                </>
-              )}
+              <p className="text-xs text-muted-foreground">{t("config.browserNotifyHint")}</p>
             </div>
           </details>
 

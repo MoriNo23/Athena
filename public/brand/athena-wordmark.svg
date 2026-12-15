@@ -1,73 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 408 330" role="img" aria-label="ATHENA">
-  <!--
-    Athena · logotipo completo: el pórtico arriba, el nombre debajo.
-
-    El dibujo del pórtico es el mismo de athena-icon.svg (arte de 200×126,
-    aquí escalado y centrado sobre las letras). El wordmark es monoline y va
-    HECHO CON TRAZOS, no con texto: así no depende de qué fuentes tenga el
-    visor (GitHub, navegador, APK) y se ve idéntico en todas partes. Los
-    trazos llevan `style` (no atributo) y varían con prefers-color-scheme,
-    que es lo que GitHub respeta en modo oscuro; las formas del pórtico no
-    cambian porque su paleta funciona sobre los dos fondos.
-
-    Si mueves el pórtico, mueve también athena-icon.svg y
-    src/components/brand/AthenaPortico.tsx: son el mismo dibujo.
-  -->
-  <style>
-    .ink { stroke: #2a231a; }
-    .brand { stroke: #b58a3a; }
-    @media (prefers-color-scheme: dark) {
-      .ink { stroke: #f1eee6; }
-      .brand { stroke: #e0a94e; }
-    }
-  </style>
-
-  <!-- ····· 1 · pórtico (arte 200×126 → 168×106, centrado) ····· -->
-  <g transform="translate(103.2 8) scale(0.84)">
-    <polygon points="120,20 200,68 40,68" fill="#B58A3A" stroke="#2A231A" stroke-width="3.5" stroke-linejoin="round"/>
-    <polygon points="120,33 148,58 92,58" fill="#E0A94E" stroke="#2A231A" stroke-width="2.5" stroke-linejoin="round"/>
-    <rect x="36" y="68" width="168" height="12" fill="#F1EEE6" stroke="#2A231A" stroke-width="3.5"/>
-    <rect x="64" y="68" width="8" height="12" fill="#E0A94E"/>
-    <rect x="116" y="68" width="8" height="12" fill="#E0A94E"/>
-    <rect x="168" y="68" width="8" height="12" fill="#E0A94E"/>
-    <g fill="#F1EEE6" stroke="#2A231A" stroke-width="3">
-      <rect x="52" y="80" width="12" height="48"/>
-      <rect x="88" y="80" width="12" height="48"/>
-      <rect x="140" y="80" width="12" height="48"/>
-      <rect x="176" y="80" width="12" height="48"/>
-    </g>
-    <g stroke="#2A231A" stroke-width="2">
-      <line x1="58" y1="80" x2="58" y2="128"/>
-      <line x1="94" y1="80" x2="94" y2="128"/>
-      <line x1="146" y1="80" x2="146" y2="128"/>
-      <line x1="182" y1="80" x2="182" y2="128"/>
-    </g>
-    <rect x="28" y="128" width="184" height="8" fill="#F1EEE6" stroke="#2A231A" stroke-width="3.5"/>
-    <rect x="20" y="136" width="200" height="10" fill="#E0A94E" stroke="#2A231A" stroke-width="3.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 556 160" role="img" aria-label="ATHENA">
+  <!-- Self-contained ink plate: readable on light and dark pages alike. -->
+  <rect width="556" height="160" rx="32" fill="#17130F"/>
+  <!-- Athena book-portico mark + outlined ATHENA wordmark. No text nodes:
+       GitHub and browsers render the same geometry everywhere. -->
+  <g transform="translate(28 26)">
+    <path fill="#F3F0E8" fill-rule="evenodd" d="M54 19.5 C55 19.5 56 20 56.8 20.7 L85.6 43.1 C88.1 45.1 86.9 46 84.1 46 H23.9 C21.1 46 19.9 45.1 22.4 43.1 L51.2 20.7 C52 20 53 19.5 54 19.5 Z M54 30.4 C54.8 30.4 55.5 30.7 56.1 31.3 L69.9 41.4 C71.8 42.7 70.9 44 68.5 44 H39.5 C37.1 44 36.2 42.7 38.1 41.4 L51.9 31.3 C52.5 30.7 53.2 30.4 54 30.4 Z"/>
+    <path fill="#F3F0E8" d="M51 56.5 C44 53.5 33 51 23 50.2 C21.8 50 21 50.8 21 52 V76.8 C21 78.2 21.8 79 23 78.7 C33 77.2 43 79.6 51 84 Z"/>
+    <path fill="#F3F0E8" d="M57 56.5 C64 53.5 75 51 85 50.2 C86.2 50 87 50.8 87 52 V76.8 C87 78.2 86.2 79 85 78.7 C75 77.2 65 79.6 57 84 Z"/>
+    <path fill="#DC5A3A" d="M51.6 56.5 C52.9 56.1 55.1 56.1 56.4 56.5 L56.1 88.4 C55.2 87.4 54.7 86.6 54 85.7 C53.3 86.6 52.8 87.4 51.9 88.4 Z"/>
   </g>
-
-  <!-- ····· 2 · wordmark ATHENA (110 de alto, de 40 a 368) ····· -->
-  <g transform="translate(13.2 152) scale(0.94)">
-    <g fill="none" stroke-width="10" stroke-linecap="butt">
-      <!-- A : la primera letra en bronce, la marca de la casa -->
-      <path class="brand" stroke-linejoin="miter" d="M10 130 L33 20 L56 130" />
-      <path class="brand" d="M21 86 L45 86" />
-      <!-- T -->
-      <path class="ink" d="M78 20 L124 20 M101 20 L101 130" />
-      <!-- H -->
-      <path class="ink" d="M146 20 L146 130 M190 20 L190 130 M146 75 L190 75" />
-      <!-- E -->
-      <path class="ink" d="M214 20 L214 130 M214 20 L260 20 M214 75 L250 75 M214 130 L260 130" />
-      <!-- N : fuste, diagonal y fuste; el bevel corta la punta que deja el miter -->
-      <path class="ink" stroke-linejoin="bevel" d="M282 130 L282 20 L328 130 L328 20" />
-      <!-- A -->
-      <path class="ink" stroke-linejoin="miter" d="M350 130 L373 20 L396 130" />
-      <path class="ink" d="M361 86 L385 86" />
-    </g>
+  <g fill="#F3F0E8">
+    <path d="M169.72349251760562 112.0 192.79954885563382 48.0H207.49974141725352L230.57579775528168 112.0H217.8983659771127L212.72789392605634 97.16283560739437H187.53173415492958L182.36126210387323 112.0ZM191.05804907570422 86.8939755721831H209.24124119718311L200.16947623239437 60.35293243838028Z"/>
+    <path d="M251.08864436619717 112.0V58.46717099471831H231.7227882922535V48.0H282.6091164172535V58.46717099471831H263.2432603433099V112.0Z"/>
+    <path d="M289.1861905809859 112.0V48.0H301.30114436619715V78.54332086267605L295.78812169894366 74.56630171654929H333.2037687059859L327.6907460387324 78.54332086267605V48.0H339.80569982394366V112.0H327.6907460387324V81.09611575704226L333.2037687059859 85.0334727112676H295.78812169894366L301.30114436619715 81.09611575704226V112.0Z"/>
+    <path d="M352.4474581866197 112.0V48.0H395.82325044014084V58.46717099471831H364.56241197183095V74.74658340669015H394.74156029929577V85.073134903169H364.56241197183095V101.53282900528168H396.5443772007042V112.0Z"/>
+    <path d="M406.5143595950704 112.0V48.0H420.525869278169L447.6438160211267 95.36355633802816V48.0H459.758769806338V112.0H445.44438820422533L418.62931338028164 66.03543133802816V112.0Z"/>
+    <path d="M467.01011223591547 112.0 490.08616857394367 48.0H504.78636113556337L527.8624174735916 112.0H515.1849856954225L510.01451364436616 97.16283560739437H484.8183538732394L479.6478818221831 112.0ZM488.34466879401407 86.8939755721831H506.52786091549297L497.4560959507042 60.35293243838028Z"/>
   </g>
-
-  <!-- ····· 3 · filete de cierre: bronce · punto de acento · bronce ····· -->
-  <rect x="18" y="304" width="164" height="4" fill="#B58A3A" />
-  <rect x="198" y="300" width="12" height="12" fill="#E0A94E" stroke="#2A231A" stroke-width="2.5" />
-  <rect x="226" y="304" width="164" height="4" fill="#B58A3A" />
+  <rect fill="#DC5A3A" x="168" y="132" width="341.56" height="3.5"/>
+  <rect fill="#DC5A3A" x="519.56" y="128.5" width="10" height="10"/>
 </svg>

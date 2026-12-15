@@ -9,6 +9,7 @@ and a teleprompter that carries your eyes with a fixed focus band.
 Your library never leaves your machine.
 
 React 19 · Vite · Express · SQLite (zero-config) · PDF.js · Tesseract OCR
+· Kotlin · Jetpack Compose · ML Kit
 
 [![CI](https://github.com/MoriNo23/Athena/actions/workflows/ci.yml/badge.svg)](https://github.com/MoriNo23/Athena/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/MoriNo23/Athena?display_name=tag&sort=semver)](https://github.com/MoriNo23/Athena/releases)
@@ -59,16 +60,19 @@ Reading becomes a film.
 - **Rail + streak + honest ETA** under every book — progress you can *see*,
   not a bare percentage. Confetti at every milestone.
 - **EPUB & PDF**, paginated identically. **OCR for scanned PDFs** runs
-  in your browser with Tesseract — nothing is uploaded anywhere.
+  on your device — Tesseract in the browser on desktop, ML Kit on Android —
+  and nothing is uploaded anywhere.
 - **Teleprompter mode** — fixed focus band (optional underline sweep),
   headings at their own cadence, manual rewind.
 - **Literature tools** — X-ray, outline, dictionary, natural pauses,
   argument skeleton, locked notes, dual-read.
 - **ES / EN / PT** — the whole interface switches, including dates.
 - **Shortcuts & gestures** — a shortcuts panel in the library and reader
-  menus, on Android and desktop alike.
-- **Offline APK** — the same app in your pocket, with a hand-triggered
-  **home copy** to pull/push your library from your own server over the LAN.
+  menus on desktop.
+- **Native Android app** — a Kotlin/Compose reader in your pocket with its own
+  library, OCR, teleprompter, streaks, badges and daily reminders, plus a
+  hand-triggered **home copy** to pull/push your library from your own server
+  over the LAN.
 - **Zero config** — the database is SQLite built into the runtime: it is
   created on first run. No `.env`, no migrations, no accounts, no telemetry.
 
@@ -109,23 +113,33 @@ Node inside, `chmod +x` and run (your library lives in
 **Android:** grab `Athena-v<version>.apk` from
 [releases](https://github.com/MoriNo23/Athena/releases) — every tag `v*`
 builds it automatically (or run the *Athena Android* workflow by hand).
-Reading works fully offline; the optional password lock is only for LAN
-mode (`ATHENA_PASSWORD` in the shell — never a config file).
+The APK is the native Kotlin/Compose app; reading, OCR, teleprompter,
+stats and reminders work fully offline. **Coming from the old Capacitor
+APK?** Sync that app to your desktop server first, then open the new app and
+use **Copia de la casa → Traer** (or the shortcut on the empty library) to
+download your books and progress. The release is signed with the same key and
+`applicationId`, so it installs over the previous app. The optional password
+lock is only for LAN mode (`ATHENA_PASSWORD` in the shell — never a config
+file).
 
 ## Under the hood
 
-One Vite SPA served by one Express process that also hosts the API —
-a single port, a single `bun run build`. The schema lives inside
-`src/lib/db.ts` and the database boots itself: no ORM, no generated
-client, no migration step — libraries from older builds keep working.
-The APK is the same app with an offline engine (`public/athena-offline.js`)
-that mirrors the whole API over IndexedDB/OPFS.
+The desktop app is one Vite SPA served by one Express process that also hosts
+the API — a single port, a single `bun run build`. The schema lives inside
+`src/lib/db.ts` and the database boots itself: no ORM, no generated client,
+no migration step — libraries from older builds keep working. The Android app
+lives in `android-native/` (Kotlin 2.2, Compose Material 3, SQLite without ORM,
+ML Kit text recognition) and syncs with the desktop through the optional
+**Copia de la casa** API.
 
 ```bash
 bun run dev          # develop: web on 3000 + API on 3001
 bun run build        # production: dist/ + server-dist/server.cjs
 bun run start        # serve web + API from one port (Node ≥ 23.4)
 bun run athena       # project CLI: init · start · doctor · backup · bundle · home
+bun run apk:test     # Android native JVM tests (JDK 21 + Android SDK 36)
+bun run apk:debug    # debug APK in android-native/app/build/outputs/apk/debug/
+bun run apk:release  # signed release APK (uses CI signing secrets)
 ```
 
 [MIT](LICENSE) — clone it, modify it, self-host it. Your library stays yours.

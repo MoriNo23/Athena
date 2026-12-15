@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useCoverManager } from "@/hooks/use-cover-manager";
 import { useI18n } from "@/lib/i18n";
-import { searchSynopsis } from "@/lib/book-metadata";
+import { searchAuthors, searchSynopsis } from "@/lib/book-metadata";
 import type { BookExtras, BookSynopsis } from "@/core/types";
 import { BadgeCheck, BookOpen, ImagePlus, Loader2, Search, Sparkles } from "lucide-react";
 
@@ -49,7 +49,7 @@ interface EditBookDialogProps {
 function CoverPreview({ cover }: { cover: string | null }) {
   const { t } = useI18n();
   return (
-    <div className="flex h-36 w-24 shrink-0 items-center justify-center overflow-hidden border-2 border-[var(--ink)] bg-secondary shadow-[3px_3px_0_0_var(--ink)]">
+    <div className="flex h-36 w-24 shrink-0 items-center justify-center overflow-hidden border border-border bg-secondary">
       {cover ? (
         <img src={cover} alt={t("edit.coverAlt")} className="h-full w-full object-cover" data-testid="edit-cover-preview" />
       ) : (
@@ -111,7 +111,7 @@ function EligibilityBadge({ metaValid }: { metaValid: boolean }) {
   const { t } = useI18n();
   return (
     <div
-      className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs ${
+      className={`flex items-center gap-2 border px-3 py-2 text-xs ${
         metaValid ? "border-primary/30 bg-primary/8 text-foreground" : "border-border/60 text-muted-foreground"
       }`}
       data-testid="edit-eligibility"
@@ -146,6 +146,9 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
   const [synopsisDraft, setSynopsisDraft] = useState("");
   const [searchingSynopsis, setSearchingSynopsis] = useState(false);
   const [synopsisMsg, setSynopsisMsg] = useState<string | null>(null);
+  const [authorResults, setAuthorResults] = useState<string[]>([]);
+  const [searchingAuthors, setSearchingAuthors] = useState(false);
+  const [authorMsg, setAuthorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // evita re-buscar la portada en cada guardado si la ficha no cambió
   const metaSnapshot = useRef<{ title: string; author: string }>({ title: "", author: "" });
@@ -159,6 +162,9 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
     setAuthor(book.author ?? "");
     setGoalValue(book.dailyGoal);
     setSynopsisDraft(book.extras?.synopsis?.text ?? "");
+    setAuthorResults([]);
+    setAuthorMsg(null);
+    setSearchingAuthors(false);
     synopsisSourceRef.current = book.extras?.synopsis?.source ?? null;
     manualSynopsisRef.current = false;
     metaSnapshot.current = { title: book.title, author: book.author ?? "" };
@@ -174,7 +180,21 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
   });
 
   const metaValid = !!title.trim() && !!author.trim();
-  const busy = saving || searching || importing || searchingSynopsis;
+  const busy = saving || searching || importing || searchingSynopsis || searchingAuthors;
+
+  /** Suggest authors from the current title; nothing is written until chosen. */
+  const buscarAutores = async () => {
+    if (!title.trim()) return;
+    setSearchingAuthors(true);
+    setAuthorMsg(null);
+    try {
+      const names = await searchAuthors(title);
+      setAuthorResults(names);
+      if (names.length === 0) setAuthorMsg(t("edit.authorNotFound"));
+    } finally {
+      setSearchingAuthors(false);
+    }
+  };
 
   /** Acción explícita: propone un texto; guardarlo sigue siendo decisión del lector. */
   const buscarSinopsis = async () => {
@@ -286,7 +306,7 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-md" data-testid="edit-book-dialog">
+      <DialogContent className="sm:max-w-lg" data-testid="edit-book-dialog">
         <DialogHeader>
           <DialogTitle className="font-display text-xl">{t("edit.title")}</DialogTitle>
           <DialogDescription>
@@ -309,7 +329,25 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="edit-author">{t("edit.author")}</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="edit-author">{t("edit.author")}</Label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 gap-1 px-2 text-xs"
+                    onClick={() => void buscarAutores()}
+                    disabled={busy || searchingAuthors || !title.trim()}
+                    data-testid="edit-search-author"
+                  >
+                    {searchingAuthors ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Search className="h-3.5 w-3.5" />
+                    )}
+                    {searchingAuthors ? t("edit.searchingAuthors") : t("edit.searchAuthor")}
+                  </Button>
+                </div>
                 <Input
                   id="edit-author"
                   value={author}
@@ -317,6 +355,36 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
                   placeholder={t("lib.authorPlaceholder")}
                   data-testid="edit-author"
                 />
+                {authorResults.length > 0 && (
+                  <div className="border border-border bg-background" data-testid="edit-author-results">
+                    <p className="editorial-label border-b border-border px-2.5 py-2 text-muted-foreground">
+                      {t("edit.authorSuggestions")}
+                    </p>
+                    <div className="grid">
+                      {authorResults.map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => {
+                            setAuthor(name);
+                            setAuthorResults([]);
+                            setAuthorMsg(null);
+                          }}
+                          className="flex items-center justify-between gap-3 px-2.5 py-2 text-left text-sm transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                          data-testid="edit-author-result"
+                        >
+                          <span>{name}</span>
+                          <span className="editorial-label text-primary">{t("edit.useAuthor")}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {authorMsg && (
+                  <p role="status" className="text-xs text-muted-foreground">
+                    {authorMsg}
+                  </p>
+                )}
               </div>
             </div>
           </div>

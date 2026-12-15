@@ -97,6 +97,9 @@ export function useTeleprompterWindow({
   // preset instantáneo o movimiento reducido la cámara escribe directo.
   const cameraRef = useRef<CameraController | null>(null);
   const viewInstantRef = useRef(false);
+  /** último objetivo de cámara pedido: evita reordenar cada letra en el
+      mismo renglón (layout + rAF duplicados). Se invalida al cancelar/ceder. */
+  const lastCameraTargetRef = useRef<number | null>(null);
 
   if (!cameraRef.current) {
     cameraRef.current = createCameraController({
@@ -119,6 +122,7 @@ export function useTeleprompterWindow({
   const cancelViewAnim = useCallback((): boolean => {
     const estaba = camera.isActive();
     camera.cancel();
+    lastCameraTargetRef.current = null;
     return estaba;
   }, [camera]);
 
@@ -219,7 +223,12 @@ export function useTeleprompterWindow({
       // `instant`: el rebobinado acompaña la posición de forma DIRECTA (sin
       // animación de cámara): el resultado depende solo del layout y de qué
       // letras están encendidas, nunca de una animación en vuelo.
-      camera.order(target, { instant: viewInstantRef.current || opts?.instant });
+      const instant = viewInstantRef.current || opts?.instant;
+      if (!instant && lastCameraTargetRef.current !== null && Math.abs(target - lastCameraTargetRef.current) < 0.5) {
+        return;
+      }
+      lastCameraTargetRef.current = instant ? null : target;
+      camera.order(target, { instant });
     },
     [camera]
   );

@@ -6,6 +6,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@/styles/globals.css";
+import "@/styles/editorial.css";
 
 // Fuentes auto-alojadas (@fontsource): sin red en el build, sin parpadeo.
 // Las familias quedan expuestas como variables CSS en globals.css (:root),

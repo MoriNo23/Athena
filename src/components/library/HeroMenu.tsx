@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,34 +11,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Keyboard, MoreHorizontal, RotateCcw } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { SyncDialog } from "@/components/library/SyncDialog";
 import { ShortcutsSheet } from "@/components/reader/ShortcutsSheet";
 
-const emptySubscribe = () => () => {};
-
-/** true solo tras la hidratación (snapshot de servidor: false) — sin setState en efectos */
-function useMounted(): boolean {
-  return useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false
-  );
-}
-
-/** Menú «⋯» del hero de la biblioteca: copia de la casa (solo APK), teclas y
- *  «Reiniciar todo el progreso». Idioma y tema viven junto a este menú en el
- *  hero (mismos componentes que en el lector) — sin abrir un libro. */
+/** Menú «⋯» del hero de la biblioteca: teclas y «Reiniciar todo el
+ *  progreso». Idioma y tema viven junto a este menú en el hero (mismos
+ *  componentes que en el lector) — sin abrir un libro. */
 export function HeroMenu({ onResetAll }: { onResetAll: () => void }) {
   const { t } = useI18n();
-  const mounted = useMounted();
-  const [syncOpen, setSyncOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  // la copia de la casa solo existe en la build del APK (motor offline instalado)
-  const esApk =
-    mounted &&
-    typeof window !== "undefined" &&
-    !!(window as unknown as { __ATHENA_APK__?: boolean }).__ATHENA_APK__ &&
-    !!(window as unknown as { __athenaOffline?: { sync?: unknown } }).__athenaOffline?.sync;
 
   return (
     <>
@@ -57,16 +36,6 @@ export function HeroMenu({ onResetAll }: { onResetAll: () => void }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        {/* Copia de la casa: solo en la app, siempre a mano (Enmienda 1) */}
-        {esApk && (
-          <>
-            <DropdownMenuItem onClick={() => setSyncOpen(true)} data-testid="sync-open">
-              <span className="flex-1">{t("copia.menu")}</span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-
         {/* Teclas de acceso: consultables en cualquier plataforma */}
         <DropdownMenuItem onClick={() => setShortcutsOpen(true)} className="gap-2" data-testid="shortcuts-open">
           <Keyboard className="h-4 w-4" />
@@ -86,8 +55,7 @@ export function HeroMenu({ onResetAll }: { onResetAll: () => void }) {
       </DropdownMenuContent>
     </DropdownMenu>
 
-    {/* La copia de la casa (solo APK) y el apartado de teclas de acceso */}
-    <SyncDialog open={syncOpen} onOpenChange={setSyncOpen} />
+    {/* El apartado de teclas de acceso */}
     <ShortcutsSheet open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </>
   );

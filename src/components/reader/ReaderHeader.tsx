@@ -155,7 +155,7 @@ export function ReaderHeader({
       ? t(`zoom.${activeZoom}Short`)
       : `${Math.round(effectiveScale * 100)}%`;
   return (
-    <header data-chrome data-chrome-kind="header" className="chrome-safe-top-sm flex min-h-14 shrink-0 items-center border-b border-border/60 bg-card/40 px-3 py-1.5">
+    <header data-chrome data-chrome-kind="header" className="chrome-safe-top-sm flex min-h-14 shrink-0 items-center border-b border-border bg-background px-3 py-1.5">
       <div className="flex w-full items-center gap-1">
         <Tip label={t("reader.back")}>
           <Button
@@ -169,10 +169,10 @@ export function ReaderHeader({
           </Button>
         </Tip>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-base font-semibold leading-tight">
+          <h1 className="truncate font-display text-[15px] font-semibold leading-tight tracking-[-0.02em]">
             {book.title}
           </h1>
-          <p className="truncate text-xs text-muted-foreground">
+          <p className="editorial-label mt-0.5 truncate text-[10px] text-muted-foreground">
             {book.author || "—"}
             {etaLabel && <span> · {etaLabel}</span>}
           </p>
@@ -180,7 +180,7 @@ export function ReaderHeader({
 
         {/* Page jump: draft locally, commit on Enter/blur (typing "152" must
             not pass through 1 and 15); Escape cancels the draft. */}
-        <div className="flex shrink-0 items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2 py-1">
+        <div className="flex shrink-0 items-center gap-1 border-b border-border py-0.5">
           <Input
             type="number"
             min={1}
@@ -216,10 +216,10 @@ export function ReaderHeader({
                 document.querySelector<HTMLElement>('[data-viewport="pdf"]')?.focus({ preventScroll: true });
               }
             }}
-            className="h-6 w-14 border-0 bg-transparent p-0 text-center text-sm tabular-nums focus-visible:ring-0"
+            className="h-7 w-12 border-0 bg-transparent p-0 text-center font-mono text-xs tabular-nums focus-visible:ring-0"
             aria-label={t("reader.pageNumber")}
           />
-          <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
+          <span className="editorial-meta hidden text-muted-foreground sm:inline">
             {t("reader.ofPages", { n: numPages })}
           </span>
         </div>

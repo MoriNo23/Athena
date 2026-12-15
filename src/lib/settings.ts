@@ -35,6 +35,8 @@ export interface ModesSettings {
 interface SettingsStore extends AppSettings {
   modes: ModesSettings;
   vocabulary: VocabEntry[];
+  /** True once the server/offline settings file has been read this boot. */
+  hydrated: boolean;
   /** idioma de la interfaz (es/en/pt) */
   lang: Lang;
   setLang: (lang: Lang) => void;
@@ -197,6 +199,7 @@ export const useSettings = create<SettingsStore>()(
         ...defaultSettings,
         modes: defaultModes,
         vocabulary: [],
+        hydrated: false,
         setLang: (lang) => {
           set({ lang });
           escribe();
@@ -284,7 +287,7 @@ export const useSettings = create<SettingsStore>()(
       // cfg-y-biblioteca-por-carpeta); el localStorage queda como caché de
       // arranque de la CONFIG, nunca como fuente.
       partialize: (state) => {
-        const { vocabulary: _vocabulary, ...rest } = state as SettingsStore;
+        const { vocabulary: _vocabulary, hydrated: _hydrated, ...rest } = state as SettingsStore;
         return rest as SettingsStore;
       },
     }
@@ -355,9 +358,13 @@ export async function hidratarAjustes(): Promise<void> {
       useSettings.setState(tocado);
       putAjustes();
     }
-    hidratado = true;
   } catch {
     /* sin red: toca vivir con el localStorage; se reintenta en el próximo boot */
+  } finally {
+    // Let the UI know the settings read is over, even when the fetch failed:
+    // the first-run dialog must not flash before the stored time arrives.
+    hidratado = true;
+    useSettings.setState({ hydrated: true });
   }
 }
 

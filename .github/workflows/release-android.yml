@@ -1,29 +1,22 @@
-# Athena · APK de Android para el release
+# Athena · Android APK for releases
 #
-# Compila el APK firmado SIN necesidad de Android Studio en tu máquina:
-#   1. tests de la casa (incluye los del motor offline)
-#   2. build web estática + sync de Capacitor
-#   3. comprueba que los SECRETOS de firma estén presentes (si falta uno, se
-#      para: sin firma el build caería a la clave debug sin avisar) y
-#   4. gradlew assembleRelease con ese keystore. El keystore ya no vive en el
-#      repo: viaja en ANDROID_KEYSTORE_BASE64 + ANDROID_STORE_PASSWORD/
-#      ANDROID_KEY_ALIAS/ANDROID_KEY_PASSWORD.
-# El APK firmado queda como artifact «Athena-apk»; el release lo publica
-# el workflow Athena Release (release.yml), que llama a este pipeline.
+# Builds and signs the native Kotlin/Compose APK without Android Studio:
+#   1. house quality gate (bun tests)
+#   2. native JVM unit tests
+#   3. verify the signing secrets are present
+#   4. gradlew :app:assembleRelease with the release keystore
+# The signed APK is uploaded as the "Athena-apk" artifact and published by
+# Athena Release (release.yml) on every push to main.
 #
-# Se dispara: a mano (Actions → Athena Android → Run workflow) o como
-# reusable workflow desde Athena Release en cada push a main.
+# Trigger: manually (Actions → Athena Android → Run workflow) or as a reusable
+# workflow from Athena Release.
 
 name: Athena Android
 
 on:
   workflow_dispatch:
   workflow_call:
-    # Los secretos hay que DECLARARLOS cuando el workflow se llama como
-    # reutilizable. Sin esto, el llamante no puede pasarlos, GitHub no se
-    # queja, y `secrets.ANDROID_KEYSTORE_BASE64` llega vacío: el guard de
-    # firma se para y el release no publica nada. Pasó justo así en el primer
-    # push a main con el pipeline ya corregido.
+    # Reusable workflows must declare secrets or the caller cannot pass them.
     secrets:
       ANDROID_KEYSTORE_BASE64:
         required: true
@@ -52,150 +45,107 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Dependencias
+      - name: Dependencies
         run: bun install
 
-      - name: Tests (puerta de calidad)
+      - name: Tests (quality gate)
         run: bun test
 
-      - name: Build web estática + sync Capacitor
-        # `always()`: los tests de JVM (abajo) necesitan el proyecto Gradle que
-        # genera este paso. Si la puerta de calidad falló, quizá quedó a medias
-        # —da igual: los tests de JVM son otro criterio y su rojo tiene que
-        # verse. Sin este proyecto, Gradle ni arranca.
-        if: always()
-        run: bun run apk:sync
-
-      - name: Tests de lógica nativa (JVM, sin emulador)
-        # `always()`: si la puerta de calidad de bun falla, este paso también
-        # tiene que correr — su rojo tiene que ser VISIBLE en el resumen.
-        #
-        # OJO CON EL ORDEN: va DESPUÉS de `apk:sync`. El proyecto Gradle
-        # incluye capacitor-cordova-android-plugins/cordova.variables.gradle,
-        # que lo genera `cap sync`; si este paso corre antes, Gradle ni se
-        # configura («Could not read script … as it does not exist») y parece
-        # un fallo de los tests. Aquí ya existe incluso cuando bun falló,
-        # porque el paso de sync usa `if: always()`.
+      - name: Native JVM tests (no emulator)
+        # Run even if the web gate failed so native failures stay visible.
         if: always()
         run: |
-          cd android
+          cd android-native
           chmod +x gradlew
-          ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee gradle-unit.log
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee gradle-unit.log
           exit "${PIPESTATUS[0]}"
 
-      - name: Comprobar los secretos de firma
+      - name: Check signing secrets
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          # El build.gradle cayó a firma debug si no hay firma; en CI eso NO es
-          # aceptable (un APK firmado con la clave debug no puede actualizar lo
-          # que ya está instalado). Si falta un secreto, se para aquí y en voz
-          # alta en lugar de publicar un release roto.
-          FALTAN=0
+          # The build only signs when all four values are present; failing here
+          # avoids publishing an unsigned APK or one signed with a foreign key.
+          MISSING=0
           for v in ANDROID_KEYSTORE_BASE64 ANDROID_STORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!v}" ]; then
-              echo "✗ Falta el secreto $v: el APK saldría firmado con debug." >&2
-              FALTAN=1
+              echo "::error::Missing secret $v: the APK would not be release-signed." >&2
+              MISSING=1
             fi
           done
-          if [ "$FALTAN" != "0" ]; then
-            echo "→ Crea los cuatro secretos en Settings → Secrets and variables → Actions." >&2
+          if [ "$MISSING" != "0" ]; then
+            echo "::error::Create the four signing secrets in Settings → Secrets and variables → Actions." >&2
             exit 1
           fi
-          echo "✓ Los cuatro secretos de firma están presentes"
+          echo "All four signing secrets are present"
 
-      - name: Compilar APK release
+      - name: Build release APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          cd android
+          cd android-native
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle-release.log
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle-release.log
           exit "${PIPESTATUS[0]}"
 
-      - name: Diagnóstico del fallo (solo si falló)
+      - name: Failure diagnostics
         if: failure()
         run: |
-          # Los logs crudos de Actions no se pueden bajar por API (redirigen a
-          # un host aparte), pero las anotaciones «::error::» sí se leen. Este
-          # paso existe para que un fallo de Gradle se entienda sin abrir la UI.
-          LOG=android/gradle-release.log
-          emitir() { local l="$1"; l="${l//%/%25}"; l="${l//$'\r'/%0D}"; echo "::error::$l"; }
+          # Raw Actions logs cannot be fetched by API; annotations are readable.
+          LOG=android-native/gradle-release.log
+          emit() { local l="$1"; l="${l//%/%25}"; l="${l//$'\r'/%0D}"; echo "::error::$l"; }
           if [ ! -f "$LOG" ]; then
-            emitir "No se generó $LOG: el fallo fue en la configuración de Gradle, antes de compilar."
+            emit "No $LOG generated: the failure happened before Gradle compiled."
             exit 0
           fi
-          # el bloque «What went wrong … Try» es el resumen que Gradle deja al
-          # final; los frames del script (build.gradle:NN) dicen la línea
-          LINEAS=$(awk '/What went wrong/{f=1} /Get more help/{f=0} f' "$LOG" \
+          LINES=$(awk '/What went wrong/{f=1} /Get more help/{f=0} f' "$LOG" \
             | grep -v '^--$' | grep -vE '^[[:space:]]*$' | head -n 3)
-          # el «Caused by» más profundo es la causa de verdad; los frames del
-          # script (build.gradle:NN) dicen en qué línea
-          MARCO=$(grep -A 2 "Caused by" "$LOG" | grep -v '^--$' | grep -vE '^[[:space:]]*$' | head -n 7)
-          FUENTE=$(grep -E "build\.gradle:[0-9]+" "$LOG" | sed 's/^[[:space:]]*//' | head -n 4)
-          printf '%s\n%s\n%s\n' "$LINEAS" "$MARCO" "$FUENTE" \
-            | grep -vE '^[[:space:]]*$' | awk '!s[$0]++' | head -n 10 \
-            | while IFS= read -r l; do emitir "$l"; done
+          CAUSE=$(grep -A 2 "Caused by" "$LOG" | grep -v '^--$' | grep -vE '^[[:space:]]*$' | head -n 7)
+          SOURCE=$(grep -E "build\.gradle(\.kts)?:[0-9]+" "$LOG" | sed 's/^[[:space:]]*//' | head -n 4)
+          printf '%s\n%s\n%s\n' "$LINES" "$CAUSE" "$SOURCE" \
+            | grep -vE '^[[:space:]]*$' | awk '!seen[$0]++' | head -n 10 \
+            | while IFS= read -r l; do emit "$l"; done
 
-      - name: Diagnóstico de los tests de JVM (solo si fallaron)
-        # Los logs crudos de Actions no se pueden bajar por API (redirigen a
-        # otro host); las anotaciones «::error::» sí se leen. Este paso publica
-        # QUÉ test JUnit falló y con qué mensaje, o —si ni llegaron a
-        # ejecutarse— el bloque de error de Gradle. Sin esto, un fallo de la
-        # lógica del atrás parece un fallo de Gradle cualquiera.
+      - name: JVM test diagnostics
         if: failure()
         run: |
-          INFORME=$(find android/app/build/test-results -name "*.xml" 2>/dev/null | head -1)
-          if [ -n "$INFORME" ]; then
+          REPORT=$(find android-native/app/build/test-results -name "*.xml" 2>/dev/null | head -1)
+          if [ -n "$REPORT" ]; then
             awk 'BEGIN{RS="<testcase"} NR>1 {
-                   nombre=""; mensaje="";
-                   if (match($0, /name="[^"]*"/)) { nombre=substr($0, RSTART+6, RLENGTH-7) }
+                   name=""; message="";
+                   if (match($0, /name="[^"]*"/)) { name=substr($0, RSTART+6, RLENGTH-7) }
                    if (match($0, /<failure[^>]*message="[^"]*"/)) {
-                     mensaje=substr($0, RSTART, RLENGTH);
-                     sub(/.*message="/, "", mensaje); sub(/"$/, "", mensaje);
+                     message=substr($0, RSTART, RLENGTH);
+                     sub(/.*message="/, "", message); sub(/"$/, "", message);
                    }
-                   if (mensaje != "") printf "::error::JUnit · %s → %s\n", nombre, substr(mensaje, 1, 200);
-                 }' "$INFORME"
+                   if (message != "") printf "::error::JUnit · %s → %s\n", name, substr(message, 1, 200);
+                 }' "$REPORT"
             exit 0
           fi
-          # el paso de tests hace `cd android`, así que el log queda ahí dentro
           LOG=""
-          for c in android/gradle-unit.log gradle-unit.log; do
-            [ -f "$c" ] && LOG="$c" && break
+          for candidate in android-native/gradle-unit.log gradle-unit.log; do
+            [ -f "$candidate" ] && LOG="$candidate" && break
           done
-          echo "::error::Los tests de JVM no llegaron a ejecutarse (log: ${LOG:-no encontrado})."
+          echo "::error::JVM tests did not run (log: ${LOG:-not found})."
           if [ -n "$LOG" ]; then
             awk '/What went wrong/{f=1} /Get more help|^Try:/{f=0} f' "$LOG" \
               | grep -vE '^[[:space:]]*$' | head -n 12 \
               | while IFS= read -r l; do echo "::error::$l"; done
           fi
 
-      - name: Renombrar APK con la versión
+      - name: Rename APK with version
         run: |
           VERSION=$(bun -e "console.log(require('./package.json').version)")
-          cp android/app/build/outputs/apk/release/app-release.apk "Athena-v${VERSION}.apk"
+          cp android-native/app/build/outputs/apk/release/app-release.apk "Athena-v${VERSION}.apk"
           echo "APK: Athena-v${VERSION}.apk"
 
-      # El icono del launcher no se comprueba desde aquí a propósito.
-      #
-      # Se intentó dos veces y las dos el paso mentía: AGP renombra y acorta
-      # las rutas de los recursos en release, así que buscar archivos dentro
-      # del APK por su nombre en el árbol de fuentes da «falta» cuando sí
-      # están, y leer la tabla de recursos depende del SDK del runner.
-      #
-      # La garantía real es el enlazador: `mipmap-*/ic_launcher_foreground.png`
-      # estaba borrado del proyecto y ningún XML lo referencia, así que si
-      # alguien vuelve a apuntar el icono a `@mipmap/ic_launcher_foreground`
-      # **la compilación falla** en aapt2. Lo cumple el compilador, sin script
-      # que mantener ni heurísticas sobre nombres de archivo.
-
-      - name: Subir APK como artifact del run
+      - name: Upload APK as run artifact
         uses: actions/upload-artifact@v7
         with:
           name: Athena-apk

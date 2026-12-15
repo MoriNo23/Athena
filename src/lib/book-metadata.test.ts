@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { normalizeSynopsis, searchSynopsis } from "./book-metadata";
+import { normalizeSynopsis, searchAuthors, searchSynopsis } from "./book-metadata";
 
 const fetchReal = globalThis.fetch;
 afterEach(() => {
@@ -62,4 +62,67 @@ test("searchSynopsis: sin red devuelve null y sin título no consulta", async ()
   }) as unknown as typeof fetch;
   expect(await searchSynopsis("El libro", "")).toBeNull();
   expect(await searchSynopsis("", "Autor")).toBeNull();
+});
+
+test("searchAuthors: cleans and deduplicates Google Books authors in order", async () => {
+  globalThis.fetch = (async () =>
+    ({
+      ok: true,
+      json: async () => ({
+        items: [
+          { volumeInfo: { authors: ["  Ada  de Mileto ", "Otra Autora"] } },
+          { volumeInfo: { authors: ["ada de mileto", "Tercer Autor\n"] } },
+        ],
+      }),
+    }) as Response) as unknown as typeof fetch;
+  expect(await searchAuthors("La casa de la sabiduría")).toEqual([
+    "Ada de Mileto",
+    "Otra Autora",
+    "Tercer Autor",
+  ]);
+});
+
+test("searchAuthors: falls back to OpenLibrary when Google has no authors", async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("googleapis")) {
+      return { ok: true, json: async () => ({ items: [{}] }) } as Response;
+    }
+    if (url.includes("openlibrary.org/search.json")) {
+      return {
+        ok: true,
+        json: async () => ({ docs: [{ author_name: ["Uno"] }, { author_name: ["Uno", "Dos"] }] }),
+      } as Response;
+    }
+    throw new Error(`URL inesperada: ${url}`);
+  }) as typeof fetch;
+  expect(await searchAuthors("Un título")).toEqual(["Uno", "Dos"]);
+});
+
+test("searchAuthors: without network or title it returns an empty list", async () => {
+  globalThis.fetch = (async () => {
+    throw new Error("sin red");
+  }) as unknown as typeof fetch;
+  expect(await searchAuthors("Un título")).toEqual([]);
+  expect(await searchAuthors("   ")).toEqual([]);
+});
+
+test("searchAuthors: strips bracketed import noise when the full title yields nothing", async () => {
+  const queries: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("googleapis")) {
+      return { ok: false, status: 429, json: async () => ({}) } as Response;
+    }
+    const q = new URL(url);
+    queries.push(q.searchParams.get("title") ?? "");
+    if (q.searchParams.get("title") === "El hombre que calculaba") {
+      return { ok: true, json: async () => ({ docs: [{ author_name: ["Malba Tahan"] }] }) } as Response;
+    }
+    return { ok: true, json: async () => ({ docs: [] }) } as Response;
+  }) as typeof fetch;
+  expect(
+    await searchAuthors("El hombre que calculaba (Malba Tahan [Tahan, Malba]) (z library.sk, z lib.sk)")
+  ).toEqual(["Malba Tahan"]);
+  expect(queries).toContain("El hombre que calculaba");
 });
