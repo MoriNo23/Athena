@@ -133,7 +133,10 @@ fun LibraryScreen(
                 }
                 if (books.isEmpty()) {
                     item(key = "empty") {
-                        EmptyLibrary(onAdd = { launcher.launch(arrayOf("*/*")) })
+                        EmptyLibrary(
+                            onAdd = { launcher.launch(arrayOf("*/*")) },
+                            onSync = onSync,
+                        )
                     }
                 } else {
                     item(key = "stats") {
@@ -266,7 +269,7 @@ private fun LibraryHeader(
 }
 
 @Composable
-private fun EmptyLibrary(onAdd: () -> Unit) {
+private fun EmptyLibrary(onAdd: () -> Unit, onSync: () -> Unit) {
     val t = LocalText.current
     Surface(
         modifier = Modifier
@@ -306,6 +309,13 @@ private fun EmptyLibrary(onAdd: () -> Unit) {
                 ),
             ) {
                 Text(t("library.addBook"), fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = onSync) {
+                Text(
+                    t("library.syncImport"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
     }
