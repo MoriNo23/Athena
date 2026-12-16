@@ -19,6 +19,10 @@ object TeleprompterTiming {
     const val PARAGRAPH_PAUSE_LETTERS = 6.0
     const val HEADING_PAUSE_LETTERS = 12.0
     const val HEADING_ENTER_MS = 300.0
+    /** Each letter pops into place and completes its colour over this window. */
+    const val LETTER_POP_MS = 260.0
+    const val LETTER_ENTER_MS = 140.0
+    const val LETTER_RISE_EM = 0.22
     const val HEADING_FADE_MS = 900.0
     const val HEADING_SILENCE_MS = 400.0
     const val HEADING_FLOOR_MS = HEADING_ENTER_MS + HEADING_FADE_MS + HEADING_SILENCE_MS

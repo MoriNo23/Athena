@@ -256,7 +256,8 @@ fun PdfTeleprompterScreen(
                     view.setBackgroundFilter(backgroundFilter)
                     view.setBackground(if (background == "tema") null else backgroundBitmap)
                     view.setContent(pageIdx, blocks)
-                    view.onProgress = { pct -> if (pct != progress) progress = pct }
+                view.onProgress = { pct -> if (pct != progress) progress = pct }
+                view.onUserPause = { playing = false }
                     view.onPageFinished = {
                         val next = if (pageIdx < pageCount) pageIdx + 1 else null
                         if (next != null && auto && !instant) {

@@ -192,6 +192,7 @@ fun TeleprompterScreen(
                 view.setBackground(if (background == "tema") null else backgroundBitmap)
                 view.setContent(pageIdx, pageBlocks[pageIdx])
                 view.onProgress = { pct -> if (pct != progress) progress = pct }
+                view.onUserPause = { playing = false }
                 view.onPageFinished = {
                     val next = findPage(pageBlocks, pageIdx + 1, 1)
                     if (next != null && auto && !instant) {
