@@ -76,4 +76,14 @@ class TeleprompterTimingTest {
         assertEquals(0.0, stream.steps[stream.blocks.first().start + 1].units, 0.001)
         assertEquals(13.0, stream.steps[headingEnd].units, 0.001) // 1 + heading pause 12
     }
+
+    @Test
+    fun `ease-out starts at zero ends at one and decelerates`() {
+        assertEquals(0.0, TeleprompterTiming.easeOut(0.0), 1e-9)
+        assertEquals(1.0, TeleprompterTiming.easeOut(1.0), 1e-9)
+        assertEquals(0.75, TeleprompterTiming.easeOut(0.5), 1e-9)
+        assertTrue(TeleprompterTiming.easeOut(0.25) > 0.25)
+        assertTrue(TeleprompterTiming.easeOut(-1.0) == 0.0)
+        assertTrue(TeleprompterTiming.easeOut(2.0) == 1.0)
+    }
 }

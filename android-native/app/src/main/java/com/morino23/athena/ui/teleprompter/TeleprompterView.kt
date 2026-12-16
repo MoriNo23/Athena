@@ -3,8 +3,13 @@ package com.morino23.athena.ui.teleprompter
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -73,6 +78,16 @@ class TeleprompterView(context: Context) : View(context) {
     private var layoutStartByCursor: IntArray = IntArray(1)
     private var layoutTextLength = 0
     private var headingEndByStart: Map<Int, Int> = emptyMap()
+    private var headingPxByStart: Map<Int, Float> = emptyMap()
+    private var bodyPx = 19f
+    private var headingAnimChar = -1
+    private var headingAnimEnd = 0
+    private var headingAnimElapsed = 0f
+    private var sweepStart = -1
+    private var sweepEnd = -1
+    private var sweepElapsed = 0f
+    private var sweepDurationMs = 1f
+    private val frontierMask = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private var cursor = 0
     private var playing = false
@@ -134,6 +149,10 @@ class TeleprompterView(context: Context) : View(context) {
         nextActionAt = 0L
         scrollY = 0f
         lastPercent = -1
+        headingAnimChar = -1
+        headingAnimElapsed = 0f
+        sweepStart = -1
+        sweepElapsed = 0f
         if (width > 0) buildLayout()
         notifyProgress()
         if (playing) beginPlayback()
@@ -269,6 +288,7 @@ class TeleprompterView(context: Context) : View(context) {
         val endByCursor = IntArray(stream.steps.size + 1)
         val startByCursor = IntArray(stream.steps.size + 1)
         val headingEnds = mutableMapOf<Int, Int>()
+        val headingPx = mutableMapOf<Int, Float>()
 
         for ((idx, block) in stream.blocks.withIndex()) {
             if (idx > 0) sb.append("\n\n")
@@ -284,6 +304,7 @@ class TeleprompterView(context: Context) : View(context) {
                     BlockKind.H3 -> 1.26f
                     else -> 1.14f
                 }
+                headingPx[block.start] = bodyPx * factor
                 sb.setSpan(
                     AbsoluteSizeSpan((bodyPx * factor).roundToInt(), false),
                     textStart, textEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
@@ -293,11 +314,15 @@ class TeleprompterView(context: Context) : View(context) {
                 sb.setSpan(StyleSpan(Typeface.ITALIC), textStart, textEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             for (word in TeleprompterTiming.wordRanges(block.text)) {
-                val layoutEnd = textStart + word.end
                 val from = block.start + word.start
                 val to = block.start + word.end
                 for (stepIdx in from until to) {
-                    if (stepIdx + 1 < endByCursor.size) endByCursor[stepIdx + 1] = layoutEnd
+                    // Per-character frontier: letters light one by one and the
+                    // canvas fades the newest ones with a gradient, like the
+                    // desktop column, instead of snapping the whole word.
+                    if (stepIdx + 1 < endByCursor.size) {
+                        endByCursor[stepIdx + 1] = textStart + (stepIdx - block.start) + 1
+                    }
                     if (stepIdx + 1 < startByCursor.size) {
                         startByCursor[stepIdx + 1] = textStart + word.start
                     }
@@ -312,6 +337,7 @@ class TeleprompterView(context: Context) : View(context) {
         }
         dimPaint.textSize = bodyPx
         inkPaint.textSize = bodyPx
+        this.bodyPx = bodyPx
         dimPaint.color = mutedColor
         inkPaint.color = inkColor
         dimLayout = buildStatic(sb, dimPaint, textWidth)
@@ -321,6 +347,7 @@ class TeleprompterView(context: Context) : View(context) {
         layoutStartByCursor = startByCursor
         layoutTextLength = sb.length
         headingEndByStart = headingEnds
+        headingPxByStart = headingPx
         lastFrame = 0L
         if (cursor > 0) scrollY = targetScrollFor(cursor)
         invalidate()
@@ -355,6 +382,14 @@ class TeleprompterView(context: Context) : View(context) {
         lastFrame = now
 
         if (playing && !finished) {
+            if (headingAnimChar >= 0) {
+                headingAnimElapsed += dt
+                if (headingAnimElapsed >= headingFadeMs()) headingAnimChar = -1
+            }
+            if (sweepStart >= 0) sweepElapsed += dt
+        }
+
+        if (playing && !finished) {
             if (nextActionAt == 0L) nextActionAt = now + max(1L, currentWaitMs().roundToLong())
             var guard = 0
             while (playing && !finished && now >= nextActionAt && guard < 4) {
@@ -387,12 +422,25 @@ class TeleprompterView(context: Context) : View(context) {
         }
         val headingEnd = headingEndByStart[cursor]
         if (headingEnd != null) {
+            headingAnimChar = cursor
+            headingAnimEnd = headingEnd
+            headingAnimElapsed = 0f
             cursor = headingEnd
             val nextDelay = if (cursor < s.steps.size) delayFor(s, cursor) else 40.0
             val wait = max(TeleprompterTiming.headingHoldMs(wps.toDouble()), nextDelay)
             nextActionAt = now + max(1L, wait.roundToLong())
         } else {
             cursor += 1
+            val wordStart = layoutStartByCursor.getOrElse(cursor) { 0 }
+            if (cursor > 0 && wordStart != layoutStartByCursor.getOrElse(cursor - 1) { -1 }) {
+                sweepStart = cursor - 1
+                var we = cursor
+                while (we + 1 < layoutStartByCursor.size && layoutStartByCursor[we + 1] == wordStart) we += 1
+                sweepEnd = we
+                sweepElapsed = 0f
+                sweepDurationMs =
+                    TeleprompterTiming.wordSweepMs(s.steps, sweepStart, sweepEnd, wps.toDouble()).toFloat()
+            }
             val stepChar = s.steps.getOrNull(cursor - 1)?.char
             if (sound && stepChar != null && !stepChar.isBlank()) tick()
             if (cursor >= s.steps.size) {
@@ -443,6 +491,38 @@ class TeleprompterView(context: Context) : View(context) {
         return layoutEndByCursor[idx]
     }
 
+    private fun headingFadeMs(): Float = TeleprompterTiming.headingFadeMs(wps.toDouble()).toFloat()
+
+    /** Line box of the heading that is still rising/fading, in layout coords. */
+    private fun activeHeadingRect(): RectF? {
+        if (headingAnimChar < 0) return null
+        val ink = inkLayout ?: return null
+        val first = ink.getLineForOffset(headingAnimChar.coerceIn(0, max(0, layoutTextLength - 1)))
+        val last = ink.getLineForOffset((headingAnimEnd - 1).coerceIn(0, max(0, layoutTextLength - 1)))
+        return RectF(0f, ink.getLineTop(first).toFloat(), ink.width.toFloat(), ink.getLineBottom(last).toFloat())
+    }
+
+    /**
+     * Heading choreography ported from the web column: the block settles from
+     * slightly below while its ink fades from dim to full, so the title rises
+     * and changes colour instead of popping in.
+     */
+    private fun drawEnteringHeading(canvas: Canvas, rect: RectF) {
+        val ink = inkLayout ?: return
+        val enter = TeleprompterTiming.HEADING_ENTER_MS.toFloat()
+        val rise = 0.3f * (headingPxByStart[headingAnimChar] ?: bodyPx) *
+            (1f - TeleprompterTiming.easeOut((headingAnimElapsed / enter).toDouble()).toFloat())
+        val alpha = (255 * (0.78 + 0.22 * TeleprompterTiming.easeOut((headingAnimElapsed / headingFadeMs()).toDouble())))
+            .toInt().coerceIn(0, 255)
+        canvas.save()
+        canvas.translate(0f, rise)
+        canvas.saveLayerAlpha(null, alpha)
+        canvas.clipRect(rect)
+        ink.draw(canvas)
+        canvas.restore()
+        canvas.restore()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         backgroundBitmap?.let { bmp ->
@@ -467,6 +547,15 @@ class TeleprompterView(context: Context) : View(context) {
         canvas.save()
         canvas.translate(horizontalPadding.toFloat(), contentTop - scrollY)
 
+        val headingRect = activeHeadingRect()
+        if (headingRect != null) {
+            val exclude = Path()
+            exclude.fillType = Path.FillType.EVEN_ODD
+            exclude.addRect(0f, 0f, ink.width.toFloat(), ink.height.toFloat(), Path.Direction.CW)
+            exclude.addRect(headingRect, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(exclude)
+        }
         dim.draw(canvas)
         val litEnd = layoutEndForCursor(cursor)
         if (litEnd > 0) {
@@ -483,8 +572,28 @@ class TeleprompterView(context: Context) : View(context) {
             clip.addRect(lineLeft, lineTop.toFloat(), xEnd, lineBottom.toFloat(), Path.Direction.CW)
             canvas.save()
             canvas.clipPath(clip)
+            canvas.saveLayer(null, null)
             ink.draw(canvas)
+            // Gradient frontier: the newest letters are still completing their
+            // colour, so illumination reads as a wave, not a hard cut.
+            val fadeWidth = bodyPx * 0.9f
+            val x0 = (xEnd - fadeWidth).coerceAtLeast(lineLeft)
+            if (xEnd > x0) {
+                frontierMask.shader = LinearGradient(
+                    x0, 0f, xEnd, 0f,
+                    intArrayOf(0xFFFFFFFF.toInt(), 0x00FFFFFF.toInt()),
+                    null, Shader.TileMode.CLAMP,
+                )
+                frontierMask.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+                canvas.drawRect(x0, lineTop.toFloat(), xEnd, lineBottom.toFloat(), frontierMask)
+                frontierMask.xfermode = null
+            }
             canvas.restore()
+            canvas.restore()
+        }
+        if (headingRect != null) {
+            canvas.restore()
+            drawEnteringHeading(canvas, headingRect)
         }
         if (guideStyle == "barrido") {
             val idx = cursor.coerceIn(0, layoutEndByCursor.size - 1)
@@ -494,7 +603,13 @@ class TeleprompterView(context: Context) : View(context) {
                 val line = ink.getLineForOffset((end - 1).coerceAtLeast(0))
                 val bottom = ink.getLineBottom(line).toFloat()
                 val x1 = ink.getPrimaryHorizontal(start)
-                val x2 = ink.getPrimaryHorizontal(end.coerceAtMost(layoutTextLength))
+                val x2Full = ink.getPrimaryHorizontal(end.coerceAtMost(layoutTextLength))
+                val progress = if (sweepStart >= 0 && sweepDurationMs > 0f) {
+                    (sweepElapsed / sweepDurationMs).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
+                val x2 = x1 + (x2Full - x1) * progress
                 canvas.drawLine(x1, bottom + 3f * density, x2, bottom + 3f * density, accentPaint)
             }
         }

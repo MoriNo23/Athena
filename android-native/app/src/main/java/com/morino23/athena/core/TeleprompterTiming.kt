@@ -164,6 +164,16 @@ object TeleprompterTiming {
         return max(1, Math.round(ms).toInt())
     }
 
+    /**
+     * Ease-out curve shared with the web choreography (`ease-out`): fast start,
+     * gentle landing. Used by the heading rise/fade and the word sweep so the
+     * native surface moves with the same feel as the desktop column.
+     */
+    fun easeOut(t: Double): Double {
+        val x = t.coerceIn(0.0, 1.0)
+        return 1.0 - (1.0 - x) * (1.0 - x)
+    }
+
     fun rewind(cursor: Cursor): Cursor? {
         if (cursor.lit > 0) return Cursor(cursor.page, cursor.lit - 1)
         if (cursor.page > 1) return Cursor(cursor.page - 1, -1)
