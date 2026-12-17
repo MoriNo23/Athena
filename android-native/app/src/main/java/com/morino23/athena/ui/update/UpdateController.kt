@@ -1,0 +1,110 @@
+package com.morino23.athena.ui.update
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.morino23.athena.core.AppUpdate
+import com.morino23.athena.data.AppSettingsStore
+import com.morino23.athena.data.AppUpdateManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * State holder for the self-update flow, shared by the settings card and the
+ * launch prompt so a download started in one place is visible in the other.
+ */
+class UpdateController(
+    private val context: Context,
+    private val settings: AppSettingsStore,
+    private val scope: CoroutineScope,
+) {
+    val manager = AppUpdateManager(context)
+    var checking by mutableStateOf(false)
+    var downloading by mutableStateOf(false)
+    var available by mutableStateOf<AppUpdateManager.Release?>(null)
+    var progress by mutableStateOf(0f)
+    var readyFile by mutableStateOf<File?>(null)
+    var error by mutableStateOf<String?>(null)
+    var promptVisible by mutableStateOf(false)
+
+    val currentVersion: String get() = manager.currentVersion()
+
+    fun check(manual: Boolean) {
+        if (checking || downloading) return
+        checking = true
+        error = null
+        scope.launch {
+            val release = withContext(Dispatchers.IO) {
+                runCatching { manager.checkLatest() }.getOrNull()
+            }
+            checking = false
+            settings.updateLastCheck = System.currentTimeMillis()
+            if (release == null) {
+                if (manual) error = "network"
+                return@launch
+            }
+            if (AppUpdate.isUpdateAvailable(currentVersion, release.version)) {
+                available = release
+                if (!manual && settings.updateDismissedVersion != release.version) {
+                    promptVisible = true
+                }
+            } else {
+                available = null
+                if (manual) error = "none"
+            }
+        }
+    }
+
+    /** At most one silent check every six hours, like a polite messenger. */
+    fun checkOnLaunch() {
+        if (System.currentTimeMillis() - settings.updateLastCheck < 6 * 3600_000L) return
+        check(manual = false)
+    }
+
+    fun downloadAndInstall() {
+        val release = available ?: return
+        if (downloading) return
+        downloading = true
+        error = null
+        progress = 0f
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { manager.download(release) { p -> progress = p } }
+            }
+            downloading = false
+            result.onSuccess { file ->
+                readyFile = file
+                promptVisible = false
+                install()
+                if (error == "install") promptVisible = true
+            }.onFailure {
+                error = "download"
+            }
+        }
+    }
+
+    fun install() {
+        val file = readyFile ?: return
+        if (!manager.canInstall()) {
+            error = "sources"
+            promptVisible = true
+            runCatching { context.startActivity(manager.unknownSourcesIntent()) }
+            return
+        }
+        val launched = runCatching { context.startActivity(manager.installIntent(file)) }.isSuccess
+        if (launched) {
+            promptVisible = false
+        } else {
+            error = "install"
+        }
+    }
+
+    fun dismissPrompt() {
+        promptVisible = false
+        available?.let { settings.updateDismissedVersion = it.version }
+    }
+}

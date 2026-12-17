@@ -79,6 +79,18 @@ class AppSettingsStore(context: Context) {
             prefs.edit().putBoolean(KEY_RAIL_CELEBRATE, value).apply()
         }
 
+    var updateDismissedVersion: String
+        get() = prefs.getString(KEY_UPDATE_DISMISSED, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_UPDATE_DISMISSED, value).apply()
+        }
+
+    var updateLastCheck: Long
+        get() = prefs.getLong(KEY_UPDATE_LAST_CHECK, 0L)
+        set(value) {
+            prefs.edit().putLong(KEY_UPDATE_LAST_CHECK, value).apply()
+        }
+
     var teleprompterWps: Float
         get() = prefs.getFloat(KEY_WPS, DEFAULT_WPS)
         set(value) {
@@ -184,6 +196,8 @@ class AppSettingsStore(context: Context) {
         private const val KEY_RAIL_POSITION = "rail_position"
         private const val KEY_RAIL_LABELS = "rail_labels"
         private const val KEY_RAIL_CELEBRATE = "rail_celebrate"
+        private const val KEY_UPDATE_DISMISSED = "update_dismissed_version"
+        private const val KEY_UPDATE_LAST_CHECK = "update_last_check"
         private const val KEY_WPS = "teleprompter_wps"
         private const val KEY_FONT_SCALE = "teleprompter_font_scale"
         private const val KEY_DAILY_GOAL = "daily_goal"

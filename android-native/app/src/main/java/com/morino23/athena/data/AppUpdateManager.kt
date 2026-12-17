@@ -1,0 +1,126 @@
+package com.morino23.athena.data
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.morino23.athena.core.AppUpdate
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Telegram-style self update: ask GitHub for the latest release, stream the
+ * signed APK into the cache and hand it to the system installer. The user
+ * confirms the install once per update; nothing is installed silently.
+ */
+class AppUpdateManager(private val context: Context) {
+    data class Release(
+        val version: String,
+        val apkUrl: String,
+        val apkName: String,
+        val sizeBytes: Long,
+        val notes: String,
+    )
+
+    fun currentVersion(): String =
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0.0.0"
+        }.getOrDefault("0.0.0")
+
+    fun checkLatest(): Release? {
+        val json = httpGet(AppUpdate.LATEST_URL) ?: return null
+        val obj = JSONObject(json)
+        val version = obj.optString("tag_name").removePrefix("v")
+        if (AppUpdate.parse(version) == null) return null
+        val assets = obj.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            val name = a.optString("name")
+            if (AppUpdate.selectApkAsset(listOf(name)) == null) continue
+            val url = a.optString("browser_download_url")
+            if (url.isBlank()) continue
+            return Release(version, url, name, a.optLong("size"), obj.optString("body"))
+        }
+        return null
+    }
+
+    fun download(release: Release, onProgress: (Float) -> Unit): File {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val target = File(dir, release.apkName)
+        val tmp = File(dir, release.apkName + ".part")
+        val conn = open(release.apkUrl)
+        try {
+            conn.inputStream.use { input ->
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        if (release.sizeBytes > 0) {
+                            onProgress((done.toFloat() / release.sizeBytes).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        } finally {
+            conn.disconnect()
+        }
+        if (release.sizeBytes > 0 && tmp.length() != release.sizeBytes) {
+            tmp.delete()
+            throw IllegalStateException("incomplete download")
+        }
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+        onProgress(1f)
+        return target
+    }
+
+    fun canInstall(): Boolean =
+        Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
+
+    fun installIntent(apk: File): Intent {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun unknownSourcesIntent(): Intent =
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    private fun httpGet(url: String): String? {
+        val conn = open(url)
+        return try {
+            if (conn.responseCode != 200) null
+            else conn.inputStream.bufferedReader().use { it.readText() }
+        } catch (e: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun open(url: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 60000
+            setRequestProperty("User-Agent", "Athena-Android-Updater")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            instanceFollowRedirects = true
+        }
+}

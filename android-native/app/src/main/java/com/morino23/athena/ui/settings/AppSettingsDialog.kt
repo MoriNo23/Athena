@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.TeleprompterBackgroundStore
 import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.ui.update.UpdateController
+import com.morino23.athena.ui.update.UpdateSection
 import com.morino23.athena.ui.theme.railColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -89,6 +91,7 @@ fun AppSettingsDialog(
     initialRailPosition: String,
     initialRailShowLabels: Boolean,
     initialRailCelebrate: Boolean,
+    updates: UpdateController,
     onDismiss: () -> Unit,
     onSave: (AppSettingsDraft) -> Unit,
 ) {
@@ -153,6 +156,7 @@ fun AppSettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                UpdateSection(updates)
                 Text(
                     t("settings.appearance"),
                     style = MaterialTheme.typography.titleMedium,
