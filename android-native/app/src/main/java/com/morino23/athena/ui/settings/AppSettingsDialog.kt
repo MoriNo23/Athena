@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.TeleprompterBackgroundStore
 import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.ui.about.AboutDialog
 import com.morino23.athena.ui.update.UpdateController
 import com.morino23.athena.ui.update.UpdateSection
 import com.morino23.athena.ui.theme.railColor
@@ -122,6 +123,7 @@ fun AppSettingsDialog(
     var railCelebrate by remember { mutableStateOf(initialRailCelebrate) }
     var imageError by remember { mutableStateOf<String?>(null) }
     var importingImage by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -147,7 +149,10 @@ fun AppSettingsDialog(
         }
     }
 
-    AlertDialog(
+    if (showAbout) {
+        AboutDialog(onDismiss = { showAbout = false })
+    } else {
+        AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(t("settings.title"), style = MaterialTheme.typography.titleLarge) },
@@ -436,6 +441,9 @@ fun AppSettingsDialog(
                         valueRange = 0f..100f,
                     )
                 }
+                TextButton(onClick = { showAbout = true }) {
+                    Text(t("settings.about"), color = MaterialTheme.colorScheme.primary)
+                }
             }
         },
         confirmButton = {
@@ -472,7 +480,8 @@ fun AppSettingsDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(t("common.cancel")) }
         },
-    )
+        )
+    }
 }
 
 @Composable
