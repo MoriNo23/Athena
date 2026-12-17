@@ -83,8 +83,27 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android-native/**/*.gradle*', 'android-native/gradle/wrapper/gradle-wrapper.properties', 'android-native/gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Native JVM tests (no emulator)
         run: |
           cd android-native
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+          for attempt in 1 2 3; do
+            if ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle failed (attempt $attempt), retrying after dependency hiccup..."
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
