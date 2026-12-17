@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -17,6 +18,13 @@ import com.morino23.athena.ui.AthenaApp
 import com.morino23.athena.ui.theme.AthenaTheme
 
 class MainActivity : ComponentActivity() {
+    private val resumeTick = mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick.intValue += 1
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -33,6 +41,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalText provides NativeText(language)) {
                     AthenaApp(
                         themeMode = themeMode,
+                        resumeTick = resumeTick.intValue,
                         onThemeModeChange = { mode ->
                             store.themeMode = mode
                             themeMode = mode

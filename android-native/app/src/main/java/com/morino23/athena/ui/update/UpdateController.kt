@@ -59,9 +59,15 @@ class UpdateController(
         }
     }
 
-    /** At most one silent check every six hours, like a polite messenger. */
-    fun checkOnLaunch() {
-        if (System.currentTimeMillis() - settings.updateLastCheck < 6 * 3600_000L) return
+    /**
+     * Check whenever the app comes back to the foreground (launch or resume),
+     * at most once every fifteen minutes so a long reading session does not
+     * hammer GitHub's API. A new release published while the app sat in the
+     * background is picked up on the next visit instead of waiting hours.
+     */
+    fun checkOnForeground() {
+        if (System.currentTimeMillis() - settings.updateLastCheck < 15 * 60_000L) return
+        if (promptVisible || downloading) return
         check(manual = false)
     }
 
