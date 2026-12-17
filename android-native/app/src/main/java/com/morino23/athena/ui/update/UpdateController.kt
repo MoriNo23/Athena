@@ -30,6 +30,7 @@ class UpdateController(
     var readyFile by mutableStateOf<File?>(null)
     var error by mutableStateOf<String?>(null)
     var promptVisible by mutableStateOf(false)
+    private var lastForegroundCheckAt = 0L
 
     val currentVersion: String get() = manager.currentVersion()
 
@@ -42,7 +43,6 @@ class UpdateController(
                 runCatching { manager.checkLatest() }.getOrNull()
             }
             checking = false
-            settings.updateLastCheck = System.currentTimeMillis()
             if (release == null) {
                 if (manual) error = "network"
                 return@launch
@@ -60,14 +60,16 @@ class UpdateController(
     }
 
     /**
-     * Check whenever the app comes back to the foreground (launch or resume),
-     * at most once every fifteen minutes so a long reading session does not
-     * hammer GitHub's API. A new release published while the app sat in the
-     * background is picked up on the next visit instead of waiting hours.
+     * Check every time the app opens or returns to the foreground. The only
+     * guard is a tiny in-memory debounce for duplicate lifecycle callbacks:
+     * closing and reopening the app creates a new controller, so it always
+     * checks again right away.
      */
     fun checkOnForeground() {
-        if (System.currentTimeMillis() - settings.updateLastCheck < 15 * 60_000L) return
-        if (promptVisible || downloading) return
+        if (checking || downloading || promptVisible) return
+        val now = System.currentTimeMillis()
+        if (now - lastForegroundCheckAt < 3_000L) return
+        lastForegroundCheckAt = now
         check(manual = false)
     }
 
