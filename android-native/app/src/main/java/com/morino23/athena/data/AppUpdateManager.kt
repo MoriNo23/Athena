@@ -33,6 +33,10 @@ class AppUpdateManager(private val context: Context) {
         }.getOrDefault("0.0.0")
 
     fun checkLatest(): Release? {
+        return checkViaApi() ?: checkViaReleaseRedirect()
+    }
+
+    private fun checkViaApi(): Release? {
         val json = httpGet(AppUpdate.LATEST_URL) ?: return null
         val obj = JSONObject(json)
         val version = obj.optString("tag_name").removePrefix("v")
@@ -49,12 +53,43 @@ class AppUpdateManager(private val context: Context) {
         return null
     }
 
+    /**
+     * Fallback when the GitHub API is rate-limited or blocked but the web
+     * release page is reachable: /releases/latest redirects to the tag, and
+     * the APK lives at the conventional download URL for that tag.
+     */
+    private fun checkViaReleaseRedirect(): Release? {
+        val conn = open("https://github.com/${AppUpdate.REPO}/releases/latest", followRedirects = false)
+        return try {
+            val code = conn.responseCode
+            if (code !in 300..399) return null
+            val location = conn.getHeaderField("Location") ?: return null
+            val tag = location.trimEnd('/').substringAfterLast('/')
+            val version = tag.removePrefix("v")
+            if (AppUpdate.parse(version) == null) return null
+            val name = AppUpdate.apkAssetName(version)
+            Release(
+                version = version,
+                apkUrl = "https://github.com/${AppUpdate.REPO}/releases/download/v$version/$name",
+                apkName = name,
+                sizeBytes = 0,
+                notes = "",
+            )
+        } catch (e: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun download(release: Release, onProgress: (Float) -> Unit): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, release.apkName)
         val tmp = File(dir, release.apkName + ".part")
         val conn = open(release.apkUrl)
+        var expectedSize = if (release.sizeBytes > 0) release.sizeBytes else 0L
         try {
+            if (expectedSize <= 0) expectedSize = conn.contentLengthLong
             conn.inputStream.use { input ->
                 FileOutputStream(tmp).use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -64,8 +99,8 @@ class AppUpdateManager(private val context: Context) {
                         if (n < 0) break
                         out.write(buf, 0, n)
                         done += n
-                        if (release.sizeBytes > 0) {
-                            onProgress((done.toFloat() / release.sizeBytes).coerceIn(0f, 1f))
+                        if (expectedSize > 0) {
+                            onProgress((done.toFloat() / expectedSize).coerceIn(0f, 1f))
                         }
                     }
                 }
@@ -76,7 +111,8 @@ class AppUpdateManager(private val context: Context) {
         } finally {
             conn.disconnect()
         }
-        if (release.sizeBytes > 0 && tmp.length() != release.sizeBytes) {
+        if (expectedSize <= 0) expectedSize = conn.contentLengthLong
+        if (expectedSize > 0 && tmp.length() != expectedSize) {
             tmp.delete()
             throw IllegalStateException("incomplete download")
         }
@@ -115,12 +151,12 @@ class AppUpdateManager(private val context: Context) {
         }
     }
 
-    private fun open(url: String): HttpURLConnection =
+    private fun open(url: String, followRedirects: Boolean = true): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 60000
             setRequestProperty("User-Agent", "Athena-Android-Updater")
             setRequestProperty("Accept", "application/vnd.github+json")
-            instanceFollowRedirects = true
+            instanceFollowRedirects = followRedirects
         }
 }

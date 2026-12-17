@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun AthenaApp(
     themeMode: String = AppSettingsStore.THEME_SYSTEM,
+    resumeTick: Int = 0,
     onThemeModeChange: (String) -> Unit = {},
     onLanguageChange: (String) -> Unit = {},
 ) {
@@ -146,7 +147,7 @@ fun AthenaApp(
     }
 
     LaunchedEffect(Unit) { refresh(showLoading = true) }
-    LaunchedEffect(Unit) { updates.checkOnLaunch() }
+    LaunchedEffect(resumeTick) { updates.checkOnForeground() }
     if (updates.promptVisible) {
         UpdatePromptDialog(updates)
     }
