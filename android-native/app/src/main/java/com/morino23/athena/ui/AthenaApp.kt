@@ -32,6 +32,8 @@ import com.morino23.athena.ui.reader.PdfReaderScreen
 import com.morino23.athena.ui.reminders.ReminderSettingsDialog
 import com.morino23.athena.ui.reminders.ReminderSetupDialog
 import com.morino23.athena.ui.settings.AppSettingsDialog
+import com.morino23.athena.ui.update.UpdateController
+import com.morino23.athena.ui.update.UpdatePromptDialog
 import com.morino23.athena.ui.sync.SyncDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -51,6 +53,7 @@ fun AthenaApp(
     val syncStore = remember { SyncStore(appContext) }
     val appSettingsStore = remember { AppSettingsStore(appContext) }
     val scope = rememberCoroutineScope()
+    val updates = remember { UpdateController(appContext, appSettingsStore, scope) }
     var books by remember { mutableStateOf<List<Book>>(emptyList()) }
     var sessions by remember { mutableStateOf<List<SyncedSession>>(emptyList()) }
     var dailyGoal by remember { mutableStateOf(appSettingsStore.dailyGoal) }
@@ -143,6 +146,10 @@ fun AthenaApp(
     }
 
     LaunchedEffect(Unit) { refresh(showLoading = true) }
+    LaunchedEffect(Unit) { updates.checkOnLaunch() }
+    if (updates.promptVisible) {
+        UpdatePromptDialog(updates)
+    }
 
     LaunchedEffect(loading, books, reminderTime, promptDismissed) {
         if (!loading) {
@@ -275,6 +282,7 @@ fun AthenaApp(
                 initialRailPosition = appSettingsStore.railPosition,
                 initialRailShowLabels = appSettingsStore.railShowLabels,
                 initialRailCelebrate = appSettingsStore.railCelebrate,
+                updates = updates,
                 onDismiss = { showAppSettings = false },
                 onSave = { draft ->
                     appSettingsStore.lang = draft.lang
