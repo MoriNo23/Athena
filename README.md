@@ -72,12 +72,14 @@ Reading becomes a film.
   menus on desktop.
 - **Native Android app** — a Kotlin/Compose reader in your pocket with its own
   library, OCR, teleprompter, streaks, badges and daily reminders, plus a
-  hand-triggered **home copy** to pull/push your library from your own server
-  over the LAN. It checks GitHub releases every time it opens or returns to the
+  **home copy** to pull/push your library from your own server over the LAN,
+  with automatic progress sync every minute while connected. It checks GitHub releases every time it opens or returns to the
   foreground and offers the signed APK update inside the app; **About** shows
   the installed version, creator and project link.
 - **Zero config** — the database is SQLite built into the runtime: it is
-  created on first run. No `.env`, no migrations, no accounts, no telemetry.
+  created on first run. No `.env`, no migrations, no accounts and no telemetry
+  by default. Optional opt-in usage telemetry stays on your own Athena server
+  and never includes book titles, text or file paths.
 
 ## Install
 

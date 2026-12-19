@@ -156,11 +156,22 @@ const ESQUEMA = [
     "minutes" INTEGER NOT NULL DEFAULT 0,
     "date" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "ReadingSession_bookId_fkey" FOREIGN KEY ("bookId") REFERENCES "Book" ("id") ON DELETE CASCADE ON UPDATE CASCADE
-)`,
+  )`,
+  `CREATE TABLE IF NOT EXISTS "TelemetryEvent" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "app" TEXT NOT NULL,
+    "version" TEXT NOT NULL,
+    "platform" TEXT NOT NULL,
+    "event" TEXT NOT NULL,
+    "props" JSONB,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
   `CREATE INDEX IF NOT EXISTS "Vocab_createdAt_idx" ON "Vocab"("createdAt")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "Vocab_word_lang_key" ON "Vocab"("word", "lang")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "Badge_bookId_key" ON "Badge"("bookId")`,
   `CREATE INDEX IF NOT EXISTS "ReadingSession_bookId_date_idx" ON "ReadingSession"("bookId", "date")`,
+  `CREATE INDEX IF NOT EXISTS "TelemetryEvent_createdAt_idx" ON "TelemetryEvent"("createdAt")`,
+  `CREATE INDEX IF NOT EXISTS "TelemetryEvent_event_idx" ON "TelemetryEvent"("event")`,
 ];
 
 /** aplica el esquema si falta; devuelve true si creó alguna tabla */
@@ -169,7 +180,7 @@ function aplicarEsquema(c: Conductor): boolean {
     name?: string;
   }[];
   const tablas = new Set(filas.map((f) => f.name));
-  const faltaba = !tablas.has("Book") || !tablas.has("Vocab") || !tablas.has("Badge") || !tablas.has("ReadingSession");
+  const faltaba = !tablas.has("Book") || !tablas.has("Vocab") || !tablas.has("Badge") || !tablas.has("ReadingSession") || !tablas.has("TelemetryEvent");
   for (const sql of ESQUEMA) c.exec(sql);
   return faltaba;
 }
@@ -192,6 +203,7 @@ const COLUMNAS: Record<string, Record<string, Col>> = {
   Vocab: { createdAt: FECHA },
   Badge: { earnedAt: FECHA, updatedAt: FECHA },
   ReadingSession: { date: FECHA },
+  TelemetryEvent: { createdAt: FECHA, props: JSONB },
 };
 
 /** filas leídas: convierte al tipo que devolvería Prisma */
@@ -266,6 +278,7 @@ const COLS: Record<string, string[]> = {
   Vocab: ["id", "word", "lang", "short", "bookId", "bookTitle", "page", "createdAt"],
   Badge: ["id", "bookId", "tier", "readings", "earnedAt", "updatedAt"],
   ReadingSession: ["id", "bookId", "pagesRead", "minutes", "date"],
+  TelemetryEvent: ["id", "app", "version", "platform", "event", "props", "createdAt"],
 };
 
 /** valores por omisión al crear (los defaults del schema viejo) */
@@ -274,6 +287,7 @@ const DEFAULTS: Record<string, Record<string, () => unknown>> = {
   Vocab: { id: idNuevo, page: () => 1, createdAt: () => new Date() },
   Badge: { id: idNuevo, tier: () => 1, readings: () => 1, earnedAt: () => new Date(), updatedAt: () => new Date() },
   ReadingSession: { id: idNuevo, pagesRead: () => 0, minutes: () => 0, date: () => new Date() },
+  TelemetryEvent: { id: idNuevo, props: () => ({}), createdAt: () => new Date() },
 };
 
 /** columnas que Prisma mantiene solas al actualizar (@updatedAt) */
@@ -546,6 +560,16 @@ export interface SesionLectura {
   date: Date;
 }
 
+export interface TelemetryFila {
+  id: string;
+  app: string;
+  version: string;
+  platform: string;
+  event: string;
+  props: Record<string, unknown> | null;
+  createdAt: Date;
+}
+
 type Buscar = {
   where?: Donde;
   orderBy?: Record<string, "asc" | "desc">;
@@ -573,6 +597,7 @@ export interface Db {
   vocab: ModeloDb<VocabFila>;
   badge: ModeloDb<Insignia>;
   readingSession: ModeloDb<SesionLectura>;
+  telemetry: ModeloDb<TelemetryFila>;
   $queryRaw: <T = unknown>(partes: TemplateStringsArray) => Promise<T>;
   $transaction: {
     <T>(fn: (tx: Db) => Promise<T>): Promise<T>;
@@ -630,6 +655,7 @@ export const db: Db = {
   vocab: crearModelo<VocabFila>("Vocab"),
   badge: crearModelo<Insignia>("Badge"),
   readingSession: crearModelo<SesionLectura>("ReadingSession"),
+  telemetry: crearModelo<TelemetryFila>("TelemetryEvent"),
   $queryRaw: queryRaw,
   $transaction: transactionImpl as Db["$transaction"],
 };

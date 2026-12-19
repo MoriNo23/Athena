@@ -7,6 +7,16 @@ import java.util.TimeZone
 
 /** Pure helpers shared by the native server-pull sync. */
 object SyncRules {
+    data class SyncStamp(val lastReadAt: Long?, val currentPage: Int)
+
+    /** Per-book auto-sync conflict rule: the most recently read side wins;
+     *  on a timestamp tie the side further into the book wins. */
+    fun localShouldPush(local: SyncStamp, server: SyncStamp): Boolean {
+        val localAt = local.lastReadAt ?: 0L
+        val serverAt = server.lastReadAt ?: 0L
+        return if (localAt != serverAt) localAt > serverAt else local.currentPage > server.currentPage
+    }
+
     data class BookIdentity(
         val id: String,
         val fileName: String,

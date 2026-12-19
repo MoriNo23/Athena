@@ -44,6 +44,7 @@ import com.morino23.athena.core.EpubPage
 import com.morino23.athena.core.TeleprompterTiming
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.TeleprompterPositionStore
+import com.morino23.athena.data.Telemetry
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -97,6 +98,7 @@ fun TeleprompterScreen(
 
     var pageIdx by remember { mutableStateOf(initialIndex) }
     val positionStore = remember { TeleprompterPositionStore(context.applicationContext) }
+    val teleprompterStartedAt = remember { System.currentTimeMillis() }
     val savedPosition = remember(bookId, initialPage) { positionStore.load(bookId) }
     val initialCursor = if (savedPosition?.page == initialPage) savedPosition.cursor else 0
     var playing by remember { mutableStateOf(true) }
@@ -175,6 +177,13 @@ fun TeleprompterScreen(
             persistPosition()
         }
     }
+    LaunchedEffect(Unit) {
+        Telemetry.log(
+            context,
+            "teleprompter_open",
+            mapOf("format" to "epub", "pages" to pageBlocks.size),
+        )
+    }
 
     fun goTo(target: Int?) {
         if (target == null) return
@@ -188,6 +197,15 @@ fun TeleprompterScreen(
     }
     DisposableEffect(Unit) {
         onDispose {
+            Telemetry.log(
+                context,
+                "teleprompter_close",
+                mapOf(
+                    "format" to "epub",
+                    "seconds" to ((System.currentTimeMillis() - teleprompterStartedAt) / 1000).coerceAtLeast(0),
+                    "page" to pageIdx + 1,
+                ),
+            )
             persistPosition()
             viewRef.value?.release()
         }

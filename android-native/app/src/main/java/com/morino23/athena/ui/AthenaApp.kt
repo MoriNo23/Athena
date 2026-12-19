@@ -16,6 +16,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.AppSettingsStore
@@ -23,6 +25,7 @@ import com.morino23.athena.data.ReadingReminderStore
 import com.morino23.athena.data.ServerSync
 import com.morino23.athena.data.SyncedSession
 import com.morino23.athena.data.SyncStore
+import com.morino23.athena.data.Telemetry
 import com.morino23.athena.i18n.LocalText
 import com.morino23.athena.i18n.NativeStrings
 import com.morino23.athena.notifications.ReadingNotifications
@@ -38,7 +41,10 @@ import com.morino23.athena.ui.sync.SyncDialog
 import com.morino23.athena.ui.sync.SyncUiStatus
 import com.morino23.athena.ui.sync.probeSyncServer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -57,6 +63,7 @@ fun AthenaApp(
     val appSettingsStore = remember { AppSettingsStore(appContext) }
     val scope = rememberCoroutineScope()
     val updates = remember { UpdateController(appContext, appSettingsStore, scope) }
+    val syncMutex = remember { Mutex() }
     var books by remember { mutableStateOf<List<Book>>(emptyList()) }
     var sessions by remember { mutableStateOf<List<SyncedSession>>(emptyList()) }
     var dailyGoal by remember { mutableStateOf(appSettingsStore.dailyGoal) }
@@ -71,6 +78,9 @@ fun AthenaApp(
             if (syncStore.baseUrl.isNullOrBlank()) SyncUiStatus.Unconfigured else SyncUiStatus.Checking
         )
     }
+    var autoSyncRunning by remember { mutableStateOf(false) }
+    var readerOpenedAt by remember { mutableStateOf(0L) }
+    val lifecycleOwner = context as? LifecycleOwner
 
     var reminderTime by remember { mutableStateOf(reminderStore.reminderTime) }
     var promptDismissed by remember { mutableStateOf(reminderStore.promptDismissed) }
@@ -170,10 +180,81 @@ fun AthenaApp(
         }
     }
 
-    LaunchedEffect(Unit) { refresh(showLoading = true) }
+    fun closeReader() {
+        if (readerOpenedAt > 0) {
+            Telemetry.log(
+                appContext,
+                "book_close",
+                mapOf("seconds" to ((System.currentTimeMillis() - readerOpenedAt) / 1000).coerceAtLeast(0)),
+            )
+            readerOpenedAt = 0
+        }
+        openBook = null
+        refresh()
+    }
+
+    fun runAutoSync() {
+        val baseUrl = syncStore.baseUrl.orEmpty()
+        if (baseUrl.isBlank() || autoSyncRunning || syncStatus == SyncUiStatus.Syncing || showSyncDialog) return
+        autoSyncRunning = true
+        scope.launch {
+            syncStatus = SyncUiStatus.Syncing
+            val startedAt = System.currentTimeMillis()
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    syncMutex.withLock {
+                        val report = ServerSync(appContext).autoSync(baseUrl, syncStore.token.orEmpty())
+                        Telemetry.flush(appContext, baseUrl, syncStore.token.orEmpty())
+                        report
+                    }
+                }
+            }
+            val seconds = ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0)
+            outcome.onSuccess { report ->
+                syncStatus = SyncUiStatus.Connected
+                Telemetry.log(
+                    appContext,
+                    "sync_auto",
+                    mapOf(
+                        "ok" to true,
+                        "pushed" to report.pushed,
+                        "added" to report.added,
+                        "updated" to report.updated,
+                        "files" to report.filesDownloaded,
+                        "seconds" to seconds,
+                    ),
+                )
+                if (openBook == null && (report.pushed > 0 || report.added > 0 || report.updated > 0 || report.filesDownloaded > 0)) {
+                    refresh()
+                }
+            }.onFailure { failure ->
+                syncStatus = SyncUiStatus.Offline
+                Telemetry.log(
+                    appContext,
+                    "sync_auto",
+                    mapOf(
+                        "ok" to false,
+                        "error" to (failure::class.simpleName ?: "error"),
+                        "seconds" to seconds,
+                    ),
+                )
+            }
+            autoSyncRunning = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refresh(showLoading = true)
+        Telemetry.log(appContext, "app_open", mapOf("theme" to themeMode))
+    }
     LaunchedEffect(resumeTick) {
         updates.checkOnForeground()
-        refreshSyncStatus()
+        while (true) {
+            if (lifecycleOwner == null || lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                runAutoSync()
+            }
+            delay(60_000)
+        }
     }
     if (updates.promptVisible) {
         UpdatePromptDialog(updates)
@@ -194,8 +275,7 @@ fun AthenaApp(
     }
 
     BackHandler(enabled = openBook != null) {
-        openBook = null
-        refresh()
+        closeReader()
     }
 
     val current = openBook
@@ -203,13 +283,11 @@ fun AthenaApp(
         val extension = current.filePath.substringAfterLast('.', "").lowercase()
         if (extension == "epub") {
             EpubReaderScreen(book = current, repository = repository, onBack = {
-                openBook = null
-                refresh()
+                closeReader()
             })
         } else {
             PdfReaderScreen(book = current, repository = repository, onBack = {
-                openBook = null
-                refresh()
+                closeReader()
             })
         }
     } else {
@@ -233,13 +311,30 @@ fun AthenaApp(
                     importing = false
                 }
             },
-            onOpen = { book -> openBook = book },
-            onSync = { showSyncDialog = true },
+            onOpen = { book ->
+                openBook = book
+                readerOpenedAt = System.currentTimeMillis()
+                Telemetry.log(
+                    appContext,
+                    "book_open",
+                    mapOf(
+                        "format" to book.filePath.substringAfterLast('.', "").lowercase(),
+                        "pages" to book.totalPages,
+                    ),
+                )
+            },
+            onSync = {
+                showSyncDialog = true
+                Telemetry.log(appContext, "sync_dialog_open")
+            },
             onReminderSettings = {
                 reminderError = null
                 showReminderSettings = true
             },
-            onAppSettings = { showAppSettings = true },
+            onAppSettings = {
+                showAppSettings = true
+                Telemetry.log(appContext, "settings_open")
+            },
             onRefresh = { refresh() },
             onErrorShown = { error = null },
         )
@@ -279,12 +374,60 @@ fun AthenaApp(
                 onPull = { url, token ->
                     syncStore.baseUrl = url.trim()
                     syncStore.token = token.trim()
-                    ServerSync(appContext).pull(url, token)
+                    val startedAt = System.currentTimeMillis()
+                    syncMutex.withLock {
+                        try {
+                            val report = ServerSync(appContext).pull(url, token)
+                            Telemetry.log(
+                                appContext,
+                                "sync_pull",
+                                mapOf(
+                                    "ok" to true,
+                                    "added" to report.added,
+                                    "updated" to report.updated,
+                                    "files" to report.filesDownloaded,
+                                    "seconds" to ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0),
+                                ),
+                            )
+                            Telemetry.flush(appContext, url, token)
+                            report
+                        } catch (e: Exception) {
+                            Telemetry.log(
+                                appContext,
+                                "sync_pull",
+                                mapOf("ok" to false, "error" to (e::class.simpleName ?: "error")),
+                            )
+                            throw e
+                        }
+                    }
                 },
                 onPush = { url, token ->
                     syncStore.baseUrl = url.trim()
                     syncStore.token = token.trim()
-                    ServerSync(appContext).push(url, token)
+                    val startedAt = System.currentTimeMillis()
+                    syncMutex.withLock {
+                        try {
+                            val report = ServerSync(appContext).push(url, token)
+                            Telemetry.log(
+                                appContext,
+                                "sync_push",
+                                mapOf(
+                                    "ok" to true,
+                                    "books" to report.sentBooks,
+                                    "seconds" to ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0),
+                                ),
+                            )
+                            Telemetry.flush(appContext, url, token)
+                            report
+                        } catch (e: Exception) {
+                            Telemetry.log(
+                                appContext,
+                                "sync_push",
+                                mapOf("ok" to false, "error" to (e::class.simpleName ?: "error")),
+                            )
+                            throw e
+                        }
+                    }
                 },
                 onRunningChange = { running ->
                     if (running) {
@@ -320,6 +463,7 @@ fun AthenaApp(
                 initialRailCelebrate = appSettingsStore.railCelebrate,
                 initialHeadingStyle = appSettingsStore.teleprompterHeadingStyle,
                 initialDescansoMin = appSettingsStore.teleprompterDescansoMin,
+                initialTelemetryEnabled = appSettingsStore.telemetryEnabled,
                 updates = updates,
                 onDismiss = { showAppSettings = false },
                 onSave = { draft ->
@@ -345,6 +489,14 @@ fun AthenaApp(
                     appSettingsStore.railCelebrate = draft.railCelebrate
                     appSettingsStore.teleprompterHeadingStyle = draft.headingStyle
                     appSettingsStore.teleprompterDescansoMin = draft.descansoMin
+                    val telemetryWasEnabled = appSettingsStore.telemetryEnabled
+                    appSettingsStore.telemetryEnabled = draft.telemetryEnabled
+                    if (!draft.telemetryEnabled) {
+                        Telemetry.clear(appContext)
+                    } else if (!telemetryWasEnabled) {
+                        Telemetry.log(appContext, "telemetry_enabled")
+                    }
+                    Telemetry.log(appContext, "settings_saved")
                     railSegments = draft.railSegments
                     railTheme = draft.railTheme
                     dailyGoal = draft.dailyGoal

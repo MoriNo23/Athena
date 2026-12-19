@@ -33,7 +33,8 @@ import { RESERVED_HOTKEYS } from "@/hooks/use-reader-hotkeys";
 import type { BookPatch } from "@/hooks/use-book-milestones";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LanguageMenu } from "@/components/library/LanguageMenu";
-import { BookMarked, Check, ChevronDown, Eye, EyeOff, Keyboard, LayoutPanelLeft, MonitorPlay, Palette, Sparkles, Target } from "lucide-react";
+import { logTelemetry, useTelemetryEnabled } from "@/lib/telemetry";
+import { Activity, BarChart3, BookMarked, Check, ChevronDown, Eye, EyeOff, Keyboard, LayoutPanelLeft, MonitorPlay, Palette, Sparkles, Target } from "lucide-react";
 
 interface ConfigPanelProps {
   open: boolean;
@@ -86,6 +87,29 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
   // Captura de la tecla de inmersión manual: la próxima tecla libre queda asignada
   const [capturing, setCapturing] = useState(false);
   const [keyHint, setKeyHint] = useState<string | null>(null);
+  const [telemetryEnabled, setTelemetryEnabled] = useTelemetryEnabled();
+  const [telemetrySummary, setTelemetrySummary] = useState<{ total: number; days: number; events: Record<string, number> } | null>(null);
+  const [telemetrySummaryBusy, setTelemetrySummaryBusy] = useState(false);
+  const [telemetrySummaryError, setTelemetrySummaryError] = useState(false);
+
+  const loadTelemetrySummary = async () => {
+    setTelemetrySummaryBusy(true);
+    setTelemetrySummaryError(false);
+    try {
+      const res = await fetch("/api/telemetry/summary?days=30", { cache: "no-store" });
+      const data = (await res.json()) as { ok?: boolean; data?: { total: number; days: number; events: Record<string, number> } };
+      if (!res.ok || data.ok === false || !data.data) throw new Error("summary");
+      setTelemetrySummary(data.data);
+    } catch {
+      setTelemetrySummaryError(true);
+    } finally {
+      setTelemetrySummaryBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open) logTelemetry("settings_open", { source: book ? "reader" : "library" });
+  }, [open, book]);
   useEffect(() => {
     if (!capturing) return;
     const onKey = (e: KeyboardEvent) => {
@@ -479,6 +503,64 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
                 <MonitorPlay className="h-4 w-4" /> {t("config.tpOpenSettings")}
               </Button>
             </div>
+          </details>
+
+          {/* ---------- Privacidad y telemetría ---------- */}
+          <details aria-label={t("config.telemetryAria")} className="group">
+            <summary className="mb-3 flex cursor-pointer list-none items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              <Activity className="h-4 w-4 text-primary" />
+              <h3 className="text-sm font-semibold uppercase tracking-wide">{t("config.telemetry")}</h3>
+              <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{t("config.telemetryLabel")}</p>
+                <p className="mt-1 text-xs leading-snug text-muted-foreground">{t("config.telemetryHint")}</p>
+              </div>
+              <Switch
+                checked={telemetryEnabled}
+                onCheckedChange={setTelemetryEnabled}
+                aria-label={t("config.telemetryLabel")}
+                data-testid="telemetry-toggle"
+              />
+            </div>
+            <div className="mt-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => void loadTelemetrySummary()}
+                disabled={telemetrySummaryBusy}
+                data-testid="telemetry-summary"
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+                {telemetrySummaryBusy ? t("config.telemetrySummaryLoading") : t("config.telemetrySummary")}
+              </Button>
+            </div>
+            {telemetrySummaryError && (
+              <p className="mt-2 text-xs text-destructive">{t("config.telemetrySummaryError")}</p>
+            )}
+            {telemetrySummary && (
+              <div className="mt-2 grid gap-1 border border-border p-2 text-xs" data-testid="telemetry-summary-panel">
+                <p className="text-muted-foreground">
+                  {t("config.telemetryTotal", { total: telemetrySummary.total, days: telemetrySummary.days })}
+                </p>
+                {Object.keys(telemetrySummary.events).length === 0 ? (
+                  <p className="text-muted-foreground">{t("config.telemetryEmpty")}</p>
+                ) : (
+                  Object.entries(telemetrySummary.events)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 10)
+                    .map(([name, count]) => (
+                      <div key={name} className="flex justify-between gap-3">
+                        <span className="truncate font-mono">{name}</span>
+                        <span className="tabular-nums">{count}</span>
+                      </div>
+                    ))
+                )}
+              </div>
+            )}
           </details>
         </div>
       </SheetContent>

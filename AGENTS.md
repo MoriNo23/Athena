@@ -3,8 +3,10 @@
 ## Qué es Athena (30 segundos)
 
 Lector local-first de PDF/EPUB: servidor en tu PC (Vite + React + Express)
-+ app Android nativa offline (Kotlin + Jetpack Compose). Sin cuentas, sin nube,
-sin telemetría.
++ app Android nativa offline (Kotlin + Jetpack Compose). Sin cuentas, sin nube
+y sin telemetría por defecto: el modo opcional de telemetría es opt-in, guarda
+eventos anónimos de uso en el servidor propio y nunca envía libros, títulos ni
+texto.
 El producto es **la última página**: riel de progreso, racha y ETA honesta
 que te devuelven a leer hoy.
 
@@ -261,6 +263,11 @@ parece caótico, aunque el código dentro esté ordenado.
   desde GitHub (comprueba al abrir o volver a primer plano, descarga el APK
   firmado y pide confirmación al instalador; respaldo por redirección si la
   API falla) y Acerca de (versión instalada, creador, licencia, enlace).
+  La Copia de la casa sincroniza biblioteca y progreso automáticamente cada
+  minuto en primer plano cuando hay dirección guardada (gana el lado con
+  `lastReadAt` más reciente; ajustes y vocabulario siguen en Traer/Enviar).
+  La telemetría de uso es opcional (desactivada por defecto), anónima y se
+  guarda en el servidor propio; nunca envía libros, títulos ni texto.
 - Reglas puras portadas (paginación EPUB, timing del teleprompter, estadísticas,
   recordatorios, OCR de texto, sync, versiones de actualización) viven en
   `android-native/app/src/main/java/com/morino23/athena/core/` con tests JVM en

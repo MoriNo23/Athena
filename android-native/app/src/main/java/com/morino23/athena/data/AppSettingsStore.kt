@@ -104,6 +104,13 @@ class AppSettingsStore(context: Context) {
             prefs.edit().putInt(KEY_DAILY_GOAL, value.coerceIn(1, 500)).apply()
         }
 
+    /** Opt-in usage telemetry; off by default. */
+    var telemetryEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TELEMETRY, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_TELEMETRY, value).apply()
+        }
+
     var teleprompterAuto: Boolean
         get() = prefs.getBoolean(KEY_AUTO, false)
         set(value) {
@@ -221,5 +228,6 @@ class AppSettingsStore(context: Context) {
         private const val KEY_BACKGROUND_PATH = "teleprompter_background_path"
         private const val KEY_BACKGROUND_REMOTE = "teleprompter_background_remote"
         private const val KEY_BACKGROUND_FILTER = "teleprompter_background_filter"
+        private const val KEY_TELEMETRY = "telemetry_enabled"
     }
 }
