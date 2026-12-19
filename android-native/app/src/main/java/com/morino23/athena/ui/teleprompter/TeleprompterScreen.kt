@@ -43,6 +43,10 @@ import com.morino23.athena.core.BlockKind
 import com.morino23.athena.core.EpubPage
 import com.morino23.athena.core.TeleprompterTiming
 import com.morino23.athena.data.AppSettingsStore
+import com.morino23.athena.data.TeleprompterPositionStore
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.morino23.athena.ui.reader.ReaderTopBar
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.i18n.LocalText
@@ -55,6 +59,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun TeleprompterScreen(
+    bookId: String,
     title: String,
     pages: List<EpubPage>,
     initialPage: Int,
@@ -91,6 +96,9 @@ fun TeleprompterScreen(
     }
 
     var pageIdx by remember { mutableStateOf(initialIndex) }
+    val positionStore = remember { TeleprompterPositionStore(context.applicationContext) }
+    val savedPosition = remember(bookId, initialPage) { positionStore.load(bookId) }
+    val initialCursor = if (savedPosition?.page == initialPage) savedPosition.cursor else 0
     var playing by remember { mutableStateOf(true) }
     var wps by remember {
         mutableStateOf(
@@ -146,15 +154,43 @@ fun TeleprompterScreen(
         onResume = { playing = true },
     )
 
+    val lifecycleOwner = context as? LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                playing = false
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
+
+    fun persistPosition() {
+        val view = viewRef.value ?: return
+        positionStore.save(bookId, pageIdx + 1, view.currentCursor())
+    }
+    LaunchedEffect(pageIdx, initialIndex) {
+        while (true) {
+            delay(2000)
+            persistPosition()
+        }
+    }
+
     fun goTo(target: Int?) {
         if (target == null) return
         pageIdx = target
         finished = false
     }
 
-    BackHandler { onClose(pageIdx + 1) }
+    BackHandler {
+        persistPosition()
+        onClose(pageIdx + 1)
+    }
     DisposableEffect(Unit) {
-        onDispose { viewRef.value?.release() }
+        onDispose {
+            persistPosition()
+            viewRef.value?.release()
+        }
     }
 
     Box(
@@ -200,7 +236,11 @@ fun TeleprompterScreen(
                 view.setHeadingStyle(headingStyle)
                 view.setBackgroundFilter(backgroundFilter)
                 view.setBackground(if (background == "tema") null else backgroundBitmap)
-                view.setContent(pageIdx, pageBlocks[pageIdx])
+                view.setContent(
+                    pageIdx,
+                    pageBlocks[pageIdx],
+                    startCursor = if (pageIdx == initialIndex) initialCursor else 0,
+                )
                 view.onProgress = { pct -> if (pct != progress) progress = pct }
                 view.onUserPause = { playing = false }
                 view.onPageFinished = {
@@ -232,7 +272,10 @@ fun TeleprompterScreen(
                         title = title,
                         pageLabel = t("tp.pageLabel", "page" to pageIdx + 1, "pages" to pages.size) +
                             if (finished) t("tp.endOfBook") else "",
-                        onBack = { onClose(pageIdx + 1) },
+                        onBack = {
+                            persistPosition()
+                            onClose(pageIdx + 1)
+                        },
                     )
                 }
                 Spacer(Modifier.weight(1f))
