@@ -8,6 +8,7 @@
 import { Router, type Request, type Response } from "express";
 import { createReadStream } from "node:fs";
 import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
+import { networkInterfaces } from "node:os";
 import path from "node:path";
 import multer from "multer";
 import { db } from "@/lib/db";
@@ -57,6 +58,30 @@ function preflight(req: Request, res: Response) {
 /** Salud: la raíz del API queda siempre abierta (la usa el candado). */
 api.get("/", (_req, res) => {
   res.json({ ok: true, app: "athena" });
+});
+
+/** Estado de la red local: los ajustes de LAN viven en el entorno del
+ *  servidor, así que la UI solo necesita saber modo, candado y direcciones. */
+api.get("/network", (_req, res) => {
+  const modo = process.env.ATHENA_MODO ?? process.env.ATENA_MODO ?? "offline";
+  const host = (process.env.ATHENA_HOST ?? "").trim() || "127.0.0.1";
+  const port = Number(process.env.PORT ?? 3000);
+  const ipv4 = Object.values(networkInterfaces())
+    .flat()
+    .filter((item): item is NonNullable<typeof item> =>
+      item != null && item.family === "IPv4" && !item.internal
+    )
+    .map((item) => item.address);
+  const ips = host === "0.0.0.0" || host === "::" ? ipv4 : host === "127.0.0.1" || host === "localhost" ? [] : [host];
+  res.json({
+    ok: true,
+    mode: modo,
+    lan: modo === "lan",
+    locked: Boolean(contraseñaEfectiva()),
+    open: !contraseñaEfectiva(),
+    port,
+    urls: ips.map((ip) => `http://${ip}:${port}`),
+  });
 });
 
 // --------------------------------------------------------------- login ----

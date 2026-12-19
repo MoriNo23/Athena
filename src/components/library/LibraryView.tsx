@@ -26,7 +26,9 @@ import { BookCard } from "@/components/library/BookCard";
 import { LibraryConfirmDialogs } from "@/components/library/LibraryConfirmDialogs";
 import { useLibraryBooks } from "@/hooks/use-library-books";
 import { LanguageMenu } from "@/components/library/LanguageMenu";
+import { LanStatusButton } from "@/components/library/LanStatusButton";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ConfigPanel } from "@/components/reader/ConfigPanel";
 import { useBookUpload } from "@/hooks/use-book-upload";
 import { useBookActions } from "@/hooks/use-book-actions";
 import { formatMinutes } from "@/core/reading";
@@ -39,6 +41,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
   Target,
   Trophy,
   UploadCloud,
@@ -68,6 +71,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
   const [goalDraft, setGoalDraft] = useState("20");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const sinLibros = books !== null && books.length === 0;
   const visibleBooks = useMemo(() => {
     if (!books) return books;
@@ -330,6 +334,18 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
             </Button>
           </div>
           <div className="order-2 flex items-center gap-1 sm:order-3">
+            <LanStatusButton />
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-10 w-10"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={t("config.title")}
+              title={t("config.title")}
+              data-testid="library-settings"
+            >
+              <Settings className="h-4.5 w-4.5" />
+            </Button>
             <LanguageMenu compact />
             <ThemeToggle />
             <HeroMenu onResetAll={() => setResetAllOpen(true)} />
@@ -780,6 +796,7 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         onConfirmResetAll={() => void confirmResetAll()}
         resettingAll={resettingAll}
       />
+      <ConfigPanel open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   );
 }
