@@ -113,6 +113,8 @@ fun TeleprompterScreen(
     val cardsBySentence = remember { settingsStore.teleprompterCardsBySentence }
     val instant = remember { settingsStore.teleprompterInstant }
     val guide = remember { settingsStore.teleprompterGuide }
+    val headingStyle = remember { settingsStore.teleprompterHeadingStyle }
+    val descansoMin = remember { settingsStore.teleprompterDescansoMin }
     val background = remember { settingsStore.teleprompterBackground }
     val backgroundPath = remember { settingsStore.teleprompterBackgroundPath }
     val backgroundFilter = remember { settingsStore.teleprompterBackgroundFilter }
@@ -136,6 +138,13 @@ fun TeleprompterScreen(
     val viewRef = remember { mutableStateOf<TeleprompterView?>(null) }
     val previousPage = remember(pageIdx, pageBlocks) { findPage(pageBlocks, pageIdx - 1, -1) }
     val nextPage = remember(pageIdx, pageBlocks) { findPage(pageBlocks, pageIdx + 1, 1) }
+    TeleprompterRestReminder(
+        descansoMin = descansoMin,
+        playing = playing,
+        pageKey = pageIdx,
+        onPause = { playing = false },
+        onResume = { playing = true },
+    )
 
     fun goTo(target: Int?) {
         if (target == null) return
@@ -188,6 +197,7 @@ fun TeleprompterScreen(
                 view.setSound(sound)
                 view.setInstant(instant)
                 view.setGuideStyle(guide)
+                view.setHeadingStyle(headingStyle)
                 view.setBackgroundFilter(backgroundFilter)
                 view.setBackground(if (background == "tema") null else backgroundBitmap)
                 view.setContent(pageIdx, pageBlocks[pageIdx])

@@ -67,6 +67,8 @@ data class AppSettingsDraft(
     val railPosition: String,
     val railShowLabels: Boolean,
     val railCelebrate: Boolean,
+    val headingStyle: String,
+    val descansoMin: Int,
 )
 
 @Composable
@@ -92,6 +94,8 @@ fun AppSettingsDialog(
     initialRailPosition: String,
     initialRailShowLabels: Boolean,
     initialRailCelebrate: Boolean,
+    initialHeadingStyle: String,
+    initialDescansoMin: Int,
     updates: UpdateController,
     onDismiss: () -> Unit,
     onSave: (AppSettingsDraft) -> Unit,
@@ -121,6 +125,8 @@ fun AppSettingsDialog(
     var railPosition by remember { mutableStateOf(initialRailPosition) }
     var railShowLabels by remember { mutableStateOf(initialRailShowLabels) }
     var railCelebrate by remember { mutableStateOf(initialRailCelebrate) }
+    var headingStyle by remember { mutableStateOf(initialHeadingStyle) }
+    var descansoMin by remember { mutableStateOf(initialDescansoMin) }
     var imageError by remember { mutableStateOf<String?>(null) }
     var importingImage by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
@@ -245,6 +251,46 @@ fun AppSettingsDialog(
                 ToggleRow(t("settings.sound"), sound) { sound = it }
                 ToggleRow(t("settings.cardsBySentence"), cardsBySentence) { cardsBySentence = it }
                 ToggleRow(t("settings.instant"), instant) { instant = it }
+                Text(
+                    t("settings.headingStyle"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                listOf(
+                    "coreografiados" to t("settings.headingChoreographed"),
+                    "texto" to t("settings.headingPlain"),
+                ).forEach { (style, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { headingStyle = style },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RadioButton(selected = headingStyle == style, onClick = { headingStyle = style })
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Text(
+                    t("settings.rest"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AppSettingsStore.DESCANSO_OPTIONS.forEach { minutes ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { descansoMin = minutes },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RadioButton(selected = descansoMin == minutes, onClick = { descansoMin = minutes })
+                        Text(
+                            if (minutes == 0) t("settings.restOff") else "$minutes min",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
 
                 Text(
                     t("settings.reading"),
@@ -471,6 +517,8 @@ fun AppSettingsDialog(
                         railPosition = railPosition,
                         railShowLabels = railShowLabels,
                         railCelebrate = railCelebrate,
+                        headingStyle = headingStyle,
+                        descansoMin = descansoMin,
                     )
                 )
             }) {

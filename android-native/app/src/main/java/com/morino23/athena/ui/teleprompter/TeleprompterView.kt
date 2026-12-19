@@ -105,6 +105,7 @@ class TeleprompterView(context: Context) : View(context) {
     private var sound = true
     private var instant = false
     private var guideStyle = "foco"
+    private var headingStyle = "coreografiados"
     private var backgroundBitmap: Bitmap? = null
     private var backgroundFilter = 55
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 120 }
@@ -220,6 +221,17 @@ class TeleprompterView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun setHeadingStyle(value: String) {
+        val safe = if (value == "texto") "texto" else "coreografiados"
+        if (headingStyle == safe) return
+        headingStyle = safe
+        headingAnimChar = -1
+        if (pendingBlocks.isNotEmpty() && builtWidth > 0) {
+            buildLayout()
+            scheduleFrame()
+        }
+    }
+
     fun setBackground(bitmap: Bitmap?) {
         if (backgroundBitmap === bitmap) return
         backgroundBitmap = bitmap
@@ -307,7 +319,11 @@ class TeleprompterView(context: Context) : View(context) {
             sb.append(block.text)
             val textEnd = sb.length
             if (block.heading) {
-                headingEnds[block.start] = block.start + block.length
+                // In "texto" mode headings keep their size/weight but light
+                // letter by letter like the body instead of jumping whole.
+                if (headingStyle != "texto") {
+                    headingEnds[block.start] = block.start + block.length
+                }
                 val factor = when (block.kind) {
                     BlockKind.H1 -> 1.62f
                     BlockKind.H2 -> 1.42f

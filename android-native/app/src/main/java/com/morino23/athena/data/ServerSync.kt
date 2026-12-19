@@ -391,6 +391,8 @@ class ServerSync(context: Context) {
         teleprompter.put("tarjetasPorFrase", appSettings.teleprompterCardsBySentence)
         teleprompter.put("instante", appSettings.teleprompterInstant)
         teleprompter.put("guideStyle", appSettings.teleprompterGuide)
+        teleprompter.put("headingStyle", appSettings.teleprompterHeadingStyle)
+        teleprompter.put("descansoMin", appSettings.teleprompterDescansoMin)
         val background = appSettings.teleprompterBackground
         if (background == "imagen") {
             val local = backgroundStore.file(appSettings.teleprompterBackgroundPath)
@@ -548,6 +550,13 @@ class ServerSync(context: Context) {
             if (tp.has("guideStyle")) {
                 val guide = tp.optString("guideStyle")
                 if (guide == "foco" || guide == "barrido") appSettings.teleprompterGuide = guide
+            }
+            if (tp.has("headingStyle")) {
+                val style = tp.optString("headingStyle")
+                if (style == "texto" || style == "coreografiados") appSettings.teleprompterHeadingStyle = style
+            }
+            if (tp.has("descansoMin") && !tp.isNull("descansoMin")) {
+                appSettings.teleprompterDescansoMin = tp.optInt("descansoMin", 0)
             }
             if (tp.has("fondo")) {
                 val fondo = tp.optString("fondo")

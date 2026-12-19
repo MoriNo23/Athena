@@ -104,6 +104,8 @@ fun PdfTeleprompterScreen(
     val cardsBySentence = remember { settingsStore.teleprompterCardsBySentence }
     val instant = remember { settingsStore.teleprompterInstant }
     val guide = remember { settingsStore.teleprompterGuide }
+    val headingStyle = remember { settingsStore.teleprompterHeadingStyle }
+    val descansoMin = remember { settingsStore.teleprompterDescansoMin }
     val background = remember { settingsStore.teleprompterBackground }
     val backgroundPath = remember { settingsStore.teleprompterBackgroundPath }
     val backgroundFilter = remember { settingsStore.teleprompterBackgroundFilter }
@@ -128,6 +130,13 @@ fun PdfTeleprompterScreen(
     val previousPage = remember(pageIdx, pageCount) { if (pageIdx > 1) pageIdx - 1 else null }
     val nextPage = remember(pageIdx, pageCount) { if (pageIdx < pageCount) pageIdx + 1 else null }
     val currentBlocks = pageBlocks[pageIdx]
+    TeleprompterRestReminder(
+        descansoMin = descansoMin,
+        playing = playing,
+        pageKey = pageIdx,
+        onPause = { playing = false },
+        onResume = { playing = true },
+    )
 
     fun goTo(target: Int?) {
         if (target == null) return
@@ -253,6 +262,7 @@ fun PdfTeleprompterScreen(
                     view.setSound(sound)
                     view.setInstant(instant)
                     view.setGuideStyle(guide)
+                    view.setHeadingStyle(headingStyle)
                     view.setBackgroundFilter(backgroundFilter)
                     view.setBackground(if (background == "tema") null else backgroundBitmap)
                     view.setContent(pageIdx, blocks)
