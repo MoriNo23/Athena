@@ -128,6 +128,20 @@ class AppSettingsStore(context: Context) {
             prefs.edit().putBoolean(KEY_INSTANT, value).apply()
         }
 
+    var teleprompterHeadingStyle: String
+        get() = prefs.getString(KEY_HEADING_STYLE, "coreografiados").orEmpty().let {
+            if (it == "texto") "texto" else "coreografiados"
+        }
+        set(value) {
+            prefs.edit().putString(KEY_HEADING_STYLE, if (value == "texto") "texto" else "coreografiados").apply()
+        }
+
+    var teleprompterDescansoMin: Int
+        get() = prefs.getInt(KEY_DESCANSO_MIN, 0).coerceIn(0, 120)
+        set(value) {
+            prefs.edit().putInt(KEY_DESCANSO_MIN, value.coerceIn(0, 120)).apply()
+        }
+
     var teleprompterGuide: String
         get() = prefs.getString(KEY_GUIDE, "foco").let { if (it == "barrido") "barrido" else "foco" }
         set(value) {
@@ -181,6 +195,7 @@ class AppSettingsStore(context: Context) {
         const val DEFAULT_DAILY_GOAL = 20
         val RAIL_THEMES = setOf("egeo", "dynamic", "amber", "emerald", "rose", "violet", "cyan")
         val RAIL_POSITIONS = setOf("top", "bottom", "left", "right")
+        val DESCANSO_OPTIONS = listOf(0, 15, 20, 30, 45)
 
         private const val KEY_THEME = "theme"
         private const val KEY_LANG = "language"
@@ -199,6 +214,8 @@ class AppSettingsStore(context: Context) {
         private const val KEY_SOUND = "teleprompter_sound"
         private const val KEY_CARDS = "teleprompter_cards"
         private const val KEY_INSTANT = "teleprompter_instant"
+        private const val KEY_HEADING_STYLE = "teleprompter_heading_style"
+        private const val KEY_DESCANSO_MIN = "teleprompter_descanso_min"
         private const val KEY_GUIDE = "teleprompter_guide"
         private const val KEY_BACKGROUND = "teleprompter_background"
         private const val KEY_BACKGROUND_PATH = "teleprompter_background_path"

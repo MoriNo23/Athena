@@ -283,6 +283,8 @@ fun AthenaApp(
                 initialRailPosition = appSettingsStore.railPosition,
                 initialRailShowLabels = appSettingsStore.railShowLabels,
                 initialRailCelebrate = appSettingsStore.railCelebrate,
+                initialHeadingStyle = appSettingsStore.teleprompterHeadingStyle,
+                initialDescansoMin = appSettingsStore.teleprompterDescansoMin,
                 updates = updates,
                 onDismiss = { showAppSettings = false },
                 onSave = { draft ->
@@ -306,6 +308,8 @@ fun AthenaApp(
                     appSettingsStore.railPosition = draft.railPosition
                     appSettingsStore.railShowLabels = draft.railShowLabels
                     appSettingsStore.railCelebrate = draft.railCelebrate
+                    appSettingsStore.teleprompterHeadingStyle = draft.headingStyle
+                    appSettingsStore.teleprompterDescansoMin = draft.descansoMin
                     railSegments = draft.railSegments
                     railTheme = draft.railTheme
                     dailyGoal = draft.dailyGoal
