@@ -253,18 +253,23 @@ parece caótico, aunque el código dentro esté ordenado.
   `ocr/`, `teleprompter/`).
 - Funciones portadas: biblioteca, lectores EPUB/PDF, vista continua EPUB,
   lector de texto OCR de PDF, teleprompter EPUB y PDF (con fondo propio, modos,
-  guía, auto, sonido y tipografía), estadísticas, racha, insignias, avisos
+  guía, auto, sonido, tipografía y encendido letra a letra con degradado, título
+  que sube/se enciende y arrastre vertical para releer), estadísticas, racha, insignias, avisos
   diarios, búsqueda de autor, sincronización con el escritorio, ajustes
   (tema, idioma es/en/pt, meta diaria, fuentes de lectura, riel, teleprompter)
-  y exportación/importación mediante la Copia de la casa.
+  y exportación/importación mediante la Copia de la casa. Incluye actualizador
+  desde GitHub (comprueba al abrir o volver a primer plano, descarga el APK
+  firmado y pide confirmación al instalador; respaldo por redirección si la
+  API falla) y Acerca de (versión instalada, creador, licencia, enlace).
 - Reglas puras portadas (paginación EPUB, timing del teleprompter, estadísticas,
-  recordatorios, OCR de texto, sync) viven en
+  recordatorios, OCR de texto, sync, versiones de actualización) viven en
   `android-native/app/src/main/java/com/morino23/athena/core/` con tests JVM en
   `android-native/app/src/test/java/`. Al cambiar una regla de lectura,
   actualizar el espejo nativo y el TS en el mismo PR.
 - Build/test local: JDK 21 y Android SDK 36; `bun run apk:test`,
   `bun run apk:debug` y `bun run apk:release` (o `./gradlew` dentro de
-  `android-native/`). El CI ejecuta los tests JVM nativos en cada PR.
+  `android-native/`). El CI ejecuta los tests JVM nativos en cada PR; los
+  workflows cachean Gradle y reintentan fallos transitorios de Maven Central.
 - **Migración de datos:** el APK nativo no lee IndexedDB/OPFS del WebView de la
   app anterior. Antes de cambiar, sincroniza la app Capacitor con el servidor
   de escritorio; después, en la app nativa, usa la Copia de la casa → Traer

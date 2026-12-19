@@ -40,8 +40,9 @@ tomorrow. That's the whole product: one more page, today.
 immersion mode where the interface fades away until you touch it again.
 
 **The teleprompter** turns any page into one continuous stream that flows
-toward a fixed focus band: the active word lights whole and the text
-moves to meet your eyes, while headings get their own slower entrance.
+toward a fixed focus band: letters light one by one with a gradient and the
+text moves to meet your eyes, while headings rise and fade in at their own
+pace.
 Prefer a moving marker? An optional underline sweep follows the word
 instead. Tune the speed and type size, rewind with `←`, and let the
 camera do the scrolling — it yields the instant you scroll yourself.
@@ -72,7 +73,9 @@ Reading becomes a film.
 - **Native Android app** — a Kotlin/Compose reader in your pocket with its own
   library, OCR, teleprompter, streaks, badges and daily reminders, plus a
   hand-triggered **home copy** to pull/push your library from your own server
-  over the LAN.
+  over the LAN. It checks GitHub releases every time it opens or returns to the
+  foreground and offers the signed APK update inside the app; **About** shows
+  the installed version, creator and project link.
 - **Zero config** — the database is SQLite built into the runtime: it is
   created on first run. No `.env`, no migrations, no accounts, no telemetry.
 
@@ -114,7 +117,10 @@ Node inside, `chmod +x` and run (your library lives in
 [releases](https://github.com/MoriNo23/Athena/releases) — every tag `v*`
 builds it automatically (or run the *Athena Android* workflow by hand).
 The APK is the native Kotlin/Compose app; reading, OCR, teleprompter,
-stats and reminders work fully offline. **Coming from the old Capacitor
+stats and reminders work fully offline. On each launch or return to the app
+it checks GitHub for a newer release and offers to download and install the
+signed APK; you can also check manually in Settings → Updates, and inspect the
+installed version and creator in Settings → About. **Coming from the old Capacitor
 APK?** Sync that app to your desktop server first, then open the new app and
 use **Copia de la casa → Traer** (or the shortcut on the empty library) to
 download your books and progress. The release is signed with the same key and
