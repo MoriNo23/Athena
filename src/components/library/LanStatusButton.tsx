@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { Check, Copy, RefreshCw, Wifi, WifiOff } from "lucide-react";
+import { Check, Copy, RefreshCw, TriangleAlert, Wifi, WifiOff } from "lucide-react";
 
 interface NetworkInfo {
   mode: string;
@@ -72,7 +72,7 @@ export function LanStatusButton() {
       : lanUp
         ? t("lan.connected")
         : t("lan.localOnly");
-  const StatusIcon = checking ? RefreshCw : offline ? WifiOff : lanUp ? Wifi : WifiOff;
+  const StatusIcon = checking ? RefreshCw : offline ? TriangleAlert : lanUp ? Wifi : WifiOff;
 
   return (
     <>
