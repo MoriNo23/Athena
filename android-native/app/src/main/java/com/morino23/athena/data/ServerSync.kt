@@ -30,6 +30,14 @@ data class PushReport(
     val vocabItems: Int,
 )
 
+data class AutoSyncReport(
+    val pushed: Int,
+    val added: Int,
+    val updated: Int,
+    val filesDownloaded: Int,
+    val vocabItems: Int,
+)
+
 /**
  * Manual pull from the desktop server ("el ordenador manda"): imports books,
  * files, covers, progress, sessions, badges and vocabulary. Local-only books
@@ -42,7 +50,11 @@ class ServerSync(context: Context) {
     private val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
     private val backgroundStore = TeleprompterBackgroundStore(appContext)
 
-    suspend fun pull(baseUrlRaw: String, token: String): SyncReport = withContext(Dispatchers.IO) {
+    suspend fun pull(
+        baseUrlRaw: String,
+        token: String,
+        includeMeta: Boolean = true,
+    ): SyncReport = withContext(Dispatchers.IO) {
         val baseUrl = SyncRules.normalizeBaseUrl(baseUrlRaw)
             ?: throw IllegalArgumentException(tr("sync.urlError"))
         val tokenValue = token.trim()
@@ -194,34 +206,36 @@ class ServerSync(context: Context) {
         }
 
         var vocabItems = 0
-        val vocabJson = runCatching { requestText(baseUrl, "/api/vocab", tokenValue, 30_000) }.getOrNull()
-        if (vocabJson != null) {
-            val vocabArray = runCatching {
-                JSONObject(vocabJson).optJSONArray("vocabulary")
-            }.getOrNull() ?: JSONArray()
-            val entries = mutableListOf<SyncedVocab>()
-            for (i in 0 until vocabArray.length()) {
-                val v = vocabArray.optJSONObject(i) ?: continue
-                val word = v.stringOrNull("word") ?: continue
-                val lang = v.stringOrNull("lang") ?: continue
-                entries += SyncedVocab(
-                    id = v.stringOrNull("id") ?: "v" + UUID.randomUUID().toString().replace("-", "").take(16),
-                    word = word,
-                    lang = lang,
-                    short = v.stringOrNull("short") ?: word,
-                    bookId = v.stringOrNull("bookId"),
-                    bookTitle = v.stringOrNull("bookTitle") ?: "",
-                    page = v.optInt("page", 1),
-                    createdAt = v.dateOrNull("createdAt") ?: System.currentTimeMillis(),
-                )
+        if (includeMeta) {
+            val vocabJson = runCatching { requestText(baseUrl, "/api/vocab", tokenValue, 30_000) }.getOrNull()
+            if (vocabJson != null) {
+                val vocabArray = runCatching {
+                    JSONObject(vocabJson).optJSONArray("vocabulary")
+                }.getOrNull() ?: JSONArray()
+                val entries = mutableListOf<SyncedVocab>()
+                for (i in 0 until vocabArray.length()) {
+                    val v = vocabArray.optJSONObject(i) ?: continue
+                    val word = v.stringOrNull("word") ?: continue
+                    val lang = v.stringOrNull("lang") ?: continue
+                    entries += SyncedVocab(
+                        id = v.stringOrNull("id") ?: "v" + UUID.randomUUID().toString().replace("-", "").take(16),
+                        word = word,
+                        lang = lang,
+                        short = v.stringOrNull("short") ?: word,
+                        bookId = v.stringOrNull("bookId"),
+                        bookTitle = v.stringOrNull("bookTitle") ?: "",
+                        page = v.optInt("page", 1),
+                        createdAt = v.dateOrNull("createdAt") ?: System.currentTimeMillis(),
+                    )
+                }
+                if (entries.isNotEmpty()) {
+                    db.upsertSyncedVocab(entries)
+                    vocabItems = entries.size
+                }
             }
-            if (entries.isNotEmpty()) {
-                db.upsertSyncedVocab(entries)
-                vocabItems = entries.size
-            }
-        }
 
-        pullSettings(baseUrl, tokenValue)
+            pullSettings(baseUrl, tokenValue)
+        }
 
         SyncReport(
             added = added,
@@ -230,6 +244,66 @@ class ServerSync(context: Context) {
             vocabItems = vocabItems,
         )
     }
+
+    /**
+     * Continuous sync for a LAN connection: each book is pushed only when the
+     * phone has the most recent reading (or the server lacks it), then the
+     * server state is pulled so books from the computer also land here. Meta
+     * (settings/vocabulary) keeps the explicit Pull/Push buttons.
+     */
+    suspend fun autoSync(baseUrlRaw: String, token: String): AutoSyncReport = withContext(Dispatchers.IO) {
+        val baseUrl = SyncRules.normalizeBaseUrl(baseUrlRaw)
+            ?: throw IllegalArgumentException(tr("sync.urlError"))
+        val tokenValue = token.trim()
+        val remoteArray = runCatching {
+            JSONObject(requestText(baseUrl, "/api/books", tokenValue, 30_000)).optJSONArray("books")
+        }.getOrNull() ?: JSONArray()
+        val remote = mutableListOf<RemoteBook>()
+        for (i in 0 until remoteArray.length()) {
+            val obj = remoteArray.optJSONObject(i) ?: continue
+            remote += RemoteBook(
+                id = obj.stringOrNull("id"),
+                fileName = obj.stringOrNull("fileName"),
+                totalPages = obj.optInt("totalPages", 0),
+                lastReadAt = obj.dateOrNull("lastReadAt"),
+                currentPage = obj.optInt("currentPage", 1),
+            )
+        }
+        var pushed = 0
+        for (book in db.exportBooks()) {
+            val match = remote.firstOrNull { it.id == book.id }
+                ?: remote.firstOrNull { it.fileName == book.fileName && it.totalPages == book.totalPages }
+            val shouldPush = match == null || SyncRules.localShouldPush(
+                SyncRules.SyncStamp(book.lastReadAt, book.currentPage),
+                SyncRules.SyncStamp(match.lastReadAt, match.currentPage),
+            )
+            if (!shouldPush) continue
+            val file = File(appContext.filesDir, book.filePath).takeIf {
+                it.exists() && it.isFile && it.length() > 0
+            }
+            val coverBytes = book.coverPath?.let { relative ->
+                File(appContext.filesDir, relative).takeIf { it.exists() && it.isFile }?.readBytes()
+            }
+            postBook(baseUrl, tokenValue, bookJson(book), file, book.fileName, coverBytes)
+            pushed++
+        }
+        val report = pull(baseUrl, tokenValue, includeMeta = false)
+        AutoSyncReport(
+            pushed = pushed,
+            added = report.added,
+            updated = report.updated,
+            filesDownloaded = report.filesDownloaded,
+            vocabItems = report.vocabItems,
+        )
+    }
+
+    private data class RemoteBook(
+        val id: String?,
+        val fileName: String?,
+        val totalPages: Int,
+        val lastReadAt: Long?,
+        val currentPage: Int,
+    )
 
     /** The phone wins: send every local book (file + cover) and then meta. */
     suspend fun push(baseUrlRaw: String, token: String): PushReport = withContext(Dispatchers.IO) {

@@ -305,4 +305,20 @@ describe("crud del contrato que usa server/api.ts", () => {
     expect(soloFichero!.companionPath).toBeNull();
     expect(soloFichero!.origin).toBe("subido");
   });
+
+  test("telemetry: createMany guarda props JSON y fechas, y findMany ordena por createdAt", async () => {
+    const r = await db.telemetry.createMany({
+      data: [
+        { app: "athena-web", version: "2.1.47", platform: "web", event: "library_view", props: { books: 3 }, createdAt: haceUnAno },
+        { app: "athena-android", version: "2.1.47", platform: "android", event: "sync_auto", props: { ok: true, pushed: 2 }, createdAt: hoy },
+      ],
+    });
+    expect(r.count).toBe(2);
+    const filas = await db.telemetry.findMany({ orderBy: { createdAt: "desc" }, take: 2 });
+    expect(filas.length).toBe(2);
+    expect(filas[0].event).toBe("sync_auto");
+    expect(filas[0].props).toEqual({ ok: true, pushed: 2 });
+    expect(filas[0].createdAt instanceof Date).toBe(true);
+    expect(filas[1].props).toEqual({ books: 3 });
+  });
 });

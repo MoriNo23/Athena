@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
+import { logTelemetry } from "@/lib/telemetry";
 import { useImmersiveWake } from "@/hooks/use-immersive-wake";
 import { useReaderHotkeys } from "@/hooks/use-reader-hotkeys";
 import { useBookExtras } from "@/hooks/use-book-extras";
@@ -334,6 +335,23 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
   const [finishSheet, setFinishSheet] = useState<FinishBadgeInfo | null>(null);
   // Hoja de ajustes del teleprompter: única casa (overlay y ConfigPanel la abren)
   const [tpSettingsOpen, setTpSettingsOpen] = useState(false);
+
+  const readerFormat = book.filePath.toLowerCase().endsWith(".epub") ? "epub" : "pdf";
+  const tpStartedAtRef = useRef(0);
+  useEffect(() => {
+    logTelemetry("reader_open", { format: readerFormat, pages: book.totalPages });
+  }, [book.id, readerFormat, book.totalPages]);
+  useEffect(() => {
+    if (tpOpen) {
+      tpStartedAtRef.current = Date.now();
+      logTelemetry("teleprompter_open", { format: readerFormat, pages: book.totalPages });
+    } else if (tpStartedAtRef.current > 0) {
+      logTelemetry("teleprompter_close", {
+        seconds: Math.round((Date.now() - tpStartedAtRef.current) / 1000),
+      });
+      tpStartedAtRef.current = 0;
+    }
+  }, [tpOpen, readerFormat, book.totalPages]);
   // Remontar el visor PDF al reintentar tras un error (stage.tryAgain)
   const [viewerEpoch, setViewerEpoch] = useState(0);
   // Lanzar el OCR desde el teleprompter en páginas escaneadas (tp.openOcr)

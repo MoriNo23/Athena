@@ -45,6 +45,7 @@ import com.morino23.athena.core.BlockKind
 import com.morino23.athena.core.TeleprompterTiming
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.TeleprompterPositionStore
+import com.morino23.athena.data.Telemetry
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -83,6 +84,7 @@ fun PdfTeleprompterScreen(
     var openError by remember(book.id) { mutableStateOf<String?>(null) }
     val pageCount = book.totalPages.coerceAtLeast(1)
     val positionStore = remember { TeleprompterPositionStore(context.applicationContext) }
+    val teleprompterStartedAt = remember { System.currentTimeMillis() }
     val savedPosition = remember(book.id, initialPage) { positionStore.load(book.id) }
     val initialCursor = if (savedPosition?.page == initialPage) savedPosition.cursor else 0
     var pageIdx by remember(book.id) { mutableStateOf(initialPage.coerceIn(1, pageCount)) }
@@ -166,6 +168,13 @@ fun PdfTeleprompterScreen(
             persistPosition()
         }
     }
+    LaunchedEffect(Unit) {
+        Telemetry.log(
+            context,
+            "teleprompter_open",
+            mapOf("format" to "pdf", "pages" to pageCount),
+        )
+    }
 
     fun goTo(target: Int?) {
         if (target == null) return
@@ -181,6 +190,15 @@ fun PdfTeleprompterScreen(
     }
     DisposableEffect(Unit) {
         onDispose {
+            Telemetry.log(
+                context,
+                "teleprompter_close",
+                mapOf(
+                    "format" to "pdf",
+                    "seconds" to ((System.currentTimeMillis() - teleprompterStartedAt) / 1000).coerceAtLeast(0),
+                    "page" to pageIdx,
+                ),
+            )
             persistPosition()
             viewRef.value?.release()
         }

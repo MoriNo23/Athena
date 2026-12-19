@@ -84,6 +84,104 @@ api.get("/network", (_req, res) => {
   });
 });
 
+// ------------------------------------------------------------ telemetry ---
+/** Optional opt-in usage telemetry. Events are anonymous counters/labels only
+ *  (no book titles, text, paths or free-form data) and live in the local DB. */
+const TELEMETRY_EVENT = /^[a-z][a-z0-9_.-]{0,63}$/;
+const TELEMETRY_KEY = /^[a-zA-Z0-9_.-]{1,40}$/;
+
+function telemetriaSana(raw: unknown): { event: string; props: Record<string, unknown>; at: Date }[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { event: string; props: Record<string, unknown>; at: Date }[] = [];
+  for (const item of raw.slice(0, 100)) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    const event = typeof rec.event === "string" ? rec.event.trim() : "";
+    if (!TELEMETRY_EVENT.test(event)) continue;
+    const props: Record<string, unknown> = {};
+    if (rec.props && typeof rec.props === "object" && !Array.isArray(rec.props)) {
+      for (const [key, value] of Object.entries(rec.props as Record<string, unknown>)) {
+        if (!TELEMETRY_KEY.test(key)) continue;
+        if (typeof value === "string") props[key] = value.slice(0, 200);
+        else if (typeof value === "number" && Number.isFinite(value)) props[key] = value;
+        else if (typeof value === "boolean") props[key] = value;
+      }
+    }
+    const at = typeof rec.at === "number" && Number.isFinite(rec.at)
+      ? new Date(Math.min(Date.now() + 86_400_000, Math.max(0, rec.at)))
+      : new Date();
+    out.push({ event, props, at });
+  }
+  return out;
+}
+
+api.post("/telemetry", async (req, res) => {
+  try {
+    const body = req.body as {
+      app?: unknown;
+      version?: unknown;
+      platform?: unknown;
+      events?: unknown;
+    };
+    const rows = telemetriaSana(body.events);
+    if (rows.length === 0) {
+      res.status(400).json({ ok: false, error: "No hay eventos de telemetría válidos" });
+      return;
+    }
+    const app = (typeof body.app === "string" ? body.app : "athena").trim().slice(0, 32) || "athena";
+    const version = (typeof body.version === "string" ? body.version : "unknown").trim().slice(0, 32) || "unknown";
+    const platform = (typeof body.platform === "string" ? body.platform : "unknown").trim().slice(0, 32) || "unknown";
+    await db.telemetry.createMany({
+      data: rows.map((row) => ({
+        app,
+        version,
+        platform,
+        event: row.event,
+        props: row.props,
+        createdAt: row.at,
+      })),
+    });
+    res.json({ ok: true, data: { stored: rows.length } });
+  } catch (e) {
+    console.error("POST /api/telemetry", e);
+    res.status(500).json({ ok: false, error: "No se pudo guardar la telemetría" });
+  }
+});
+
+api.get("/telemetry/summary", async (req, res) => {
+  try {
+    const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
+    const since = Date.now() - days * 86_400_000;
+    const rows = await db.telemetry.findMany({ orderBy: { createdAt: "desc" }, take: 5000 });
+    const recent = rows.filter((row) => new Date(row.createdAt).getTime() >= since);
+    const bump = (target: Record<string, number>, key: string) => {
+      target[key] = (target[key] ?? 0) + 1;
+    };
+    const events: Record<string, number> = {};
+    const platforms: Record<string, number> = {};
+    const versions: Record<string, number> = {};
+    for (const row of recent) {
+      bump(events, row.event);
+      bump(platforms, row.platform);
+      bump(versions, `${row.app}@${row.version}`);
+    }
+    res.json({
+      ok: true,
+      data: {
+        days,
+        total: recent.length,
+        events,
+        platforms,
+        versions,
+        lastEventAt: recent[0]?.createdAt ?? null,
+      },
+    });
+  } catch (e) {
+    console.error("GET /api/telemetry/summary", e);
+    res.status(500).json({ ok: false, error: "No se pudo leer la telemetría" });
+  }
+});
+
 // --------------------------------------------------------------- login ----
 /** rate limit en memoria de proceso (design §3): 10 fallos/min por IP */
 const MAX_INTENTOS = 10;

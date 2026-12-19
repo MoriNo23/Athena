@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
+import { logTelemetry } from "@/lib/telemetry";
 import { useSettings } from "@/lib/settings";
 import { useI18n } from "@/lib/i18n";
 import { setBackHandler } from "@/lib/back-handler";
@@ -95,6 +96,10 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
   useEffect(() => {
     fetchBooks();
   }, [fetchBooks]);
+
+  useEffect(() => {
+    logTelemetry("library_view");
+  }, []);
 
   // «/» enfoca la búsqueda (fuera de campos de texto): atajo visible en la fila (F28)
   useEffect(() => {

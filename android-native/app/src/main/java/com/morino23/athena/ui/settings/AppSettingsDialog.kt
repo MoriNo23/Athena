@@ -69,6 +69,7 @@ data class AppSettingsDraft(
     val railCelebrate: Boolean,
     val headingStyle: String,
     val descansoMin: Int,
+    val telemetryEnabled: Boolean,
 )
 
 @Composable
@@ -96,6 +97,7 @@ fun AppSettingsDialog(
     initialRailCelebrate: Boolean,
     initialHeadingStyle: String,
     initialDescansoMin: Int,
+    initialTelemetryEnabled: Boolean,
     updates: UpdateController,
     onDismiss: () -> Unit,
     onSave: (AppSettingsDraft) -> Unit,
@@ -127,6 +129,7 @@ fun AppSettingsDialog(
     var railCelebrate by remember { mutableStateOf(initialRailCelebrate) }
     var headingStyle by remember { mutableStateOf(initialHeadingStyle) }
     var descansoMin by remember { mutableStateOf(initialDescansoMin) }
+    var telemetryEnabled by remember { mutableStateOf(initialTelemetryEnabled) }
     var imageError by remember { mutableStateOf<String?>(null) }
     var importingImage by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
@@ -487,6 +490,17 @@ fun AppSettingsDialog(
                         valueRange = 0f..100f,
                     )
                 }
+                Text(
+                    t("settings.privacy"),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                ToggleRow(t("settings.telemetry"), telemetryEnabled) { telemetryEnabled = it }
+                Text(
+                    t("settings.telemetryHint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 TextButton(onClick = { showAbout = true }) {
                     Text(t("settings.about"), color = MaterialTheme.colorScheme.primary)
                 }
@@ -519,6 +533,7 @@ fun AppSettingsDialog(
                         railCelebrate = railCelebrate,
                         headingStyle = headingStyle,
                         descansoMin = descansoMin,
+                        telemetryEnabled = telemetryEnabled,
                     )
                 )
             }) {

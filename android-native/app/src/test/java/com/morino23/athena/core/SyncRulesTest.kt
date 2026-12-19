@@ -62,4 +62,17 @@ class SyncRulesTest {
         assertEquals("2026-12-15T02:40:00.000Z", SyncRules.formatServerDate(millis))
         assertNull(SyncRules.formatServerDate(null))
     }
+
+    @Test
+    fun `auto-sync prefers the most recently read side and breaks ties by page`() {
+        val local = SyncRules.SyncStamp(lastReadAt = 2000L, currentPage = 10)
+        val olderServer = SyncRules.SyncStamp(lastReadAt = 1000L, currentPage = 99)
+        val newerServer = SyncRules.SyncStamp(lastReadAt = 3000L, currentPage = 10)
+        assertTrue(SyncRules.localShouldPush(local, olderServer))
+        assertFalse(SyncRules.localShouldPush(local, newerServer))
+        assertTrue(SyncRules.localShouldPush(local, SyncRules.SyncStamp(2000L, 9)))
+        assertFalse(SyncRules.localShouldPush(local, SyncRules.SyncStamp(2000L, 11)))
+        assertTrue(SyncRules.localShouldPush(SyncRules.SyncStamp(null, 5), SyncRules.SyncStamp(null, 4)))
+        assertFalse(SyncRules.localShouldPush(SyncRules.SyncStamp(null, 5), SyncRules.SyncStamp(null, 5)))
+    }
 }
