@@ -371,6 +371,20 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
 
   const { playing, setPlaying, pageDone, bookDone, forward, rewindOne, stepForward, goToNextPage, goToPrevPage } = player;
 
+  // Leaving the tab/window pauses the flow instead of reading on unattended.
+  useEffect(() => {
+    const pause = () => setPlaying(false);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") pause();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", pause);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", pause);
+    };
+  }, [setPlaying]);
+
   // ---------- aviso de descanso (change teleprompter-descanso-lectura) ----------
   // Lectura sostenida en pantalla se degrada: atención en piloto automático,
   // más regresiones, fatiga ocular. Tras `descansoMin` minutos de LECTURA

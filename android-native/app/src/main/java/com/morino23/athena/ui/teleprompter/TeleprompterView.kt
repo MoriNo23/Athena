@@ -115,6 +115,7 @@ class TeleprompterView(context: Context) : View(context) {
     private var frameScheduled = false
     private var scrollY = 0f
     private var lastPercent = -1
+    private var pendingStartCursor = -1
     private var builtWidth = 0
 
     private val frameRunnable = Runnable {
@@ -148,11 +149,16 @@ class TeleprompterView(context: Context) : View(context) {
         invalidate()
     }
 
-    fun setContent(key: Any, blocks: List<TeleprompterTiming.TeleprompterBlock>) {
+    fun setContent(
+        key: Any,
+        blocks: List<TeleprompterTiming.TeleprompterBlock>,
+        startCursor: Int = 0,
+    ) {
         if (contentKey == key) return
         contentKey = key
         pendingBlocks = blocks
         cursor = 0
+        pendingStartCursor = startCursor.coerceAtLeast(0)
         finished = false
         nextActionAt = 0L
         scrollY = 0f
@@ -180,6 +186,8 @@ class TeleprompterView(context: Context) : View(context) {
             scheduleFrame()
         }
     }
+
+    fun currentCursor(): Int = cursor
 
     fun setWps(value: Float) {
         if (wps == value) return
@@ -375,6 +383,12 @@ class TeleprompterView(context: Context) : View(context) {
         headingEndByStart = headingEnds
         headingPxByStart = headingPx
         lastFrame = 0L
+        if (pendingStartCursor >= 0) {
+            cursor = pendingStartCursor.coerceIn(0, stream.steps.size)
+            pendingStartCursor = -1
+            lastLitEnd = layoutEndForCursor(cursor)
+            lastPercent = -1
+        }
         if (cursor > 0) scrollY = targetScrollFor(cursor)
         invalidate()
     }

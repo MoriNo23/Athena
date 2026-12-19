@@ -44,6 +44,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.morino23.athena.core.BlockKind
 import com.morino23.athena.core.TeleprompterTiming
 import com.morino23.athena.data.AppSettingsStore
+import com.morino23.athena.data.TeleprompterPositionStore
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.PdfOcrCache
@@ -78,6 +82,9 @@ fun PdfTeleprompterScreen(
     var renderer by remember(book.id) { mutableStateOf<PdfPageRenderer?>(null) }
     var openError by remember(book.id) { mutableStateOf<String?>(null) }
     val pageCount = book.totalPages.coerceAtLeast(1)
+    val positionStore = remember { TeleprompterPositionStore(context.applicationContext) }
+    val savedPosition = remember(book.id, initialPage) { positionStore.load(book.id) }
+    val initialCursor = if (savedPosition?.page == initialPage) savedPosition.cursor else 0
     var pageIdx by remember(book.id) { mutableStateOf(initialPage.coerceIn(1, pageCount)) }
     val pageBlocks = remember { mutableStateMapOf<Int, List<TeleprompterTiming.TeleprompterBlock>>() }
     var loading by remember { mutableStateOf(true) }
@@ -138,6 +145,28 @@ fun PdfTeleprompterScreen(
         onResume = { playing = true },
     )
 
+    val lifecycleOwner = context as? LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                playing = false
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
+
+    fun persistPosition() {
+        val view = viewRef.value ?: return
+        positionStore.save(book.id, pageIdx, view.currentCursor())
+    }
+    LaunchedEffect(pageIdx) {
+        while (true) {
+            delay(2000)
+            persistPosition()
+        }
+    }
+
     fun goTo(target: Int?) {
         if (target == null) return
         pageIdx = target
@@ -146,9 +175,15 @@ fun PdfTeleprompterScreen(
         loadError = null
     }
 
-    BackHandler { onClose(pageIdx) }
+    BackHandler {
+        persistPosition()
+        onClose(pageIdx)
+    }
     DisposableEffect(Unit) {
-        onDispose { viewRef.value?.release() }
+        onDispose {
+            persistPosition()
+            viewRef.value?.release()
+        }
     }
     val activeRenderer = renderer
     DisposableEffect(activeRenderer) {
@@ -265,7 +300,11 @@ fun PdfTeleprompterScreen(
                     view.setHeadingStyle(headingStyle)
                     view.setBackgroundFilter(backgroundFilter)
                     view.setBackground(if (background == "tema") null else backgroundBitmap)
-                    view.setContent(pageIdx, blocks)
+                    view.setContent(
+                        pageIdx,
+                        blocks,
+                        startCursor = if (pageIdx == initialPage) initialCursor else 0,
+                    )
                 view.onProgress = { pct -> if (pct != progress) progress = pct }
                 view.onUserPause = { playing = false }
                     view.onPageFinished = {
@@ -299,7 +338,10 @@ fun PdfTeleprompterScreen(
                         title = book.title,
                         pageLabel = t("tp.pageLabel", "page" to pageIdx, "pages" to pageCount) +
                             if (finished) t("tp.endOfBook") else "",
-                        onBack = { onClose(pageIdx) },
+                        onBack = {
+                            persistPosition()
+                            onClose(pageIdx)
+                        },
                     )
                 }
                 Spacer(Modifier.weight(1f))

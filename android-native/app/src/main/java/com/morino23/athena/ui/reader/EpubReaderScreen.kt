@@ -197,6 +197,7 @@ fun EpubReaderScreen(
     }
     if (teleprompterOpen && pages != null) {
         TeleprompterScreen(
+            bookId = book.id,
             title = book.title,
             pages = pages,
             initialPage = page,
