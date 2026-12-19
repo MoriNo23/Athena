@@ -8,7 +8,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,10 +29,10 @@ import java.net.URL
 
 enum class SyncUiStatus { Unconfigured, Checking, Connected, Syncing, Offline }
 
-/** Lightweight reachability probe for the configured desktop server. */
+/** Lightweight authenticated reachability probe for the configured desktop server. */
 suspend fun probeSyncServer(baseUrl: String, token: String): Boolean = withContext(Dispatchers.IO) {
     val normalized = SyncRules.normalizeBaseUrl(baseUrl) ?: return@withContext false
-    val conn = (URL("$normalized/api").openConnection() as HttpURLConnection).apply {
+    val conn = (URL("$normalized/api/books").openConnection() as HttpURLConnection).apply {
         connectTimeout = 3500
         readTimeout = 3500
         requestMethod = "GET"
@@ -46,9 +49,11 @@ suspend fun probeSyncServer(baseUrl: String, token: String): Boolean = withConte
 }
 
 /**
- * Icon-only LAN sync feedback: a spinning refresh while checking/syncing, a
- * primary tint when the desktop answers, an error tint when it does not, and
- * a muted icon when no address is configured. Tapping opens Copia de la casa.
+ * Icon-only LAN sync feedback with distinct glyphs so the state is readable
+ * without relying on colour alone: check-circle when connected, spinning
+ * refresh while checking/syncing, warning triangle when a configured server
+ * fails, and a muted add-circle when no server address is configured yet.
+ * Tapping opens Copia de la casa.
  */
 @Composable
 fun SyncFeedbackButton(
@@ -70,6 +75,12 @@ fun SyncFeedbackButton(
         SyncUiStatus.Unconfigured -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val spinning = status == SyncUiStatus.Checking || status == SyncUiStatus.Syncing
+    val icon = when (status) {
+        SyncUiStatus.Connected -> Icons.Filled.CheckCircle
+        SyncUiStatus.Checking, SyncUiStatus.Syncing -> Icons.Filled.Refresh
+        SyncUiStatus.Offline -> Icons.Filled.Warning
+        SyncUiStatus.Unconfigured -> Icons.Filled.AddCircle
+    }
     val transition = rememberInfiniteTransition(label = "sync-feedback")
     val angle by transition.animateFloat(
         initialValue = 0f,
@@ -79,7 +90,7 @@ fun SyncFeedbackButton(
     )
     IconButton(onClick = onClick, modifier = modifier.size(48.dp)) {
         Icon(
-            imageVector = Icons.Filled.Refresh,
+            imageVector = icon,
             contentDescription = label,
             tint = tint,
             modifier = Modifier.size(23.dp).rotate(if (spinning) angle else 0f),
