@@ -33,6 +33,7 @@ fun SyncDialog(
     onDismiss: () -> Unit,
     onPull: suspend (String, String) -> SyncReport,
     onPush: suspend (String, String) -> PushReport,
+    onRunningChange: (Boolean) -> Unit = {},
 ) {
     val t = LocalText.current
     var url by remember { mutableStateOf(initialUrl) }
@@ -45,6 +46,7 @@ fun SyncDialog(
     fun start(direction: SyncDirection) {
         error = null
         running = true
+        onRunningChange(true)
         scope.launch {
             val outcome = runCatching {
                 withContext(Dispatchers.IO) {
@@ -74,6 +76,7 @@ fun SyncDialog(
                 }
             }
             running = false
+            onRunningChange(false)
             outcome
                 .onSuccess { resultText = it }
                 .onFailure {

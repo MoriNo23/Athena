@@ -35,6 +35,8 @@ import com.morino23.athena.ui.settings.AppSettingsDialog
 import com.morino23.athena.ui.update.UpdateController
 import com.morino23.athena.ui.update.UpdatePromptDialog
 import com.morino23.athena.ui.sync.SyncDialog
+import com.morino23.athena.ui.sync.SyncUiStatus
+import com.morino23.athena.ui.sync.probeSyncServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,6 +66,11 @@ fun AthenaApp(
     var importing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var openBook by remember { mutableStateOf<Book?>(null) }
+    var syncStatus by remember {
+        mutableStateOf(
+            if (syncStore.baseUrl.isNullOrBlank()) SyncUiStatus.Unconfigured else SyncUiStatus.Checking
+        )
+    }
 
     var reminderTime by remember { mutableStateOf(reminderStore.reminderTime) }
     var promptDismissed by remember { mutableStateOf(reminderStore.promptDismissed) }
@@ -146,8 +153,28 @@ fun AthenaApp(
         }
     }
 
+    fun refreshSyncStatus() {
+        val baseUrl = syncStore.baseUrl.orEmpty()
+        if (baseUrl.isBlank()) {
+            syncStatus = SyncUiStatus.Unconfigured
+            return
+        }
+        scope.launch {
+            if (syncStatus != SyncUiStatus.Syncing) syncStatus = SyncUiStatus.Checking
+            val connected = runCatching {
+                probeSyncServer(baseUrl, syncStore.token.orEmpty())
+            }.getOrDefault(false)
+            if (syncStatus != SyncUiStatus.Syncing) {
+                syncStatus = if (connected) SyncUiStatus.Connected else SyncUiStatus.Offline
+            }
+        }
+    }
+
     LaunchedEffect(Unit) { refresh(showLoading = true) }
-    LaunchedEffect(resumeTick) { updates.checkOnForeground() }
+    LaunchedEffect(resumeTick) {
+        updates.checkOnForeground()
+        refreshSyncStatus()
+    }
     if (updates.promptVisible) {
         UpdatePromptDialog(updates)
     }
@@ -189,6 +216,7 @@ fun AthenaApp(
         LibraryScreen(
             books = books,
             sessions = sessions,
+            syncStatus = syncStatus,
             dailyGoal = dailyGoal,
             railSegments = railSegments,
             railTheme = railTheme,
@@ -257,6 +285,13 @@ fun AthenaApp(
                     syncStore.baseUrl = url.trim()
                     syncStore.token = token.trim()
                     ServerSync(appContext).push(url, token)
+                },
+                onRunningChange = { running ->
+                    if (running) {
+                        syncStatus = SyncUiStatus.Syncing
+                    } else {
+                        refreshSyncStatus()
+                    }
                 },
             )
         }

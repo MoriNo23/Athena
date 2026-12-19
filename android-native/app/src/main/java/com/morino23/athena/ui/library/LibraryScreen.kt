@@ -27,9 +27,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,6 +66,8 @@ import com.morino23.athena.data.SyncedSession
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.core.StatSession
 import com.morino23.athena.ui.brand.AthenaMark
+import com.morino23.athena.ui.sync.SyncFeedbackButton
+import com.morino23.athena.ui.sync.SyncUiStatus
 import com.morino23.athena.i18n.LocalText
 import com.morino23.athena.ui.theme.railColor
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +77,7 @@ import kotlinx.coroutines.withContext
 fun LibraryScreen(
     books: List<Book>,
     sessions: List<SyncedSession>,
+    syncStatus: SyncUiStatus,
     dailyGoal: Int,
     railSegments: Int,
     railTheme: String,
@@ -125,6 +134,7 @@ fun LibraryScreen(
                 item(key = "header") {
                     LibraryHeader(
                         count = books.size,
+                        syncStatus = syncStatus,
                         onAdd = { launcher.launch(arrayOf("*/*")) },
                         onSync = onSync,
                         onReminderSettings = onReminderSettings,
@@ -208,6 +218,7 @@ fun LibraryScreen(
 @Composable
 private fun LibraryHeader(
     count: Int,
+    syncStatus: SyncUiStatus,
     onAdd: () -> Unit,
     onSync: () -> Unit,
     onReminderSettings: () -> Unit,
@@ -234,8 +245,24 @@ private fun LibraryHeader(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            TextButton(onClick = onAdd) {
-                Text(t("library.addButton"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SyncFeedbackButton(status = syncStatus, onClick = onSync)
+                IconButton(onClick = onReminderSettings, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Filled.Notifications,
+                        contentDescription = t("library.reminderButton"),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(23.dp),
+                    )
+                }
+                IconButton(onClick = onAppSettings, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = t("library.settingsButton"),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(23.dp),
+                    )
+                }
             }
         }
         Text(
@@ -254,16 +281,22 @@ private fun LibraryHeader(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            TextButton(onClick = onReminderSettings) {
-                Text(t("library.reminderButton"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            }
-            TextButton(onClick = onAppSettings) {
-                Text(t("library.settingsButton"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            }
-            TextButton(onClick = onSync) {
-                Text(t("library.copyButton"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            }
+        Button(
+            onClick = onAdd,
+            shape = RoundedCornerShape(4.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(t("library.addButton"), fontWeight = FontWeight.SemiBold)
         }
     }
 }
