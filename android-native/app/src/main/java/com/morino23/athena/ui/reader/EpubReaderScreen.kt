@@ -28,11 +28,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,19 +47,26 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.morino23.athena.core.BlockKind
 import com.morino23.athena.core.EpubBlock
+import com.morino23.athena.core.ReadingActivityTracker
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.EpubDocument
+import com.morino23.athena.data.ReadingCelebrationStore
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.ReaderBodyStyle
 import com.morino23.athena.ui.theme.rememberReaderFontFamily
 import com.morino23.athena.ui.teleprompter.TeleprompterScreen
 import com.morino23.athena.i18n.LocalText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.collect
 import kotlin.math.roundToInt
 
@@ -89,6 +98,12 @@ fun EpubReaderScreen(
     var finishMessage by remember(book.id) { mutableStateOf<String?>(null) }
     val scrollState = rememberScrollState()
     val listState = rememberLazyListState()
+    val activityTracker = remember(book.id) { ReadingActivityTracker(book.currentPage.coerceAtLeast(1)) }
+    val celebrationStore = remember { ReadingCelebrationStore(context.applicationContext) }
+    val dailyGoal = remember { AppSettingsStore(context.applicationContext).dailyGoal }
+    var celebration by remember { mutableStateOf<DailyCelebration?>(null) }
+    val pageForTracker = rememberUpdatedState(page)
+    val lifecycleOwner = context as? LifecycleOwner
 
     LaunchedEffect(book.id) {
         runCatching { repository.loadEpub(book) }
@@ -102,6 +117,27 @@ fun EpubReaderScreen(
         if (document != null) {
             repository.saveProgress(book.id, page)
             if (!continuous) scrollState.scrollTo(0)
+        }
+    }
+    LaunchedEffect(book.id) {
+        while (true) {
+            delay(1000)
+            val visible = lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true
+            val delta = activityTracker.onTick(1000L, pageForTracker.value, visible)
+            if (delta != null) {
+                repository.recordReading(book.id, delta.pagesRead, delta.minutes)
+                checkDailyGoalCelebration(repository, celebrationStore, dailyGoal)?.let { celebration = it }
+            }
+        }
+    }
+    DisposableEffect(book.id) {
+        onDispose {
+            val delta = activityTracker.drain()
+            if (delta != null) {
+                runBlocking(Dispatchers.IO) {
+                    runCatching { repository.recordReading(book.id, delta.pagesRead, delta.minutes) }
+                }
+            }
         }
     }
 
@@ -202,6 +238,7 @@ fun EpubReaderScreen(
             pages = pages,
             initialPage = page,
             coverFile = repository.coverFile(book),
+            onPageCompleted = { pageNumber -> activityTracker.markPageCompleted(pageNumber) },
             onClose = { finalPage ->
                 page = finalPage.coerceIn(1, total)
                 teleprompterOpen = false
@@ -372,6 +409,7 @@ fun EpubReaderScreen(
             }
         }
     }
+    celebration?.let { DailyGoalCelebrationDialog(celebration = it, onDismiss = { celebration = null }) }
 }
 
 @Composable

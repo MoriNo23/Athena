@@ -268,6 +268,9 @@ parece caótico, aunque el código dentro esté ordenado.
   `lastReadAt` más reciente; ajustes y vocabulario siguen en Traer/Enviar).
   La telemetría de uso es opcional (desactivada por defecto), anónima y se
   guarda en el servidor propio; nunca envía libros, títulos ni texto.
+  Cada lector nativo registra sesiones diarias de lectura (páginas tras 15 s
+  visibles; páginas terminadas en teleprompter) para racha, meta diaria y
+  tiempo; al alcanzar la meta diaria muestra una celebración única del día.
 - Reglas puras portadas (paginación EPUB, timing del teleprompter, estadísticas,
   recordatorios, OCR de texto, sync, versiones de actualización) viven en
   `android-native/app/src/main/java/com/morino23/athena/core/` con tests JVM en

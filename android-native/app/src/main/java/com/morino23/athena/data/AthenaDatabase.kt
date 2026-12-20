@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.morino23.athena.core.ReadingStats
 
 /** Book row exposed to the UI. Paths are relative to app filesDir. */
 data class Book(
@@ -155,6 +156,46 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
             put("lastReadAt", now)
         }
         writableDatabase.update("Book", values, "id = ?", arrayOf(bookId))
+    }
+
+    /**
+     * Adds pages/minutes to a local daily reading row for this book. New native
+     * sessions use a `local-<book>-<day>` id so they survive sync like any other
+     * ReadingSession row and count toward streak, daily goal and reading time.
+     */
+    fun addReadingSession(bookId: String, pagesRead: Int, minutes: Int, now: Long) {
+        val pages = pagesRead.coerceAtLeast(0)
+        val mins = minutes.coerceAtLeast(0)
+        if (pages == 0 && mins == 0) return
+        val db = writableDatabase
+        val day = ReadingStats.dayKey(now)
+        val id = "local-$bookId-$day"
+        db.beginTransaction()
+        try {
+            val previous = db.rawQuery(
+                "SELECT pagesRead, minutes FROM ReadingSession WHERE id = ? LIMIT 1",
+                arrayOf(id),
+            ).use { c ->
+                if (c.moveToFirst()) c.getInt(0) to c.getInt(1) else null
+            }
+            val values = ContentValues().apply {
+                put("bookId", bookId)
+                put("pagesRead", (previous?.first ?: 0) + pages)
+                put("minutes", (previous?.second ?: 0) + mins)
+                put("date", now)
+            }
+            if (previous == null) {
+                values.put("id", id)
+                db.insertWithOnConflict("ReadingSession", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            } else {
+                db.update("ReadingSession", values, "id = ?", arrayOf(id))
+            }
+            val bookValues = ContentValues().apply { put("lastReadAt", now) }
+            db.update("Book", bookValues, "id = ?", arrayOf(bookId))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun updateAuthor(bookId: String, author: String) {

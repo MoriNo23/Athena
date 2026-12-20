@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,17 +35,23 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.AppSettingsStore
+import com.morino23.athena.data.ReadingCelebrationStore
 import com.morino23.athena.data.PdfPageRenderer
 import com.morino23.athena.data.PdfOcrCache
 import com.morino23.athena.data.PdfOcrExtractor
+import com.morino23.athena.core.ReadingActivityTracker
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.rememberReaderFontFamily
 import com.morino23.athena.ui.teleprompter.PdfTeleprompterScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.morino23.athena.i18n.LocalText
@@ -91,6 +98,12 @@ fun PdfReaderScreen(
     var teleprompterOpen by remember(book.id) { mutableStateOf(false) }
     var finishing by remember(book.id) { mutableStateOf(false) }
     var finishMessage by remember(book.id) { mutableStateOf<String?>(null) }
+    val activityTracker = remember(book.id) { ReadingActivityTracker(book.currentPage.coerceAtLeast(1)) }
+    val celebrationStore = remember { ReadingCelebrationStore(context.applicationContext) }
+    val dailyGoal = remember { AppSettingsStore(context.applicationContext).dailyGoal }
+    var celebration by remember { mutableStateOf<DailyCelebration?>(null) }
+    val pageForTracker = rememberUpdatedState(page)
+    val lifecycleOwner = context as? LifecycleOwner
 
     fun finishBook() {
         if (finishing || finished) return
@@ -150,6 +163,27 @@ fun PdfReaderScreen(
             scrollState.scrollTo(0)
         } else if (error == null) {
             error = t("reader.errorRenderPage")
+        }
+    }
+    LaunchedEffect(book.id) {
+        while (true) {
+            delay(1000)
+            val visible = lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true
+            val delta = activityTracker.onTick(1000L, pageForTracker.value, visible)
+            if (delta != null) {
+                repository.recordReading(book.id, delta.pagesRead, delta.minutes)
+                checkDailyGoalCelebration(repository, celebrationStore, dailyGoal)?.let { celebration = it }
+            }
+        }
+    }
+    DisposableEffect(book.id) {
+        onDispose {
+            val delta = activityTracker.drain()
+            if (delta != null) {
+                runBlocking(Dispatchers.IO) {
+                    runCatching { repository.recordReading(book.id, delta.pagesRead, delta.minutes) }
+                }
+            }
         }
     }
 
@@ -227,11 +261,13 @@ fun PdfReaderScreen(
             repository = repository,
             initialPage = page,
             coverFile = repository.coverFile(book),
+            onPageCompleted = { pageNumber -> activityTracker.markPageCompleted(pageNumber) },
             onClose = { finalPage ->
                 page = finalPage.coerceIn(1, pageCount)
                 teleprompterOpen = false
             },
         )
+        celebration?.let { DailyGoalCelebrationDialog(celebration = it, onDismiss = { celebration = null }) }
         return
     }
 
@@ -394,4 +430,5 @@ fun PdfReaderScreen(
             )
         }
     }
+    celebration?.let { DailyGoalCelebrationDialog(celebration = it, onDismiss = { celebration = null }) }
 }

@@ -22,6 +22,7 @@ import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.ReadingReminderStore
+import com.morino23.athena.data.ReadingCelebrationStore
 import com.morino23.athena.data.ServerSync
 import com.morino23.athena.data.SyncedSession
 import com.morino23.athena.data.SyncStore
@@ -30,8 +31,11 @@ import com.morino23.athena.i18n.LocalText
 import com.morino23.athena.i18n.NativeStrings
 import com.morino23.athena.notifications.ReadingNotifications
 import com.morino23.athena.ui.library.LibraryScreen
+import com.morino23.athena.ui.reader.DailyCelebration
+import com.morino23.athena.ui.reader.DailyGoalCelebrationDialog
 import com.morino23.athena.ui.reader.EpubReaderScreen
 import com.morino23.athena.ui.reader.PdfReaderScreen
+import com.morino23.athena.ui.reader.checkDailyGoalCelebration
 import com.morino23.athena.ui.reminders.ReminderSettingsDialog
 import com.morino23.athena.ui.reminders.ReminderSetupDialog
 import com.morino23.athena.ui.settings.AppSettingsDialog
@@ -64,6 +68,7 @@ fun AthenaApp(
     val scope = rememberCoroutineScope()
     val updates = remember { UpdateController(appContext, appSettingsStore, scope) }
     val syncMutex = remember { Mutex() }
+    val celebrationStore = remember { ReadingCelebrationStore(appContext) }
     var books by remember { mutableStateOf<List<Book>>(emptyList()) }
     var sessions by remember { mutableStateOf<List<SyncedSession>>(emptyList()) }
     var dailyGoal by remember { mutableStateOf(appSettingsStore.dailyGoal) }
@@ -80,6 +85,7 @@ fun AthenaApp(
     }
     var autoSyncRunning by remember { mutableStateOf(false) }
     var readerOpenedAt by remember { mutableStateOf(0L) }
+    var dailyCelebration by remember { mutableStateOf<DailyCelebration?>(null) }
     val lifecycleOwner = context as? LifecycleOwner
 
     var reminderTime by remember { mutableStateOf(reminderStore.reminderTime) }
@@ -190,7 +196,10 @@ fun AthenaApp(
             readerOpenedAt = 0
         }
         openBook = null
-        refresh()
+        scope.launch {
+            delay(150)
+            refresh()
+        }
     }
 
     fun runAutoSync() {
@@ -266,6 +275,10 @@ fun AthenaApp(
                 ReadingNotifications.sync(appContext, books)
             }
         }
+    }
+    LaunchedEffect(loading, sessions, dailyGoal, openBook) {
+        if (loading || openBook != null) return@LaunchedEffect
+        checkDailyGoalCelebration(repository, celebrationStore, dailyGoal)?.let { dailyCelebration = it }
     }
 
     LaunchedEffect(loading, openBook, reminderTime, promptDismissed) {
@@ -506,5 +519,8 @@ fun AthenaApp(
                 },
             )
         }
+    }
+    dailyCelebration?.let {
+        DailyGoalCelebrationDialog(celebration = it, onDismiss = { dailyCelebration = null })
     }
 }
