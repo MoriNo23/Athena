@@ -65,6 +65,7 @@ fun TeleprompterScreen(
     pages: List<EpubPage>,
     initialPage: Int,
     coverFile: File? = null,
+    onPageCompleted: (Int) -> Unit = {},
     onClose: (Int) -> Unit,
 ) {
     val t = LocalText.current
@@ -262,6 +263,7 @@ fun TeleprompterScreen(
                 view.onProgress = { pct -> if (pct != progress) progress = pct }
                 view.onUserPause = { playing = false }
                 view.onPageFinished = {
+                    onPageCompleted(pageIdx + 1)
                     val next = findPage(pageBlocks, pageIdx + 1, 1)
                     if (next != null && auto && !instant) {
                         pageIdx = next

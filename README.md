@@ -76,6 +76,8 @@ Reading becomes a film.
   with automatic progress sync every minute while connected. It checks GitHub releases every time it opens or returns to the
   foreground and offers the signed APK update inside the app; **About** shows
   the installed version, creator and project link.
+  Daily reading sessions feed the streak, daily page goal and reading-time
+  stats, and reaching the daily goal shows a one-time celebration card.
 - **Zero config** — the database is SQLite built into the runtime: it is
   created on first run. No `.env`, no migrations, no accounts and no telemetry
   by default. Optional opt-in usage telemetry stays on your own Athena server

@@ -62,6 +62,10 @@ class BookRepository(context: Context) {
         db.updateProgress(bookId, currentPage, System.currentTimeMillis())
     }
 
+    suspend fun recordReading(bookId: String, pagesRead: Int, minutes: Int) = withContext(Dispatchers.IO) {
+        db.addReadingSession(bookId, pagesRead, minutes, System.currentTimeMillis())
+    }
+
     suspend fun importBook(uri: Uri): Book = withContext(Dispatchers.IO) {
         val resolver = appContext.contentResolver
         val displayName = queryDisplayName(uri) ?: "libro"

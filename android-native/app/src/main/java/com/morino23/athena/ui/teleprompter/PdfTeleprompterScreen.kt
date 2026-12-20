@@ -71,6 +71,7 @@ fun PdfTeleprompterScreen(
     repository: BookRepository,
     initialPage: Int,
     coverFile: File? = null,
+    onPageCompleted: (Int) -> Unit = {},
     onClose: (Int) -> Unit,
 ) {
     val t = LocalText.current
@@ -326,6 +327,7 @@ fun PdfTeleprompterScreen(
                 view.onProgress = { pct -> if (pct != progress) progress = pct }
                 view.onUserPause = { playing = false }
                     view.onPageFinished = {
+                        onPageCompleted(pageIdx)
                         val next = if (pageIdx < pageCount) pageIdx + 1 else null
                         if (next != null && auto && !instant) {
                             pageIdx = next
