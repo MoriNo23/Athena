@@ -2,6 +2,7 @@ package com.morino23.athena.ui.teleprompter
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -136,6 +137,7 @@ fun PdfTeleprompterScreen(
     var progress by remember { mutableStateOf(0) }
     var finished by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
+    val (isLandscape, toggleOrientation) = rememberTeleprompterOrientation()
     val viewRef = remember { mutableStateOf<TeleprompterView?>(null) }
     val previousPage = remember(pageIdx, pageCount) { if (pageIdx > 1) pageIdx - 1 else null }
     val nextPage = remember(pageIdx, pageCount) { if (pageIdx < pageCount) pageIdx + 1 else null }
@@ -357,7 +359,7 @@ fun PdfTeleprompterScreen(
                     ReaderTopBar(
                         title = book.title,
                         pageLabel = t("tp.pageLabel", "page" to pageIdx, "pages" to pageCount) +
-                            if (finished) t("tp.endOfBook") else "",
+                            (TeleprompterTiming.endLabelKey(finished, nextPage == null)?.let { t(it) } ?: ""),
                         onBack = {
                             persistPosition()
                             onClose(pageIdx)
@@ -397,8 +399,15 @@ fun PdfTeleprompterScreen(
                                 Text(t("tp.previousPage"), color = if (previousPage != null) colors.ink else colors.mutedInk.copy(alpha = 0.4f))
                             }
                             Button(
-                                onClick = { playing = !playing },
-                                enabled = !finished && !loading && !blocks.isNullOrEmpty(),
+                                onClick = {
+                                    if (finished && nextPage != null) {
+                                        goTo(nextPage)
+                                        playing = true
+                                    } else {
+                                        playing = !playing
+                                    }
+                                },
+                                enabled = (!finished && !loading && !blocks.isNullOrEmpty()) || (finished && nextPage != null),
                                 shape = RoundedCornerShape(4.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary,
@@ -465,6 +474,25 @@ fun PdfTeleprompterScreen(
                                 settingsStore.teleprompterFontScale = fontScale
                             }) {
                                 Text("A+", color = colors.ink, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(onClick = {
+                                chromeVisible = false
+                                Toast.makeText(context, t("tp.uiHiddenHint"), Toast.LENGTH_SHORT).show()
+                            }) {
+                                Text(t("tp.hideUi"), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                            TextButton(onClick = toggleOrientation) {
+                                Text(
+                                    if (isLandscape) t("tp.vertical") else t("tp.horizontal"),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
                         }
                     }

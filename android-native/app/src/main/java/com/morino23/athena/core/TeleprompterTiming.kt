@@ -282,4 +282,15 @@ object TeleprompterTiming {
         if (card.trim().isNotEmpty()) cards += card.trim()
         return cards
     }
+
+    /**
+     * Suffix key for the teleprompter top bar after playback reaches the end of
+     * a page: only the actual last page of the book says "end of book"; any
+     * earlier page says "end of page". null while the page is still playing.
+     */
+    fun endLabelKey(finished: Boolean, atEndOfBook: Boolean): String? = when {
+        !finished -> null
+        atEndOfBook -> "tp.endOfBook"
+        else -> "tp.endOfPage"
+    }
 }
