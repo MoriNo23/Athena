@@ -14,10 +14,12 @@ export function useEpubBook(filePath: string | null) {
   const [book, setBook] = useState<EpubBook | null>(null);
   const [loading, setLoading] = useState(filePath != null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const bookRef = useRef<EpubBook | null>(null);
   /** Carga en curso: getPageBlocks la espera para no devolver una página vacía
       si el teleprompter se abre antes de que acabe el parseo. */
   const loadRef = useRef<Promise<void> | null>(null);
+  const retry = useCallback(() => setReloadKey((k) => k + 1), []);
 
   useEffect(() => {
     bookRef.current = book;
@@ -58,7 +60,7 @@ export function useEpubBook(filePath: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [filePath]);
+  }, [filePath, reloadKey]);
 
   /** Bloques de texto de la página p (1-based) para el teleprompter continuo.
       P2: las figuras del EPUB viajan como tarjetas de imagen (el extractor
@@ -81,5 +83,5 @@ export function useEpubBook(filePath: string | null) {
     return blocks;
   }, []);
 
-  return { book, pages: book?.pages ?? null, chapters: book?.chapters ?? [], loading, error, getPageBlocks };
+  return { book, pages: book?.pages ?? null, chapters: book?.chapters ?? [], loading, error, getPageBlocks, retry };
 }

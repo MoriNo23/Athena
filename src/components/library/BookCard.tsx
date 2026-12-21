@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { RailBar } from "@/components/rail/RailBar";
 import { TodayRing } from "@/components/library/TodayRing";
 import { dayKey, estimateFinishDate, groupSessionsByDay, isBookFinished, pickDailyRate, progressPct } from "@/core/reading";
+import { portadaUrlDe } from "@/core/cover";
 import { useI18n, formatDate } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
 import { BADGE_TIERS, RailTheme } from "@/core/types";
@@ -48,6 +49,7 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
   const eta = useMemo(() => (rate ? estimateFinishDate(book, rate.pages) : null), [book, rate]);
   const tierKey = BADGE_TIERS[book.badge?.tier ?? 1]?.key ?? "bronce";
   const tierLabel = t(`badge.${tierKey}`);
+  const coverSrc = book.coverUrl ?? portadaUrlDe(book);
 
   // Today's summary comes from sessions already in the payload (no extra fetch).
   const today = useMemo(
@@ -67,8 +69,8 @@ export function BookCard({ book, segments, theme, onOpen, onDelete, onEdit, onRe
           className="book-cover relative row-span-2 h-[108px] w-[72px] shrink-0 overflow-hidden bg-secondary sm:h-[138px] sm:w-[92px]"
           aria-hidden="true"
         >
-          {book.coverUrl ? (
-            <img src={book.coverUrl} alt={t("card.coverAlt", { title: book.title })} className="h-full w-full object-cover" />
+          {coverSrc ? (
+            <img src={coverSrc} alt={t("card.coverAlt", { title: book.title })} className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-secondary">
               <BookOpen className="h-7 w-7 text-muted-foreground" />

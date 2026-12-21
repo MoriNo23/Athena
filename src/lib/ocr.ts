@@ -4,10 +4,11 @@
  * OCR bajo demanda para páginas escaneadas (PDF de solo imágenes).
  *
  * Estrategia "peso cero hasta que hace falta":
- * - El motor (Tesseract.js) NO va en el bundle: se descarga una sola vez desde
- *   CDN la primera vez que el usuario pulsa «OCR».
- * - Los datos de idioma usan la variante tessdata_fast (~1-2 MB por idioma en
- *   vez de 10-15 MB) y Tesseract los cachea en IndexedDB del navegador.
+ * - El motor (Tesseract.js), sus cores y sus datos se sirven desde public/ocr
+ *   (autoalojados, versiones fijadas en package.json): el OCR no sale a
+ *   Internet ni depende de un CDN.
+ * - Los datos de idioma usan la variante best_int (~3/2 MB por idioma) y
+ *   Tesseract los cachea en IndexedDB del navegador.
  * - Los resultados por página se cachean en IndexedDB propia (`riel-ocr`),
  *   así cada página escaneada se reconoce una única vez por libro+idioma.
  */
@@ -38,11 +39,13 @@ export interface OcrPageResult {
   avgConf: number;
 }
 
-// ---------------------------------------------------------------- CDN
+// ------------------------------------------------------------ assets locales
 
-const TESSERACT_CDN = "https://cdn.jsdelivr.net/npm/tesseract.js@6/dist/tesseract.min.js";
-/** datos de idioma "fast": ~1-2 MB vs ~10-15 MB de la variante estándar */
-const TESSDATA_FAST = "https://tessdata.projectnaptha.com/4.0.0_fast";
+const TESSERACT_URL = "/ocr/tesseract.min.js";
+const TESSERACT_WORKER = "/ocr/worker.min.js";
+const TESSERACT_CORE = "/ocr/core";
+/** datos de idioma best_int (~3 MB eng / ~2 MB spa) servidos por la app */
+const TESSDATA = "/ocr/lang";
 
 interface TessWord {
   text: string;
@@ -80,6 +83,8 @@ interface TessNamespace {
     oem?: number,
     options?: {
       langPath?: string;
+      workerPath?: string;
+      corePath?: string;
       logger?: (m: TessLoggerMessage) => void;
       errorHandler?: (e: unknown) => void;
     }
@@ -98,7 +103,7 @@ function loadTesseract(): Promise<TessNamespace> {
       return;
     }
     const script = document.createElement("script");
-    script.src = TESSERACT_CDN;
+    script.src = TESSERACT_URL;
     script.async = true;
     const timer = window.setTimeout(() => {
       libPromise = null;
@@ -133,7 +138,9 @@ function getWorker(lang: OcrLang): Promise<TessWorker> {
   if (!p) {
     p = loadTesseract().then((T) =>
       T.createWorker(lang, 1, {
-        langPath: TESSDATA_FAST,
+        langPath: TESSDATA,
+        workerPath: TESSERACT_WORKER,
+        corePath: TESSERACT_CORE,
         logger: (m) => progressSink?.(m),
         errorHandler: (e) => console.warn("OCR worker:", e),
       })
@@ -160,22 +167,22 @@ export async function cancelOcr(lang: OcrLang): Promise<void> {
 
 // ---------------------------------------------------------------- Progreso
 
-/** mapa estado→[desde, hasta, etiqueta] para una barra suave 0..1 */
+/** mapa estado→[desde, hasta, clave i18n] para una barra suave 0..1 */
 const PHASE_MAP: Record<string, [number, number, string]> = {
-  "loading tesseract core": [0.05, 0.34, "Descargando motor OCR…"],
-  "initializing tesseract": [0.34, 0.38, "Iniciando motor…"],
-  "loading language traineddata": [0.38, 0.6, "Descargando idioma (solo la primera vez)…"],
-  "loading language traineddata (from cache)": [0.38, 0.6, "Cargando idioma…"],
-  "initializing tesseract api": [0.6, 0.66, "Preparando…"],
-  "recognizing text": [0.66, 1.0, "Reconociendo texto…"],
+  "loading tesseract core": [0.05, 0.34, "ocrphase.core"],
+  "initializing tesseract": [0.34, 0.38, "ocrphase.init"],
+  "loading language traineddata": [0.38, 0.6, "ocrphase.lang"],
+  "loading language traineddata (from cache)": [0.38, 0.6, "ocrphase.langCache"],
+  "initializing tesseract api": [0.6, 0.66, "ocrphase.prep"],
+  "recognizing text": [0.66, 1.0, "ocrphase.recognize"],
 };
 
-function mapProgress(m: TessLoggerMessage): { f: number; phase: string } | null {
+function mapProgress(m: TessLoggerMessage): { f: number; phaseKey: string } | null {
   const entry = PHASE_MAP[m.status];
   if (!entry) return null;
-  const [from, to, phase] = entry;
+  const [from, to, phaseKey] = entry;
   const f = from + (to - from) * Math.min(1, Math.max(0, m.progress));
-  return { f, phase };
+  return { f, phaseKey };
 }
 
 // ---------------------------------------------------------------- Caché IndexedDB
@@ -183,20 +190,59 @@ function mapProgress(m: TessLoggerMessage): { f: number; phase: string } | null 
 const DB_NAME = "riel-ocr";
 const STORE = "pages";
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 180; // 6 meses
+let dbPromise: Promise<IDBDatabase> | null = null;
+let lastPurgeAt = 0;
 
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("indexedDB"));
-  });
+  if (!dbPromise) {
+    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error ?? new Error("indexedDB"));
+    }).catch((e) => {
+      dbPromise = null;
+      throw e;
+    });
+  }
+  return dbPromise;
 }
 
 function cacheKey(sourceKey: string, pageNum: number, lang: OcrLang): string {
   return `${sourceKey}#${pageNum}#${lang}`;
+}
+
+async function deleteOcrEntry(key: string): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("indexedDB"));
+    });
+  } catch {
+    /* sin caché: no pasa nada */
+  }
+}
+
+async function purgeExpired(db: IDBDatabase): Promise<void> {
+  const now = Date.now();
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE, "readwrite");
+    const req = tx.objectStore(STORE).openCursor();
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return;
+      const value = cursor.value as { ts?: number } | undefined;
+      if (!value?.ts || now - value.ts > CACHE_TTL_MS) cursor.delete();
+      cursor.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
 }
 
 export async function getOcrCache(
@@ -206,12 +252,14 @@ export async function getOcrCache(
 ): Promise<OcrPageResult | null> {
   try {
     const db = await openDb();
+    const key = cacheKey(sourceKey, pageNum, lang);
     return await new Promise<OcrPageResult | null>((resolve, reject) => {
       const tx = db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).get(cacheKey(sourceKey, pageNum, lang));
+      const req = tx.objectStore(STORE).get(key);
       req.onsuccess = () => {
         const v = req.result as (OcrPageResult & { ts: number }) | undefined;
-        if (!v || Date.now() - v.ts > CACHE_TTL_MS) {
+        if (!v || !v.ts || Date.now() - v.ts > CACHE_TTL_MS) {
+          if (v) void deleteOcrEntry(key);
           resolve(null);
           return;
         }
@@ -232,6 +280,10 @@ export async function putOcrCache(
 ): Promise<void> {
   try {
     const db = await openDb();
+    if (Date.now() - lastPurgeAt > 24 * 60 * 60 * 1000) {
+      lastPurgeAt = Date.now();
+      await purgeExpired(db);
+    }
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
       tx.objectStore(STORE).put({ ...result, ts: Date.now() }, cacheKey(sourceKey, pageNum, lang));
@@ -341,7 +393,7 @@ export async function runOcrPage({
   const worker = await getWorker(lang);
   progressSink = (m) => {
     const mapped = mapProgress(m);
-    if (mapped) onProgress?.(mapped.f, mapped.phase);
+    if (mapped) onProgress?.(mapped.f, mapped.phaseKey);
   };
   try {
     const ret = await worker.recognize(canvas, {}, { text: true, blocks: true });

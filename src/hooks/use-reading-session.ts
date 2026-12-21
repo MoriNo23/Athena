@@ -5,25 +5,25 @@ import { computeStreakState, groupSessionsByDay, dayKey, shouldMarkPage } from "
 
 type Pending = { pages: number; seconds: number };
 
+/** Espera inicial y techo del reintento tras un fallo de guardado. */
+const RETRY_BASE_MS = 1_000;
+const RETRY_MAX_MS = 30_000;
+
 /**
- * Extrae lo pendiente y decide si vale la pena enviar; muta los refs
- * (páginas a cero, última página enviada alineada). currentPage solo se marca
- * como cambiado si difiere del último flush: así un cliente inactivo (u otro
- * tab abierto) nunca revierte el progreso guardado por otro lado.
+ * Instantánea de lo pendiente SIN descartarlo. El PATCH solo se da por
+ * guardado cuando el servidor confirma; hasta entonces páginas/minutos y la
+ * página sin confirmar siguen vivos para el siguiente intento. currentPage
+ * solo se marca como cambiado si difiere del último flush confirmado: así un
+ * cliente inactivo (u otro tab abierto) nunca revierte el progreso guardado
+ * por otro lado.
  */
-function takePending(
-  pending: Pending,
-  page: number,
-  lastFlushedPage: { current: number | null }
-): { pagesRead: number; minutes: number; pageChanged: boolean; nothingNew: boolean } {
-  const minutes = Math.floor(pending.seconds / 60);
-  const pagesRead = pending.pages;
-  pending.pages = 0;
-  pending.seconds -= minutes * 60;
-  const pageChanged = page !== lastFlushedPage.current;
-  const nothingNew = pagesRead === 0 && minutes === 0 && !pageChanged;
-  if (pageChanged) lastFlushedPage.current = page;
-  return { pagesRead, minutes, pageChanged, nothingNew };
+function snapshotPending(pending: Pending, page: number, lastFlushedPage: number) {
+  return {
+    pagesRead: pending.pages,
+    minutes: Math.floor(pending.seconds / 60),
+    page,
+    pageChanged: page !== lastFlushedPage,
+  };
 }
 
 /**
@@ -52,8 +52,18 @@ export function useReadingSession(opts: {
   // ---------- Guardado de progreso ----------
   const pending = useRef<Pending>({ pages: 0, seconds: 0 });
   const lastSavedPage = useRef(initialPage);
-  const lastFlushedPage = useRef<number | null>(null); // última página ENVIADA al servidor
+  // última página CONFIRMADA por el servidor: arranca en la inicial para no
+  // mandar un PATCH de ceros al montar/desmontar.
+  const lastFlushedPage = useRef(initialPage);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryDelayRef = useRef(RETRY_BASE_MS);
+  // Los flush se encadenan: nunca hay dos PATCH en vuelo ni llegan fuera de orden.
+  const flushChain = useRef<Promise<void>>(Promise.resolve());
+  // Instantánea del PATCH en vuelo: al salir solo se envía lo que no cubre.
+  const inFlight = useRef<{ pagesRead: number; minutes: number } | null>(null);
+  const flushRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const mountedRef = useRef(true);
   const sessionSecRef = useRef(0);
   // «Hoy del libro»: base inmutable leída al montar + contador monótono de la
   // sesión. El contador propio NO es pending.pages: pending se vacía con cada
@@ -103,47 +113,106 @@ export function useReadingSession(opts: {
     setPauseDialogOpen(true);
   }, []);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  /** Reintento diferido con backoff: solo mientras el lector siga montado. */
+  const scheduleRetry = useCallback(() => {
+    if (!mountedRef.current || retryTimer.current) return;
+    const delay = retryDelayRef.current;
+    retryDelayRef.current = Math.min(delay * 2, RETRY_MAX_MS);
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      if (mountedRef.current) void flushRef.current();
+    }, delay);
+  }, []);
+
+  /**
+   * Un PATCH por vez, en cola. Toma la instantánea de lo pendiente, la envía
+   * y solo la descarta si el servidor responde OK; si falla (HTTP o red) lo
+   * pendiente queda intacto para el próximo flush/reintento, sin duplicar
+   * conteos. currentPage solo viaja si cambió desde el último flush
+   * confirmado: así un cliente inactivo (u otro tab abierto) nunca revierte
+   * el progreso guardado por otro lado.
+   */
+  const runFlush = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const { pagesRead, minutes, page, pageChanged } = snapshotPending(
+      pending.current,
+      lastSavedPage.current,
+      lastFlushedPage.current
+    );
+    if (pagesRead === 0 && minutes === 0 && !pageChanged) return;
+
+    inFlight.current = { pagesRead, minutes };
+    try {
+      const res = await fetch(`/api/books/${bookId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(pageChanged ? { currentPage: page } : {}),
+          pagesRead,
+          minutes,
+        }),
+        keepalive: true,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      console.warn("No se pudo guardar el progreso", e);
+      inFlight.current = null;
+      scheduleRetry();
+      return;
+    }
+    inFlight.current = null;
+    // Éxito: se descuenta exactamente lo enviado (lo acumulado mientras tanto
+    // sigue pendiente para el próximo flush) y se confirma la página.
+    pending.current.pages = Math.max(0, pending.current.pages - pagesRead);
+    pending.current.seconds = Math.max(0, pending.current.seconds - minutes * 60);
+    lastFlushedPage.current = page;
+    retryDelayRef.current = RETRY_BASE_MS;
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
+  }, [bookId, scheduleRetry]);
+
   const flushSave = useCallback(
-    async (pageOverride?: number) => {
-      const page = pageOverride ?? lastSavedPage.current;
-      const { pagesRead, minutes, pageChanged, nothingNew } = takePending(
-        pending.current,
-        page,
-        lastFlushedPage
-      );
-      lastSavedPage.current = page;
-      if (nothingNew) return;
-      try {
-        await fetch(`/api/books/${bookId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            // currentPage solo se envía si cambió desde el último flush: así un
-            // cliente inactivo (u otro tab abierto) nunca revierte el progreso
-            // guardado por otro lado (p. ej. una sincronización manual).
-            ...(pageChanged ? { currentPage: page } : {}),
-            pagesRead,
-            minutes,
-          }),
-          keepalive: true,
-        });
-      } catch (e) {
-        console.warn("No se pudo guardar el progreso", e);
-      }
+    (pageOverride?: number) => {
+      if (pageOverride !== undefined) lastSavedPage.current = pageOverride;
+      const run = flushChain.current.then(() => runFlush());
+      flushChain.current = run.catch(() => undefined);
+      return run;
     },
-    [bookId]
+    [runFlush]
   );
+
+  useEffect(() => {
+    flushRef.current = () => flushSave();
+  }, [flushSave]);
 
   /** Cancela el guardado con debounce pendiente (p. ej. antes de un salto manual) */
   const cancelScheduledSave = useCallback(() => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
   }, []);
 
   /** Guardado con debounce tras girar página */
   const scheduleSave = useCallback(
     (page: number) => {
+      // La posición más reciente se recuerda ya, no cuando dispare el
+      // debounce: si el lector se desmonta antes, el flush de salida la conoce.
+      lastSavedPage.current = page;
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => flushSave(page), 700);
+      saveTimer.current = setTimeout(() => {
+        saveTimer.current = null;
+        void flushSave(page);
+      }, 700);
     },
     [flushSave]
   );
@@ -164,6 +233,63 @@ export function useReadingSession(opts: {
     },
     [flushSave]
   );
+
+  /**
+   * Guardado de salida con keepalive: no espera la cola ni el debounce. Si ya
+   * hay un PATCH en vuelo se excluye su instantánea para no duplicar conteos
+   * cuando confirme; solo viaja lo acumulado después.
+   */
+  const flushOnExit = useCallback(() => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
+    const snap = snapshotPending(
+      pending.current,
+      lastSavedPage.current,
+      lastFlushedPage.current
+    );
+    const inAir = inFlight.current;
+    const pagesRead = Math.max(0, snap.pagesRead - (inAir?.pagesRead ?? 0));
+    const minutes = Math.max(0, snap.minutes - (inAir?.minutes ?? 0));
+    if (pagesRead === 0 && minutes === 0 && !snap.pageChanged) return;
+    fetch(`/api/books/${bookId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(snap.pageChanged ? { currentPage: snap.page } : {}),
+        pagesRead,
+        minutes,
+      }),
+      keepalive: true,
+    }).catch(() => undefined);
+  }, [bookId]);
+
+  // Al ocultar/cerrar la pestaña se guarda ya (keepalive), sin esperar al
+  // debounce ni al volcado periódico.
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") void flushSave();
+    };
+    const onPageHide = () => {
+      void flushSave();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [flushSave]);
+
+  // Guardar al salir del lector
+  useEffect(() => {
+    return () => flushOnExit();
+  }, [flushOnExit]);
 
   /** Registro de un giro de página: mueve la posición y arma el diálogo de pausa.
       Girar NO cuenta páginas — eso lo decide markPageRead. */
@@ -246,23 +372,6 @@ export function useReadingSession(opts: {
     }, 1000);
     return () => clearInterval(id);
   }, [flushSave, markPageRead]);
-
-  // Guardar al salir del lector
-  useEffect(() => {
-    return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      // fire-and-forget al desmontar; currentPage solo si cambió (ver takePending)
-      const page = lastSavedPage.current;
-      const { pagesRead, minutes, nothingNew } = takePending(pending.current, page, lastFlushedPage);
-      if (nothingNew) return;
-      fetch(`/api/books/${bookId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pagesRead, minutes }),
-        keepalive: true,
-      }).catch(() => undefined);
-    };
-  }, [bookId]);
 
   return {
     sessionSeconds,

@@ -23,6 +23,9 @@ export function useBookExtras(opts: {
   const [extras, setExtras] = useState<BookExtras>(() => book.extras ?? {});
   const extrasRef = useRef<BookExtras>(extras);
   const bookRef = useRef(book);
+  const confirmedRef = useRef<BookExtras>(book.extras ?? {});
+  const seqRef = useRef(0);
+  const chainRef = useRef<Promise<void>>(Promise.resolve());
 
   // Recuerda si el usuario dejó el panel colapsado: se restaura tal cual en cualquier libro.
   // Sin regla guardada = cerrado: la primera lectura es texto puro hasta que pides el dock.
@@ -40,12 +43,12 @@ export function useBookExtras(opts: {
 
   const patchExtras = useCallback(
     (patch: Partial<BookExtras>) => {
-      const prev = extrasRef.current;
-      const merged = { ...prev, ...patch };
+      const merged = { ...extrasRef.current, ...patch };
       extrasRef.current = merged;
       setExtras(merged);
       onBookChange?.({ ...bookRef.current, extras: merged });
-      void (async () => {
+      const id = ++seqRef.current;
+      chainRef.current = chainRef.current.then(async () => {
         try {
           const res = await fetch(`/api/books/${book.id}`, {
             method: "PATCH",
@@ -53,21 +56,23 @@ export function useBookExtras(opts: {
             body: JSON.stringify({ extras: merged }),
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          confirmedRef.current = merged;
         } catch {
+          // Si ya hay un parche más nuevo en cola, ese enviará el estado
+          // completo y decidirá; no pintamos un error que ya no aplica.
+          if (id !== seqRef.current) return;
           // Sin guardado NO fingimos que guardó: aviso + rollback optimista
-          // (solo si nadie parcheó después; si no, pisaríamos un parche más nuevo).
           toast({
             title: t("extras.saveErrorTitle"),
             description: t("extras.saveErrorBody"),
             variant: "destructive",
           });
-          if (extrasRef.current === merged) {
-            extrasRef.current = prev;
-            setExtras(prev);
-            onBookChange?.({ ...bookRef.current, extras: prev });
-          }
+          const confirmed = confirmedRef.current;
+          extrasRef.current = confirmed;
+          setExtras(confirmed);
+          onBookChange?.({ ...bookRef.current, extras: confirmed });
         }
-      })();
+      });
     },
     [book.id, onBookChange, toast, t]
   );

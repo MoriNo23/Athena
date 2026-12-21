@@ -91,6 +91,7 @@ export function useMilestoneCelebration(opts: {
   const { toast } = useToast();
   const { t } = useI18n();
   const maxHitRef = useRef(0);
+  const finishedRef = useRef(false);
 
   // Inicializar hito máximo alcanzado (no celebrar hitos ya pasados)
   useEffect(() => {
@@ -107,8 +108,13 @@ export function useMilestoneCelebration(opts: {
         maxHitRef.current = passedNow;
         return;
       }
-      // última página navegando de verdad = lectura completada (insignia)
-      if (page >= numPages) onFinish();
+      // última página navegando de verdad = lectura completada (insignia).
+      // Una sola vez por apertura: en vista continua el scroll puede volver a
+      // informar la última página varias veces.
+      if (page >= numPages && !finishedRef.current) {
+        finishedRef.current = true;
+        onFinish();
+      }
       if (passedNow > maxHitRef.current) {
         maxHitRef.current = passedNow;
         if (celebrate) {
@@ -116,7 +122,7 @@ export function useMilestoneCelebration(opts: {
             finished: page >= numPages,
             page,
             numPages,
-            segments,
+            segments: bounds.length,
             passedNow,
             bookTitle,
             toast,

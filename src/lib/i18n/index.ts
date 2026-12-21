@@ -58,7 +58,8 @@ export function useI18n() {
   // <html lang> sincronizado con la elección (lectores de pantalla incluidos)
   useEffect(() => {
     document.documentElement.lang = lang;
-  }, [lang]);
+    document.title = t("app.title");
+  }, [lang, t]);
 
   return { lang, setLang, t };
 }

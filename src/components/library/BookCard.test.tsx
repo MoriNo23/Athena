@@ -154,3 +154,14 @@ test("la insignia de autor faltante abre la búsqueda de autor", () => {
   fireEvent.click(badge);
   expect(asked).toBe(1);
 });
+
+test("portada: con solo coverPath en /uploads se sirve por la ruta de la app", () => {
+  render(
+    <BookCard
+      {...propsBase}
+      book={libro({ coverPath: "/uploads/libro-1-cover.jpg" })}
+    />
+  );
+  const img = screen.getByAltText("Portada de La casa de la sabiduría");
+  expect(img.getAttribute("src")).toBe("/api/books/libro-1/cover");
+});

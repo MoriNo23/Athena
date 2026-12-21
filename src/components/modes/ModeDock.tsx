@@ -146,7 +146,11 @@ export function ModeDock({
         </div>
       ) : (
         <TooltipProvider delayDuration={300}>
-          <Tabs defaultValue={defaultTab} className="flex min-h-0 flex-1 flex-col gap-0">
+          <Tabs
+            key={activeKeys.join(",")}
+            defaultValue={defaultTab}
+            className="flex min-h-0 flex-1 flex-col gap-0"
+          >
             <div className="border-b border-border/60 px-2 pt-2">
               <TabsList className="tap-44 h-11 w-full justify-start overflow-x-auto rounded-none bg-transparent p-0 sm:h-8">
                 {activeKeys.map((key) => {

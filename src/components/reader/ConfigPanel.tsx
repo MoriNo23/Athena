@@ -111,8 +111,15 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
     if (open) logTelemetry("settings_open", { source: book ? "reader" : "library" });
   }, [open, book]);
   useEffect(() => {
-    if (!capturing) return;
+    if (!open) {
+      setCapturing(false);
+      setKeyHint(null);
+    }
+  }, [open]);
+  useEffect(() => {
+    if (!capturing || !open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // combinaciones: no se tocan
       e.preventDefault();
       e.stopPropagation();
       if (e.key === "Escape") {
@@ -120,7 +127,6 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
         setKeyHint(null);
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return; // combinaciones: se ignora
       if (RESERVED_HOTKEYS.has(e.key.toLowerCase())) {
         setKeyHint(t("config.keyReserved", { key: formatKey(e.key, t) }));
         return;
@@ -131,7 +137,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [capturing, setImmersion, t]);
+  }, [open, capturing, setImmersion, t]);
 
   /** La meta diaria se confirma en Enter/blur, no por tecla: teclear «20» no pasa por «2» (F19) */
   const commitGoal = () => {
@@ -239,6 +245,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
                     <button
                       key={p.value}
                       onClick={() => setRail({ position: p.value })}
+                      aria-pressed={rail.position === p.value}
                       className={`rounded-md border px-2 py-1.5 text-xs transition-colors ${
                         rail.position === p.value
                           ? "border-primary bg-primary/15 text-primary-on-tint font-medium"
@@ -280,6 +287,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
                       title={t(`theme.${th}`)}
                       onClick={() => setRail({ theme: th })}
                       aria-label={t("config.colorAria", { label: t(`theme.${th}`) })}
+                      aria-pressed={rail.theme === th}
                       className={`tap-44 relative h-8 w-8 rounded-full ring-2 transition-all ${
                         rail.theme === th ? "ring-primary scale-110" : "ring-transparent hover:scale-105"
                       }`}
@@ -346,6 +354,7 @@ export function ConfigPanel({ open, onOpenChange, book, onPatchBook, onOpenTelep
                     <button
                       key={p.value}
                       onClick={() => setPreset(p.value)}
+                      aria-pressed={filters.preset === p.value}
                       className={`min-h-11 rounded-full border px-3 py-1.5 text-xs transition-colors sm:min-h-0 ${
                         filters.preset === p.value
                           ? "border-primary bg-primary/15 text-primary-on-tint font-medium"

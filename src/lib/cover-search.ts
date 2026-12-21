@@ -104,11 +104,28 @@ export async function searchCover(title: string, author: string): Promise<CoverH
   }
 }
 
+/** Libro actualizado que devuelve el servidor al guardar la portada */
+export interface UploadedCoverBook {
+  id?: string;
+  title?: string;
+  author?: string | null;
+  coverPath: string | null;
+}
+
+export interface CoverUploadResult {
+  ok: boolean;
+  /** libro persistido que devuelve el servidor (nunca el borrador del diálogo) */
+  book?: UploadedCoverBook;
+  /** ruta persistida real de la portada (/uploads/... o data: en la app APK) */
+  coverPath?: string;
+  error?: string;
+}
+
 /** Sube una portada (blob o URL) al servidor y devuelve el libro actualizado */
 export async function uploadCover(
   bookId: string,
   hit: Pick<CoverHit, "blob" | "url">
-): Promise<{ ok: boolean; coverPath?: string; error?: string }> {
+): Promise<CoverUploadResult> {
   try {
     let res: Response;
     if (hit.blob) {
@@ -123,9 +140,19 @@ export async function uploadCover(
         body: JSON.stringify({ url: hit.url }),
       });
     }
-    const data = await res.json();
-    if (!res.ok) return { ok: false, error: data.error ?? "Error al guardar la portada" };
-    return { ok: true, coverPath: data.book?.coverPath };
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      book?: UploadedCoverBook;
+      error?: string;
+    };
+    if (!res.ok || data.ok === false) {
+      return { ok: false, error: data.error ?? "Error al guardar la portada" };
+    }
+    const coverPath = data.book?.coverPath;
+    if (!coverPath) {
+      return { ok: false, error: "El servidor no devolvió la portada guardada" };
+    }
+    return { ok: true, book: data.book, coverPath };
   } catch {
     return { ok: false, error: "Sin conexión con el servidor" };
   }

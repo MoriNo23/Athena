@@ -104,6 +104,7 @@ export function useImmersiveWake(opts: {
     const touchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
         gesto = null;
+        pointerOnChromeRef.current = false;
         return;
       }
       const t0 = e.touches[0];
@@ -122,10 +123,19 @@ export function useImmersiveWake(opts: {
         }
       }
       gesto = null;
+      // En táctil no hay "puntero descansando": soltar el dedo sobre el chrome
+      // no puede bloquear para siempre el autoocultado.
+      pointerOnChromeRef.current = false;
+      arm();
+    };
+    const touchCancel = () => {
+      gesto = null;
+      pointerOnChromeRef.current = false;
       arm();
     };
     window.addEventListener("touchstart", touchStart, { passive: true });
     window.addEventListener("touchend", touchEnd, { passive: true });
+    window.addEventListener("touchcancel", touchCancel, { passive: true });
     window.addEventListener("keydown", keepAsleepKeys);
     window.addEventListener("wheel", keepAsleepWheel, { passive: true });
     arm();
@@ -135,6 +145,7 @@ export function useImmersiveWake(opts: {
       window.removeEventListener("mousemove", wake);
       window.removeEventListener("touchstart", touchStart);
       window.removeEventListener("touchend", touchEnd);
+      window.removeEventListener("touchcancel", touchCancel);
       window.removeEventListener("keydown", keepAsleepKeys);
       window.removeEventListener("wheel", keepAsleepWheel);
     };

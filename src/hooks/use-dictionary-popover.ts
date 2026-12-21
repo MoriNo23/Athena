@@ -93,10 +93,10 @@ export function useDictionaryPopover(opts: {
   const saved =
     !!data && vocabulary.some((v) => v.word.toLowerCase() === wordLower && v.lang === data.lang);
 
-  const save = useCallback(() => {
+  const save = useCallback(async () => {
     if (!data || saved) return;
     const first = data.entries[0]?.defs[0]?.d ?? "";
-    addVocab({
+    const ok = await addVocab({
       id: `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       word: data.word,
       lang: data.lang,
@@ -106,6 +106,14 @@ export function useDictionaryPopover(opts: {
       page,
       createdAt: new Date().toISOString(),
     });
+    if (!ok) {
+      toast({
+        title: t("extras.saveErrorTitle"),
+        description: t("extras.saveErrorBody"),
+        variant: "destructive",
+      });
+      return;
+    }
     toast({
       title: t("dict.savedToast", { word: data.word }),
       description: t("dict.savedToastBody"),

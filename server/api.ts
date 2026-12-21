@@ -5,7 +5,7 @@
  * `{ ok, data?, error? }` que el motor offline del APK espeja
  * (public/athena-offline.js). Si tocas una ruta, toca su espejo y sus tests.
  */
-import { Router, type Request, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { createReadStream } from "node:fs";
 import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
@@ -13,6 +13,12 @@ import path from "node:path";
 import multer from "multer";
 import { db } from "@/lib/db";
 import { archivoUrlDe, tierForReadings } from "@/core/types";
+import {
+  MAX_COVER_BYTES,
+  coverMimeForPath,
+  detectCoverImage,
+  portadaUrlDe,
+} from "@/core/cover";
 import { sweepExpiredUndo, moveToTrash, saveSnapshot, readSnapshot, restoreFiles, discardUndo, UNDO_TTL_MS, RESET_ALL_UNDO_ID } from "@/core/undo-store";
 import { raizUploads } from "@/core/data-home";
 import { COOKIE_SESION, cookieDe, contraseñaEfectiva, igualEnTiempoConstante } from "@/core/access";
@@ -25,8 +31,14 @@ import {
 } from "@/core/sync";
 import type { DictEntry, DictionaryResult } from "@/core/types";
 import { SUBIDA, leerForm } from "./form";
+import { descargarPortadaRemota } from "./cover";
 
 const subida = multer({ storage: multer.memoryStorage(), limits: SUBIDA.limits });
+/** multipart de portada: un solo `file` con tope propio (no el de 256 MB de los libros) */
+const subidaPortada = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_COVER_BYTES, files: 1 },
+});
 
 const UPLOAD_DIR = raizUploads(); // <casa>/uploads con ATHENA_HOME (data-home.ts)
 export const api = Router();
@@ -266,7 +278,7 @@ api.get("/books", async (req, res) => {
         ...b,
         sessions: porLibro.get(b.id) ?? [],
         archivoUrl: archivoUrlDe(b),
-        coverUrl: b.coverPath && b.coverPath.startsWith("/uploads/") ? `/api/books/${b.id}/cover` : b.coverPath,
+        coverUrl: portadaUrlDe(b),
       })),
     });
   } catch (e) {
@@ -752,6 +764,23 @@ async function servirFichero(req: Request, res: Response, ruta: string, tipo: st
   createReadStream(ruta).pipe(res);
 }
 
+const MENSAJE_PORTADA_GRANDE = `La portada pasa de ${MAX_COVER_BYTES / (1024 * 1024)} MB`;
+
+/** Lee el multipart `file` de la portada y convierte los errores de multer al contrato de la casa */
+function aceptarArchivoDePortada(req: Request, res: Response, next: NextFunction) {
+  subidaPortada.single("file")(req, res, (err: unknown) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
+      res.status(413).json({ error: MENSAJE_PORTADA_GRANDE });
+      return;
+    }
+    res.status(400).json({ error: "No se pudo leer la imagen de la portada" });
+  });
+}
+
 api.options("/books/:id/cover", preflight);
 
 api.get("/books/:id/cover", async (req, res) => {
@@ -769,10 +798,74 @@ api.get("/books/:id/cover", async (req, res) => {
       res.status(404).json({ error: "La portada no está" });
       return;
     }
-    await servirFichero(req, res, ruta, "image/png");
+    await servirFichero(req, res, ruta, coverMimeForPath(ruta));
   } catch (e) {
     console.error("GET /api/books/[id]/cover", e);
     res.status(500).json({ error: "No se pudo servir la portada" });
+  }
+});
+
+api.post("/books/:id/cover", aceptarArchivoDePortada, async (req, res) => {
+  try {
+    const id = idDe(req);
+    const book = await db.book.findUnique({ where: { id } });
+    if (!book) {
+      res.status(404).json({ error: "Libro no encontrado" });
+      return;
+    }
+
+    const file = req.file;
+    const body = (req.body ?? {}) as { url?: unknown };
+    let bytes: Buffer;
+    if (file) {
+      if (file.size > MAX_COVER_BYTES) {
+        res.status(413).json({ error: MENSAJE_PORTADA_GRANDE });
+        return;
+      }
+      bytes = file.buffer;
+    } else if (typeof body.url === "string" && body.url.trim() !== "") {
+      const descarga = await descargarPortadaRemota(body.url.trim());
+      if (!descarga.ok) {
+        res.status(descarga.status).json({ error: descarga.error });
+        return;
+      }
+      bytes = descarga.bytes;
+    } else {
+      res.status(400).json({ error: "Falta la imagen de la portada o su URL" });
+      return;
+    }
+
+    if (bytes.length > MAX_COVER_BYTES) {
+      res.status(413).json({ error: MENSAJE_PORTADA_GRANDE });
+      return;
+    }
+    const formato = detectCoverImage(bytes);
+    if (!formato) {
+      res.status(415).json({ error: "La portada debe ser una imagen PNG, JPG o WebP" });
+      return;
+    }
+
+    await mkdir(UPLOAD_DIR, { recursive: true });
+    const nombre = `${id}-cover.${formato.ext}`;
+    await writeFile(path.join(UPLOAD_DIR, nombre), bytes);
+
+    const updated = await db.book.update({
+      where: { id },
+      data: { coverPath: `/uploads/${nombre}` },
+    });
+
+    // si la portada anterior tenía otra extensión, su fichero queda huérfano
+    if (book.coverPath && book.coverPath.startsWith("/uploads/")) {
+      const anterior = path.basename(book.coverPath);
+      if (anterior !== nombre) {
+        await unlink(path.join(UPLOAD_DIR, anterior)).catch(() => {});
+      }
+    }
+
+    res.set(cabecerasSync(origenDe(req))).json({ ok: true, book: updated });
+  } catch (e) {
+    console.error("POST /api/books/[id]/cover", e);
+    res.status(500).json({ error: "No se pudo guardar la portada" });
   }
 });
 
@@ -1298,6 +1391,7 @@ api.get("/settings", async (req, res) => {
       biblioteca: cfg.biblioteca,
       _doc: Object.keys(cfg._doc).length > 0 ? cfg._doc : docPorDefecto(),
       created: cfg.created,
+      corrupt: cfg.corrupt,
     });
   } catch (e) {
     console.error("GET /api/settings", e);

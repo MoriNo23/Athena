@@ -642,9 +642,9 @@ export function LibraryView({ onOpen }: LibraryViewProps) {
         onSaved={(saved) =>
           updateBook({
             id: saved.id,
-            title: saved.title,
-            author: saved.author,
-            coverPath: saved.coverPath,
+            ...(saved.title !== undefined ? { title: saved.title } : {}),
+            ...(saved.author !== undefined ? { author: saved.author } : {}),
+            ...(saved.coverPath !== undefined ? { coverPath: saved.coverPath } : {}),
             ...(saved.dailyGoal !== undefined ? { dailyGoal: saved.dailyGoal } : {}),
             ...(saved.extras ? { extras: saved.extras } : {}),
           })

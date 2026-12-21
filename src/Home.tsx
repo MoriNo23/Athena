@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { LibraryView } from "@/components/library/LibraryView";
 import { ReaderView } from "@/components/reader/ReaderView";
 import { hidratarAjustes } from "@/lib/settings";
@@ -21,19 +21,25 @@ export function Home() {
    * parches de vuelta (hitos, meta, insignia) llegan sin la relación `sessions`
    * (respuestas de PATCH sin include): se preserva la que trajo el libro.
    */
-  const mergeBook = (b: BookDTO) =>
-    setActiveBook((prev) => ({
-      ...prev,
-      ...b,
-      sessions: ("sessions" in b ? b.sessions : undefined) ?? prev?.sessions ?? [],
-    }) as BookWithSessions);
+  const mergeBook = useCallback((b: BookDTO) => {
+    setActiveBook((prev) => {
+      // Un PATCH que responde después de cerrar el lector no puede reabrirlo.
+      if (!prev || prev.id !== b.id) return prev;
+      return {
+        ...prev,
+        ...b,
+        sessions: ("sessions" in b ? b.sessions : undefined) ?? prev.sessions ?? [],
+      } as BookWithSessions;
+    });
+  }, []);
+  const closeBook = useCallback(() => setActiveBook(null), []);
 
   return (
     <main className="min-h-screen">
       {activeBook ? (
         <ReaderView
           book={activeBook}
-          onBack={() => setActiveBook(null)}
+          onBack={closeBook}
           onBookChange={mergeBook}
         />
       ) : (

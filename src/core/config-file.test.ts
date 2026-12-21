@@ -185,6 +185,7 @@ test("round-trip: sin fichero escribe defaults con _doc y avisa created", async 
   expect(existsSync("db/config.json")).toBe(false);
   const leido = await leerAjustes();
   expect(leido.created).toBe(true);
+  expect(leido.corrupt).toBe(false);
   expect(leido.settings).toEqual(DEFAULTS);
   expect(leido._doc._doc).toContain("Explicaciones de cada bloque");
   // JSON legible: 2 espacios y salto final
@@ -199,6 +200,7 @@ test("round-trip: escribir y leer conserva valores, carpeta y _doc", async () =>
   await escribirAjustes(settings, { carpeta: "/home/bib" }, { lang: "explicación mía" });
   const leido = await leerAjustes();
   expect(leido.created).toBe(false);
+  expect(leido.corrupt).toBe(false);
   expect(leido.settings.rail.segments).toBe(7);
   expect(leido.biblioteca.carpeta).toBe("/home/bib");
   expect(leido._doc).toEqual({ lang: "explicación mía" });
@@ -221,7 +223,8 @@ test("round-trip: las claves raras de la raíz sobreviven a la reescritura", asy
 test("round-trip: config roto se respalda como .roto-* y arranca defaults", async () => {
   writeFileSync("db/config.json", "{roto");
   const leido = await leerAjustes();
-  expect(leido.created).toBe(true);
+  expect(leido.created).toBe(false);
+  expect(leido.corrupt).toBe(true);
   expect(leido.settings).toEqual(DEFAULTS);
   const roto = readdirSync("db").filter((f) => f.startsWith("config.json.roto-"));
   expect(roto.length).toBe(1);
@@ -230,7 +233,8 @@ test("round-trip: config roto se respalda como .roto-* y arranca defaults", asyn
 test("round-trip: fichero mayor que el límite (256 KB) se trata como roto", async () => {
   writeFileSync("db/config.json", JSON.stringify({ lang: "es", relleno: "x".repeat(257 * 1024) }));
   const leido = await leerAjustes();
-  expect(leido.created).toBe(true);
+  expect(leido.created).toBe(false);
+  expect(leido.corrupt).toBe(true);
   const roto = readdirSync("db").filter((f) => f.startsWith("config.json.roto-"));
   expect(roto.length).toBe(1);
 });

@@ -37,9 +37,9 @@ interface EditBookDialogProps {
   /** devuelve el libro actualizado (ficha y/o portada) para refrescar la biblioteca */
   onSaved: (book: {
     id: string;
-    title: string;
-    author: string | null;
-    coverPath: string | null;
+    title?: string;
+    author?: string | null;
+    coverPath?: string | null;
     dailyGoal?: number | null;
     extras?: BookExtras;
   }) => void;
@@ -279,7 +279,6 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
         id: book.id,
         title: data.book.title as string,
         author: (data.book.author ?? null) as string | null,
-        coverPath: cover,
         dailyGoal: (data.book.dailyGoal ?? null) as number | null,
         ...(extrasGuardado ? { extras } : {}),
       });
@@ -293,10 +292,10 @@ export function EditBookDialog({ book, defaultGoal, open, onOpenChange, onSaved 
         await runCoverSearch(false);
       }
       onOpenChange(false);
-    } catch (e) {
+    } catch {
       toast({
         title: t("edit.saveError"),
-        description: e instanceof Error ? e.message : t("edit.tryAgain"),
+        description: t("edit.tryAgain"),
         variant: "destructive",
       });
     } finally {

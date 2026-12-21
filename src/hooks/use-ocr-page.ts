@@ -72,7 +72,7 @@ export function useOcrPage(opts: {
       setOcr({ ...tag, status: "working", result: null, error: null, progress: 0, phase: t("ocrphase.preparing") });
       const setTick = (f: number, phase: string) => {
         if (run === ocrRunRef.current) {
-          setOcr({ ...tag, status: "working", result: null, error: null, progress: f, phase });
+          setOcr({ ...tag, status: "working", result: null, error: null, progress: f, phase: t(phase) });
         }
       };
       try {
@@ -101,7 +101,7 @@ export function useOcrPage(opts: {
         if (run === ocrRunRef.current) ocrWorkingRef.current = false;
       }
     },
-    [doc, ocrLang, filePath, pageNum]
+    [doc, ocrLang, filePath, pageNum, t]
   );
 
   const switchOcrLang = useCallback(
