@@ -1,6 +1,7 @@
 package com.morino23.athena.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,6 +49,14 @@ class ReadingReminderPlannerTest {
         assertEquals("13:00", ReadingReminderPlanner.followUpTimeFor(null))
         assertEquals("13:00", ReadingReminderPlanner.followUpTimeFor("20:00"))
         assertEquals("11:00", ReadingReminderPlanner.followUpTimeFor("13:00"))
+    }
+
+    @Test
+    fun `reminders are only active with a valid saved time`() {
+        assertTrue(ReadingReminderPlanner.remindersEnabled("20:00"))
+        assertFalse(ReadingReminderPlanner.remindersEnabled(null))
+        assertFalse(ReadingReminderPlanner.remindersEnabled(""))
+        assertFalse(ReadingReminderPlanner.remindersEnabled("25:00"))
     }
 
     @Test

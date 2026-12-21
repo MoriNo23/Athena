@@ -2,7 +2,6 @@ package com.morino23.athena.data
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.morino23.athena.core.ReadingStats
@@ -54,8 +53,18 @@ class BookRepository(context: Context) {
         EpubParser.parse(fileFor(book))
     }
 
-    suspend fun openPdf(book: Book): PdfPageRenderer = withContext(Dispatchers.IO) {
-        PdfPageRenderer.open(fileFor(book))
+    suspend fun openPdf(book: Book): PdfPageRenderer {
+        var opened: PdfPageRenderer? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                PdfPageRenderer.open(fileFor(book)).also { opened = it }
+            }
+        } catch (error: Throwable) {
+            // withContext rethrows cancellation after the block finishes; make
+            // sure a just-opened renderer is closed instead of leaked.
+            opened?.close()
+            throw error
+        }
     }
 
     suspend fun saveProgress(bookId: String, currentPage: Int) = withContext(Dispatchers.IO) {
@@ -130,7 +139,7 @@ class BookRepository(context: Context) {
 
     private fun saveCover(id: String, bytes: ByteArray?): File? {
         if (bytes == null || bytes.isEmpty()) return null
-        val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return null
+        val bitmap = ImageDecode.decodeBytes(bytes, maxWidth = 640, maxHeight = 960) ?: return null
         return saveCoverBitmap(id, bitmap).also { bitmap.recycle() }
     }
 

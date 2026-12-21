@@ -30,10 +30,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.morino23.athena.data.AppSettingsStore
+import com.morino23.athena.data.AppIoScope
 import com.morino23.athena.data.TeleprompterBackgroundStore
 import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.i18n.NativeStrings
 import com.morino23.athena.ui.about.AboutDialog
 import com.morino23.athena.ui.update.UpdateController
 import com.morino23.athena.ui.update.UpdateSection
@@ -42,7 +46,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
 import kotlin.math.roundToInt
 
 data class AppSettingsDraft(
@@ -118,6 +121,7 @@ fun AppSettingsDialog(
     var background by remember { mutableStateOf(initialBackground) }
     var backgroundPath by remember { mutableStateOf(initialBackgroundPath) }
     var backgroundRemote by remember { mutableStateOf(initialBackgroundRemote) }
+    var pendingImportPath by remember { mutableStateOf<String?>(null) }
     var backgroundFilter by remember { mutableStateOf(initialBackgroundFilter) }
     var dailyGoal by remember { mutableStateOf(initialDailyGoal) }
     var readerFont by remember { mutableStateOf(initialReaderFont) }
@@ -144,12 +148,17 @@ fun AppSettingsDialog(
                 }
                 importingImage = false
                 imported.onSuccess { newPath ->
-                    val oldPath = backgroundPath
+                    val previousPending = pendingImportPath
                     backgroundPath = newPath
                     backgroundRemote = ""
                     background = "imagen"
-                    if (oldPath.isNotBlank() && oldPath != newPath) {
-                        withContext(Dispatchers.IO) { File(oldPath).delete() }
+                    pendingImportPath = newPath
+                    if (
+                        previousPending != null &&
+                        previousPending != initialBackgroundPath &&
+                        previousPending != newPath
+                    ) {
+                        withContext(Dispatchers.IO) { File(previousPending).delete() }
                     }
                 }.onFailure {
                     imageError = t("settings.imageError")
@@ -158,11 +167,23 @@ fun AppSettingsDialog(
         }
     }
 
+    fun discardImported() {
+        val pending = pendingImportPath
+        if (pending != null && pending != initialBackgroundPath) {
+            AppIoScope.scope.launch { File(pending).delete() }
+        }
+    }
+
+    fun cancelDialog() {
+        discardImported()
+        onDismiss()
+    }
+
     if (showAbout) {
         AboutDialog(onDismiss = { showAbout = false })
     } else {
         AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { cancelDialog() },
         containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(t("settings.title"), style = MaterialTheme.typography.titleLarge) },
         text = {
@@ -223,7 +244,7 @@ fun AppSettingsDialog(
                 Text(
                     t(
                         "settings.speed",
-                        "value" to String.format(Locale.US, "%.1f", wps),
+                        "value" to String.format(NativeStrings.localeFor(lang), "%.1f", wps),
                         "unit" to t("settings.wpsUnit"),
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -236,6 +257,7 @@ fun AppSettingsDialog(
                             .coerceIn(AppSettingsStore.MIN_WPS, AppSettingsStore.MAX_WPS)
                     },
                     valueRange = AppSettingsStore.MIN_WPS..AppSettingsStore.MAX_WPS,
+                    modifier = Modifier.semantics { contentDescription = t("settings.wpsAria") },
                 )
                 Text(
                     t("settings.fontScale", "n" to (fontScale * 100).roundToInt()),
@@ -249,6 +271,7 @@ fun AppSettingsDialog(
                             .coerceIn(AppSettingsStore.MIN_FONT_SCALE, AppSettingsStore.MAX_FONT_SCALE)
                     },
                     valueRange = AppSettingsStore.MIN_FONT_SCALE..AppSettingsStore.MAX_FONT_SCALE,
+                    modifier = Modifier.semantics { contentDescription = t("settings.fontScaleAria") },
                 )
                 ToggleRow(t("settings.auto"), auto) { auto = it }
                 ToggleRow(t("settings.sound"), sound) { sound = it }
@@ -328,7 +351,8 @@ fun AppSettingsDialog(
                 Slider(
                     value = dailyGoal.toFloat(),
                     onValueChange = { dailyGoal = it.roundToInt().coerceIn(1, 500) },
-                    valueRange = 5f..200f,
+                    valueRange = 1f..500f,
+                    modifier = Modifier.semantics { contentDescription = t("settings.dailyGoalAria") },
                 )
                 ToggleRow(t("settings.epubContinuous"), epubContinuous) { epubContinuous = it }
 
@@ -369,6 +393,7 @@ fun AppSettingsDialog(
                     value = railSegments.toFloat(),
                     onValueChange = { railSegments = it.roundToInt().coerceIn(4, 24) },
                     valueRange = 4f..24f,
+                    modifier = Modifier.semantics { contentDescription = t("settings.railSegmentsAria") },
                 )
                 Text(
                     t("settings.railColor"),
@@ -453,13 +478,9 @@ fun AppSettingsDialog(
                         if (backgroundPath.isNotBlank() || backgroundRemote.isNotBlank()) {
                             TextButton(
                                 onClick = {
-                                    val oldPath = backgroundPath
                                     backgroundPath = ""
                                     backgroundRemote = ""
                                     background = "tema"
-                                    if (oldPath.isNotBlank()) {
-                                        scope.launch(Dispatchers.IO) { File(oldPath).delete() }
-                                    }
                                 },
                                 enabled = !importingImage,
                             ) {
@@ -488,6 +509,7 @@ fun AppSettingsDialog(
                         value = backgroundFilter.toFloat(),
                         onValueChange = { backgroundFilter = it.roundToInt().coerceIn(0, 100) },
                         valueRange = 0f..100f,
+                        modifier = Modifier.semantics { contentDescription = t("settings.backgroundFilterAria") },
                     )
                 }
                 Text(
@@ -508,6 +530,16 @@ fun AppSettingsDialog(
         },
         confirmButton = {
             TextButton(onClick = {
+                val finalBackgroundPath = when {
+                    background == "imagen" -> backgroundPath
+                    initialBackground == "imagen" -> ""
+                    else -> backgroundPath
+                }
+                val finalBackgroundRemote = when {
+                    background == "imagen" -> backgroundRemote
+                    initialBackground == "imagen" -> ""
+                    else -> backgroundRemote
+                }
                 onSave(
                     AppSettingsDraft(
                         themeMode = themeMode,
@@ -520,8 +552,8 @@ fun AppSettingsDialog(
                         instant = instant,
                         guide = guide,
                         background = background,
-                        backgroundPath = backgroundPath,
-                        backgroundRemote = backgroundRemote,
+                        backgroundPath = finalBackgroundPath,
+                        backgroundRemote = finalBackgroundRemote,
                         backgroundFilter = backgroundFilter,
                         dailyGoal = dailyGoal,
                         readerFont = readerFont,
@@ -536,12 +568,22 @@ fun AppSettingsDialog(
                         telemetryEnabled = telemetryEnabled,
                     )
                 )
+                val stale = listOfNotNull(
+                    initialBackgroundPath.takeIf { it.isNotBlank() && it != finalBackgroundPath },
+                    pendingImportPath?.takeIf { it.isNotBlank() && it != finalBackgroundPath },
+                ).distinct()
+                if (stale.isNotEmpty()) {
+                    // La ventana se cierra justo después de onSave: el scope de
+                    // la composición se cancela y el borrado no puede depender
+                    // de él.
+                    AppIoScope.scope.launch { stale.forEach { File(it).delete() } }
+                }
             }) {
                 Text(t("common.save"), color = MaterialTheme.colorScheme.primary)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(t("common.cancel")) }
+            TextButton(onClick = { cancelDialog() }) { Text(t("common.cancel")) }
         },
         )
     }

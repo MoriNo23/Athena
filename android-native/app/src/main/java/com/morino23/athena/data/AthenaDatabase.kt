@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.morino23.athena.core.ReadingStats
+import com.morino23.athena.core.SyncRules
 
 /** Book row exposed to the UI. Paths are relative to app filesDir. */
 data class Book(
@@ -254,11 +255,44 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
         }
     }
 
-    /** Replace one book and its synced sessions/badge, keeping local-only rows. */
+    /**
+     * Merge one pulled book with the local row atomically. Sessions are never
+     * wiped: both sides are merged per day keeping the maximum pages/minutes
+     * (see SyncRules.mergeSessions), so days that exist only locally survive a
+     * pull that brings fewer sessions. An older server snapshot cannot roll
+     * back newer local progress or badge (see SyncRules.mergeProgress).
+     */
     fun upsertSyncedBook(book: SyncedBook) {
         val db = writableDatabase
         db.beginTransaction()
         try {
+            val local = readLocalSyncState(db, book.id)
+            val remoteProgress = SyncRules.ProgressState(
+                currentPage = book.currentPage,
+                lastReadAt = book.lastReadAt,
+                readCount = book.readCount,
+                finishedAt = book.finishedAt,
+            )
+            val remoteBadge = book.badge?.let { badge ->
+                SyncRules.BadgeState(
+                    id = badge.id,
+                    tier = badge.tier,
+                    readings = badge.readings,
+                    earnedAt = badge.earnedAt,
+                    updatedAt = badge.updatedAt,
+                )
+            }
+            val progress = local?.let {
+                SyncRules.mergeProgress(it.progress, remoteProgress, it.badge, remoteBadge)
+            } ?: SyncRules.MergedProgress(
+                usedLocal = false,
+                currentPage = remoteProgress.currentPage,
+                lastReadAt = remoteProgress.lastReadAt,
+                readCount = remoteProgress.readCount,
+                finishedAt = remoteProgress.finishedAt,
+                badge = remoteBadge,
+            )
+
             val values = ContentValues().apply {
                 put("id", book.id)
                 put("title", book.title)
@@ -267,14 +301,14 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
                 put("filePath", book.filePath)
                 if (book.coverPath == null) putNull("coverPath") else put("coverPath", book.coverPath)
                 put("totalPages", book.totalPages)
-                put("currentPage", book.currentPage)
+                put("currentPage", progress.currentPage)
                 if (book.milestones == null) putNull("milestones") else put("milestones", book.milestones)
                 if (book.dailyGoal == null) putNull("dailyGoal") else put("dailyGoal", book.dailyGoal)
                 if (book.extras == null) putNull("extras") else put("extras", book.extras)
-                if (book.finishedAt == null) putNull("finishedAt") else put("finishedAt", book.finishedAt)
-                put("readCount", book.readCount)
+                if (progress.finishedAt == null) putNull("finishedAt") else put("finishedAt", progress.finishedAt)
+                put("readCount", progress.readCount)
                 put("createdAt", book.createdAt)
-                if (book.lastReadAt == null) putNull("lastReadAt") else put("lastReadAt", book.lastReadAt)
+                if (progress.lastReadAt == null) putNull("lastReadAt") else put("lastReadAt", progress.lastReadAt)
                 put("origin", book.origin)
                 if (book.fileHash == null) putNull("fileHash") else put("fileHash", book.fileHash)
                 if (book.fileBytes == null) putNull("fileBytes") else put("fileBytes", book.fileBytes)
@@ -283,10 +317,32 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
             }
             db.insertWithOnConflict("Book", null, values, SQLiteDatabase.CONFLICT_REPLACE)
 
-            db.delete("ReadingSession", "bookId = ?", arrayOf(book.id))
-            book.sessions.forEachIndexed { index, session ->
+            val localSessions = mutableListOf<SyncRules.SessionEntry>()
+            val localSessionIds = mutableListOf<String>()
+            db.rawQuery(
+                "SELECT id, pagesRead, minutes, date FROM ReadingSession WHERE bookId = ? ORDER BY date ASC",
+                arrayOf(book.id),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    localSessionIds += c.getString(0)
+                    localSessions += SyncRules.SessionEntry(
+                        pagesRead = c.getInt(1),
+                        minutes = c.getInt(2),
+                        date = c.getLong(3),
+                    )
+                }
+            }
+            val remoteSessions = book.sessions.map { session ->
+                SyncRules.SessionEntry(
+                    pagesRead = session.pagesRead,
+                    minutes = session.minutes,
+                    date = session.date,
+                )
+            }
+            val mergedSessions = SyncRules.mergeSessions(book.id, localSessions, remoteSessions)
+            mergedSessions.forEach { session ->
                 val sessionValues = ContentValues().apply {
-                    put("id", "${book.id}-$index")
+                    put("id", session.id)
                     put("bookId", book.id)
                     put("pagesRead", session.pagesRead)
                     put("minutes", session.minutes)
@@ -294,9 +350,13 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
                 }
                 db.insertWithOnConflict("ReadingSession", null, sessionValues, SQLiteDatabase.CONFLICT_REPLACE)
             }
+            val keptSessionIds = mergedSessions.map { it.id }.toSet()
+            localSessionIds.filterNot { it in keptSessionIds }.forEach { staleId ->
+                db.delete("ReadingSession", "id = ? AND bookId = ?", arrayOf(staleId, book.id))
+            }
 
             db.delete("Badge", "bookId = ?", arrayOf(book.id))
-            book.badge?.let { badge ->
+            progress.badge?.let { badge ->
                 val badgeValues = ContentValues().apply {
                     put("id", badge.id?.takeIf { it.isNotBlank() } ?: "${book.id}-badge")
                     put("bookId", book.id)
@@ -311,6 +371,46 @@ class AthenaDatabase(context: Context) : SQLiteOpenHelper(context, "athena.db", 
         } finally {
             db.endTransaction()
         }
+    }
+
+    private data class LocalSyncState(
+        val progress: SyncRules.ProgressState,
+        val badge: SyncRules.BadgeState?,
+    )
+
+    private fun readLocalSyncState(db: SQLiteDatabase, bookId: String): LocalSyncState? {
+        var progress: SyncRules.ProgressState? = null
+        db.rawQuery(
+            "SELECT currentPage, lastReadAt, readCount, finishedAt FROM Book WHERE id = ? LIMIT 1",
+            arrayOf(bookId),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                progress = SyncRules.ProgressState(
+                    currentPage = c.getInt(0),
+                    lastReadAt = if (c.isNull(1)) null else c.getLong(1),
+                    readCount = c.getInt(2),
+                    finishedAt = if (c.isNull(3)) null else c.getLong(3),
+                )
+            }
+        }
+        val current = progress ?: return null
+        val badge = db.rawQuery(
+            "SELECT id, tier, readings, earnedAt, updatedAt FROM Badge WHERE bookId = ? LIMIT 1",
+            arrayOf(bookId),
+        ).use { c ->
+            if (!c.moveToFirst()) {
+                null
+            } else {
+                SyncRules.BadgeState(
+                    id = if (c.isNull(0)) null else c.getString(0),
+                    tier = c.getInt(1),
+                    readings = c.getInt(2),
+                    earnedAt = if (c.isNull(3)) null else c.getLong(3),
+                    updatedAt = if (c.isNull(4)) null else c.getLong(4),
+                )
+            }
+        }
+        return LocalSyncState(current, badge)
     }
 
     fun upsertSyncedVocab(entries: List<SyncedVocab>) {

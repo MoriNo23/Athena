@@ -2,9 +2,11 @@ package com.morino23.athena.data
 
 import com.morino23.athena.core.BlockKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -69,6 +71,26 @@ class EpubParserTest {
             assertTrue(blocks.any { it.kind == BlockKind.P && it.text.contains("Primer párrafo") })
             assertTrue(blocks.any { it.kind == BlockKind.QUOTE })
             assertTrue(blocks.any { it.kind == BlockKind.LI })
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `rejects xml with doctype or entities`() {
+        val file = File.createTempFile("athena-dtd", ".epub")
+        try {
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("META-INF/container.xml"))
+                zip.write(
+                    """<?xml version="1.0"?>
+                    <!DOCTYPE container [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+                    <container>&xxe;</container>""".toByteArray(Charsets.UTF_8)
+                )
+                zip.closeEntry()
+            }
+            val error = assertThrows(IOException::class.java) { EpubParser.parse(file) }
+            assertTrue(error.message.orEmpty().contains("DTD"))
         } finally {
             file.delete()
         }

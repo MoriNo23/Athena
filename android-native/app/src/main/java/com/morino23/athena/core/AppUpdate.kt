@@ -45,6 +45,27 @@ object AppUpdate {
 
     fun apkAssetName(version: String): String = "Athena-v$version.apk"
 
-    fun selectApkAsset(names: List<String>): String? =
-        names.firstOrNull { it.matches(Regex("^Athena-v\\d+\\.\\d+\\.\\d+\\.apk$")) }
+    /** Cuando llega la versión del tag, el asset tiene que ser exactamente el de
+        esa versión (un release con assets de otra versión no debe colarse). */
+    fun selectApkAsset(names: List<String>, version: String? = null): String? {
+        if (version != null) {
+            val expected = apkAssetName(version)
+            return if (names.any { it == expected }) expected else null
+        }
+        return names.firstOrNull { it.matches(Regex("^Athena-v\\d+\\.\\d+\\.\\d+\\.apk$")) }
+    }
+
+    /** El APK solo se descarga desde hosts HTTPS de GitHub. */
+    fun isTrustedApkUrl(raw: String): Boolean = runCatching {
+        val uri = java.net.URI(raw)
+        uri.scheme.equals("https", ignoreCase = true) &&
+            setOf("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+                .any { it.equals(uri.host, ignoreCase = true) }
+    }.getOrDefault(false)
+
+    /** Digest `sha256:<hex>` de la API de GitHub, si viene bien formado. */
+    fun parseSha256(digest: String?): String? {
+        val value = digest?.trim()?.removePrefix("sha256:")?.lowercase() ?: return null
+        return value.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+    }
 }

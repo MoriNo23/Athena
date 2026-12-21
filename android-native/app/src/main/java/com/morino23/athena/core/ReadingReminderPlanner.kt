@@ -46,6 +46,11 @@ object ReadingReminderPlanner {
         return hour to minute
     }
 
+    /** Aviso activo = hay una hora válida guardada. Sin hora no se programa
+        ni el recordatorio diario ni el seguimiento de progreso. */
+    fun remindersEnabled(reminderTime: String?): Boolean =
+        parseTimeMinutes(reminderTime) != null
+
     /** Avoid scheduling the automatic follow-up at the exact same minute. */
     fun followUpTimeFor(reminderTime: String?): String =
         if (reminderTime == FOLLOW_UP_TIME) "11:00" else FOLLOW_UP_TIME

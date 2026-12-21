@@ -579,7 +579,15 @@ class TeleprompterView(context: Context) : View(context) {
                 }
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
+                val moved = panMoved
+                panning = false
+                // Sin arrastre es un tap: alterna el chrome (antes se consumía
+                // y el listener de click nunca llegaba a ejecutarse).
+                if (!moved) performClick()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
                 panning = false
                 return panMoved
             }

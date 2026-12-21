@@ -1,6 +1,5 @@
 package com.morino23.athena.ui.reader
 
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -55,8 +54,10 @@ import com.morino23.athena.core.ReadingActivityTracker
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.AppIoScope
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.EpubDocument
+import com.morino23.athena.data.ImageDecode
 import com.morino23.athena.data.ReadingCelebrationStore
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.ReaderBodyStyle
@@ -66,8 +67,8 @@ import com.morino23.athena.i18n.LocalText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @Composable
@@ -103,6 +104,7 @@ fun EpubReaderScreen(
     val dailyGoal = remember { AppSettingsStore(context.applicationContext).dailyGoal }
     var celebration by remember { mutableStateOf<DailyCelebration?>(null) }
     val pageForTracker = rememberUpdatedState(page)
+    val readerReady = rememberUpdatedState(document != null && error == null)
     val lifecycleOwner = context as? LifecycleOwner
 
     LaunchedEffect(book.id) {
@@ -111,7 +113,7 @@ fun EpubReaderScreen(
                 document = parsed
                 page = book.currentPage.coerceIn(1, parsed.pages.size.coerceAtLeast(1))
             }
-            .onFailure { error = it.message ?: t("reader.errorOpenEpub") }
+            .onFailure { error = t("reader.errorOpenEpub") }
     }
     LaunchedEffect(document, page, continuous) {
         if (document != null) {
@@ -122,7 +124,8 @@ fun EpubReaderScreen(
     LaunchedEffect(book.id) {
         while (true) {
             delay(1000)
-            val visible = lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true
+            val visible = (lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true) &&
+                readerReady.value
             val delta = activityTracker.onTick(1000L, pageForTracker.value, visible)
             if (delta != null) {
                 repository.recordReading(book.id, delta.pagesRead, delta.minutes)
@@ -134,7 +137,7 @@ fun EpubReaderScreen(
         onDispose {
             val delta = activityTracker.drain()
             if (delta != null) {
-                runBlocking(Dispatchers.IO) {
+                AppIoScope.scope.launch {
                     runCatching { repository.recordReading(book.id, delta.pagesRead, delta.minutes) }
                 }
             }
@@ -213,7 +216,7 @@ fun EpubReaderScreen(
         val segmentsNow = railSegments.coerceIn(4, 24)
         val boundaries = (1..segmentsNow).map { idx ->
             ((idx.toFloat() * total) / segmentsNow).roundToInt().coerceIn(1, total)
-        }
+        }.distinct()
         val passed = boundaries.count { page >= it }
         val previous = lastMilestone
         if (previous == null) {
@@ -224,7 +227,7 @@ fun EpubReaderScreen(
                 val pct = ((page.toFloat() / total) * 100).roundToInt()
                 Toast.makeText(
                     context,
-                    t("mile.title", "n" to passed, "m" to segmentsNow) + " · " +
+                    t("mile.title", "n" to passed, "m" to boundaries.size) + " · " +
                         t("mile.body", "pct" to pct, "page" to page),
                     Toast.LENGTH_SHORT,
                 ).show()
@@ -429,18 +432,22 @@ private fun BlockView(block: EpubBlock) {
         BlockKind.IMG -> {
             val bytes = block.imageBytes
             if (bytes != null) {
-                val bitmap = remember(bytes) {
-                    runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+                var bitmap by remember(bytes) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                LaunchedEffect(bytes) {
+                    bitmap = withContext(Dispatchers.IO) {
+                        ImageDecode.decodeBytes(bytes, maxWidth = 1200, maxHeight = 1800)
+                    }
                 }
-                if (bitmap != null) {
+                val current = bitmap
+                if (current != null) {
                     Image(
-                        bitmap = bitmap.asImageBitmap(),
+                        bitmap = current.asImageBitmap(),
                         contentDescription = block.alt,
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 12.dp)
-                            .aspectRatio(bitmap.width.toFloat() / bitmap.height.toFloat().coerceAtLeast(1f))
+                            .aspectRatio(current.width.toFloat() / current.height.toFloat().coerceAtLeast(1f))
                             .clip(RoundedCornerShape(3.dp)),
                     )
                 }

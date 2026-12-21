@@ -1,7 +1,6 @@
 package com.morino23.athena.ui.teleprompter
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -35,6 +34,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +46,7 @@ import com.morino23.athena.core.BlockKind
 import com.morino23.athena.core.EpubPage
 import com.morino23.athena.core.TeleprompterTiming
 import com.morino23.athena.data.AppSettingsStore
+import com.morino23.athena.data.ImageDecode
 import com.morino23.athena.data.TeleprompterPositionStore
 import com.morino23.athena.data.Telemetry
 import androidx.lifecycle.Lifecycle
@@ -52,11 +55,11 @@ import androidx.lifecycle.LifecycleOwner
 import com.morino23.athena.ui.reader.ReaderTopBar
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.i18n.NativeStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -140,7 +143,7 @@ fun TeleprompterScreen(
     val backgroundBitmap by produceState<Bitmap?>(initialValue = null, key1 = backgroundFile) {
         value = withContext(Dispatchers.IO) {
             backgroundFile?.takeIf { it.exists() }?.let { file ->
-                BitmapFactory.decodeFile(file.absolutePath)
+                ImageDecode.decodeFile(file, maxWidth = 1600, maxHeight = 2000)
             }
         }
     }
@@ -375,13 +378,15 @@ fun TeleprompterScreen(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary,
                                 ),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { contentDescription = t("tp.wpsAria") },
                             )
                             Text(
                                 if (instant) {
                                     t("tp.instantLabel")
                                 } else {
-                                    "${String.format(Locale.US, "%.1f", wps)} ${t("settings.wpsUnit")}"
+                                    "${String.format(NativeStrings.localeFor(t.lang), "%.1f", wps)} ${t("settings.wpsUnit")}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.ink,
@@ -392,22 +397,38 @@ fun TeleprompterScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            TextButton(onClick = {
-                                fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f)
-                                settingsStore.teleprompterFontScale = fontScale
-                            }) {
-                                Text("A−", color = colors.ink, fontWeight = FontWeight.SemiBold)
+                            TextButton(
+                                onClick = {
+                                    fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f)
+                                    settingsStore.teleprompterFontScale = fontScale
+                                },
+                                modifier = Modifier.semantics { contentDescription = t("tp.fontMinusAria") },
+                            ) {
+                                Text(
+                                    "A−",
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clearAndSetSemantics { },
+                                )
                             }
                             Text(
                                 t("tp.text", "n" to (fontScale * 100).roundToInt()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedInk,
                             )
-                            TextButton(onClick = {
-                                fontScale = (fontScale + 0.1f).coerceAtMost(1.6f)
-                                settingsStore.teleprompterFontScale = fontScale
-                            }) {
-                                Text("A+", color = colors.ink, fontWeight = FontWeight.SemiBold)
+                            TextButton(
+                                onClick = {
+                                    fontScale = (fontScale + 0.1f).coerceAtMost(1.6f)
+                                    settingsStore.teleprompterFontScale = fontScale
+                                },
+                                modifier = Modifier.semantics { contentDescription = t("tp.fontPlusAria") },
+                            ) {
+                                Text(
+                                    "A+",
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clearAndSetSemantics { },
+                                )
                             }
                         }
                         Row(

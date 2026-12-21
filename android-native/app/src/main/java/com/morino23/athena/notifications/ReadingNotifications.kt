@@ -76,7 +76,7 @@ object ReadingNotifications {
             )
         }
         val lang = AppSettingsStore(context).lang
-        if (Planner.buildFollowUp(reminderBooks, lang) != null) {
+        if (Planner.remindersEnabled(reminderTime) && Planner.buildFollowUp(reminderBooks, lang) != null) {
             Planner.nextTriggerAt(Planner.followUpTimeFor(reminderTime), now)?.let { at ->
                 scheduleAlarm(context, manager, Planner.FOLLOW_UP_ALARM_REQUEST, Planner.KIND_FOLLOW_UP, at)
             }

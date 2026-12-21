@@ -2,6 +2,7 @@ package com.morino23.athena.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -10,6 +11,7 @@ import com.morino23.athena.core.AppUpdate
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -25,6 +27,7 @@ class AppUpdateManager(private val context: Context) {
         val apkName: String,
         val sizeBytes: Long,
         val notes: String,
+        val sha256: String? = null,
     )
 
     fun currentVersion(): String =
@@ -45,10 +48,17 @@ class AppUpdateManager(private val context: Context) {
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
             val name = a.optString("name")
-            if (AppUpdate.selectApkAsset(listOf(name)) == null) continue
+            if (AppUpdate.selectApkAsset(listOf(name), version) == null) continue
             val url = a.optString("browser_download_url")
-            if (url.isBlank()) continue
-            return Release(version, url, name, a.optLong("size"), obj.optString("body"))
+            if (!AppUpdate.isTrustedApkUrl(url)) continue
+            return Release(
+                version,
+                url,
+                name,
+                a.optLong("size"),
+                obj.optString("body"),
+                AppUpdate.parseSha256(a.optString("digest").takeIf { it.isNotBlank() }),
+            )
         }
         return null
     }
@@ -74,6 +84,7 @@ class AppUpdateManager(private val context: Context) {
                 apkName = name,
                 sizeBytes = 0,
                 notes = "",
+                sha256 = null,
             )
         } catch (e: Exception) {
             null
@@ -88,6 +99,7 @@ class AppUpdateManager(private val context: Context) {
         val tmp = File(dir, release.apkName + ".part")
         val conn = open(release.apkUrl)
         var expectedSize = if (release.sizeBytes > 0) release.sizeBytes else 0L
+        var lastPercent = -1
         try {
             if (expectedSize <= 0) expectedSize = conn.contentLengthLong
             conn.inputStream.use { input ->
@@ -100,7 +112,11 @@ class AppUpdateManager(private val context: Context) {
                         out.write(buf, 0, n)
                         done += n
                         if (expectedSize > 0) {
-                            onProgress((done.toFloat() / expectedSize).coerceIn(0f, 1f))
+                            val percent = ((done * 100) / expectedSize).toInt().coerceIn(0, 100)
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                onProgress(percent / 100f)
+                            }
                         }
                     }
                 }
@@ -120,8 +136,61 @@ class AppUpdateManager(private val context: Context) {
             tmp.copyTo(target, overwrite = true)
             tmp.delete()
         }
+        release.sha256?.let { expected ->
+            if (!sha256Of(target).equals(expected, ignoreCase = true)) {
+                target.delete()
+                throw IllegalStateException("apk checksum mismatch")
+            }
+        }
+        if (!verifyApkSignature(target)) {
+            target.delete()
+            throw IllegalStateException("apk signature mismatch")
+        }
         onProgress(1f)
         return target
+    }
+
+    private fun sha256Of(file: File): String =
+        MessageDigest.getInstance("SHA-256").let { digest ->
+            file.inputStream().use { input ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    digest.update(buf, 0, n)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
+
+    private fun signerDigests(info: android.content.pm.PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signing = info.signingInfo ?: return emptySet()
+            if (signing.hasMultipleSigners()) signing.apkContentsSigners else signing.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures ?: return emptySet()
+        }
+        return signatures.map { sig ->
+            MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }.toSet()
+    }
+
+    private fun verifyApkSignature(apk: File): Boolean {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val installed = runCatching { pm.getPackageInfo(context.packageName, flags) }.getOrNull() ?: return false
+        val archive = runCatching { pm.getPackageArchiveInfo(apk.absolutePath, flags) }.getOrNull() ?: return false
+        if (archive.packageName != context.packageName) return false
+        val expected = signerDigests(installed)
+        return expected.isNotEmpty() && expected == signerDigests(archive)
     }
 
     fun canInstall(): Boolean =

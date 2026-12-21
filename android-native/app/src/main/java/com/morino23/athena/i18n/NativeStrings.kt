@@ -14,6 +14,17 @@ object NativeStrings {
     val LANGS = listOf("es", "en", "pt")
 
     private val es = mapOf(
+        "reader.back" to "Volver a la biblioteca",
+        "reader.tryAgain" to "Intentar de nuevo",
+        "reader.railAria" to "Progreso de lectura: {pct}%",
+        "tp.wpsAria" to "Velocidad del teleprompter",
+        "tp.fontMinusAria" to "Reducir tamaño de letra",
+        "tp.fontPlusAria" to "Aumentar tamaño de letra",
+        "settings.wpsAria" to "Velocidad del teleprompter",
+        "settings.fontScaleAria" to "Tamaño de letra del teleprompter",
+        "settings.dailyGoalAria" to "Meta diaria",
+        "settings.railSegmentsAria" to "Tramos del riel",
+        "settings.backgroundFilterAria" to "Filtro de fondo",
         "common.cancel" to "Cancelar",
         "common.close" to "Cerrar",
         "common.save" to "Guardar",
@@ -255,6 +266,17 @@ object NativeStrings {
     )
 
     private val en = mapOf(
+        "reader.back" to "Back to the library",
+        "reader.tryAgain" to "Try again",
+        "reader.railAria" to "Reading progress: {pct}%",
+        "tp.wpsAria" to "Teleprompter speed",
+        "tp.fontMinusAria" to "Decrease text size",
+        "tp.fontPlusAria" to "Increase text size",
+        "settings.wpsAria" to "Teleprompter speed",
+        "settings.fontScaleAria" to "Teleprompter text size",
+        "settings.dailyGoalAria" to "Daily goal",
+        "settings.railSegmentsAria" to "Rail segments",
+        "settings.backgroundFilterAria" to "Background filter",
         "common.cancel" to "Cancel",
         "common.close" to "Close",
         "common.save" to "Save",
@@ -496,6 +518,17 @@ object NativeStrings {
     )
 
     private val pt = mapOf(
+        "reader.back" to "Voltar à biblioteca",
+        "reader.tryAgain" to "Tentar de novo",
+        "reader.railAria" to "Progresso de leitura: {pct}%",
+        "tp.wpsAria" to "Velocidade do teleprompter",
+        "tp.fontMinusAria" to "Diminuir tamanho do texto",
+        "tp.fontPlusAria" to "Aumentar tamanho do texto",
+        "settings.wpsAria" to "Velocidade do teleprompter",
+        "settings.fontScaleAria" to "Tamanho do texto do teleprompter",
+        "settings.dailyGoalAria" to "Meta diária",
+        "settings.railSegmentsAria" to "Trechos do trilho",
+        "settings.backgroundFilterAria" to "Filtro de fundo",
         "common.cancel" to "Cancelar",
         "common.close" to "Fechar",
         "common.save" to "Guardar",
@@ -743,6 +776,12 @@ object NativeStrings {
     )
 
     fun normalizeLang(lang: String?): String = if (lang != null && translations.containsKey(lang)) lang else "es"
+
+    fun localeFor(lang: String): java.util.Locale = when (normalizeLang(lang)) {
+        "en" -> java.util.Locale.US
+        "pt" -> java.util.Locale.forLanguageTag("pt-BR")
+        else -> java.util.Locale.forLanguageTag("es-ES")
+    }
 
     fun t(lang: String, key: String, vararg args: Pair<String, Any?>): String {
         val safeLang = normalizeLang(lang)
