@@ -47,6 +47,7 @@ import com.morino23.athena.data.PdfPageRenderer
 import com.morino23.athena.data.PdfOcrCache
 import com.morino23.athena.data.PdfOcrExtractor
 import com.morino23.athena.data.PdfRendererSlot
+import com.morino23.athena.data.TeleprompterPositionStore
 import com.morino23.athena.core.ReadingActivityTracker
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.ui.theme.LocalReaderColors
@@ -89,6 +90,7 @@ fun PdfReaderScreen(
     var ocrError by remember(book.id) { mutableStateOf<String?>(null) }
     val ocrExtractor = remember(book.id) { PdfOcrExtractor() }
     val ocrCache = remember { PdfOcrCache(context.applicationContext) }
+    val positionStore = remember { TeleprompterPositionStore(context.applicationContext) }
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
@@ -157,7 +159,7 @@ fun PdfReaderScreen(
             rendererSlot.replace(opened)
             renderer = opened
             pageCount = opened.pageCount.coerceAtLeast(1)
-            page = book.currentPage.coerceIn(1, pageCount)
+            page = positionStore.resume(book.id, book.currentPage, pageCount)
             error = null
         } catch (cancelled: CancellationException) {
             throw cancelled

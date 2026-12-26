@@ -59,6 +59,7 @@ import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.EpubDocument
 import com.morino23.athena.data.ImageDecode
 import com.morino23.athena.data.ReadingCelebrationStore
+import com.morino23.athena.data.TeleprompterPositionStore
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.ReaderBodyStyle
 import com.morino23.athena.ui.theme.rememberReaderFontFamily
@@ -101,6 +102,7 @@ fun EpubReaderScreen(
     val listState = rememberLazyListState()
     val activityTracker = remember(book.id) { ReadingActivityTracker(book.currentPage.coerceAtLeast(1)) }
     val celebrationStore = remember { ReadingCelebrationStore(context.applicationContext) }
+    val positionStore = remember { TeleprompterPositionStore(context.applicationContext) }
     val dailyGoal = remember { AppSettingsStore(context.applicationContext).dailyGoal }
     var celebration by remember { mutableStateOf<DailyCelebration?>(null) }
     val pageForTracker = rememberUpdatedState(page)
@@ -111,7 +113,7 @@ fun EpubReaderScreen(
         runCatching { repository.loadEpub(book) }
             .onSuccess { parsed ->
                 document = parsed
-                page = book.currentPage.coerceIn(1, parsed.pages.size.coerceAtLeast(1))
+                page = positionStore.resume(book.id, book.currentPage, parsed.pages.size)
             }
             .onFailure { error = t("reader.errorOpenEpub") }
     }
