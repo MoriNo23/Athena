@@ -52,6 +52,8 @@ prompt
 
 # pdf.js assets synced from node_modules by scripts/sync-pdfjs.mjs
 /public/pdfjs/
+# OCR engine assets synced from node_modules by scripts/sync-ocr.mjs
+/public/ocr/
 
 # firma del APK: el keystore y sus contraseñas viven en los secretos del CI
 # (ANDROID_KEYSTORE_BASE64 y compañías). Nunca en el repo.
@@ -65,6 +67,7 @@ android-native/.android-user/
 android-native/build/
 android-native/app/build/
 android-native/local.properties
+android-native/.kotlin/
 
 # test evidence and heavy artifacts
 scripts/*.png

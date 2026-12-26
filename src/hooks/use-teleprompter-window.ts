@@ -85,6 +85,18 @@ export function useTeleprompterWindow({
   useEffect(() => {
     cacheRef.current = new Map();
   }, [doc, getPageBlocks]);
+  useEffect(() => {
+    // El toggle de figuras cambia lo que se cachea (PDF no extrae láminas
+    // cuando está apagado): invalida para que la próxima carga use el modo actual.
+    cacheRef.current = new Map();
+  }, [pausaImagen]);
+  useEffect(() => {
+    const live = new Set<number>();
+    if (win) win.pages.forEach((_, i) => live.add(win.start + i));
+    for (const page of Array.from(cacheRef.current.keys())) {
+      if (!live.has(page)) cacheRef.current.delete(page);
+    }
+  }, [win]);
 
   const spansRef = useRef<HTMLSpanElement[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -153,10 +165,13 @@ export function useTeleprompterWindow({
     async (page: number): Promise<TeleprompterBlock[]> => {
       if (page < 1 || page > numPages) return [];
       const cached = cacheRef.current.get(page);
-      if (cached) return cached;
+      if (cached) {
+        return pausaImagenRef.current ? cached : cached.filter((b) => !b.image);
+      }
       let blocks: TeleprompterBlock[] = [];
       if (getPageBlocks) {
         blocks = await getPageBlocks(page);
+        cacheRef.current.set(page, blocks);
       } else if (doc) {
         blocks = await extractPdfPageBlocksForTeleprompter(doc, page);
         // P2 PDF: láminas de la página (render público, fallo → sin tarjeta)
@@ -168,12 +183,11 @@ export function useTeleprompterWindow({
             /* sin figuras: la página fluye como texto */
           }
         }
+        cacheRef.current.set(page, blocks);
       }
-      // P2 EPUB: las tarjetas ya vienen dentro de getPageBlocks — el toggle
-      // las filtra aquí (mismo contrato para ambas fuentes)
-      if (!pausaImagenRef.current) blocks = blocks.filter((b) => !b.image);
-      cacheRef.current.set(page, blocks);
-      return blocks;
+      // P2: las tarjetas de imagen se filtran al devolver, no al cachear:
+      // así el toggle no queda congelado en lo que se cargó primero.
+      return pausaImagenRef.current ? blocks : blocks.filter((b) => !b.image);
     },
     [getPageBlocks, doc, numPages]
   );

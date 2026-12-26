@@ -1,6 +1,5 @@
 package com.morino23.athena.ui.library
 
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.ImageDecode
 import com.morino23.athena.data.SyncedSession
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.core.StatSession
@@ -480,8 +480,7 @@ internal fun BookCover(book: Book, repository: BookRepository) {
     val cover by produceState<ImageBitmap?>(initialValue = null, key1 = book.coverPath) {
         value = withContext(Dispatchers.IO) {
             repository.coverFile(book)
-                ?.takeIf { it.exists() }
-                ?.let { file -> BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }
+                ?.let { file -> ImageDecode.decodeFile(file, maxWidth = 240, maxHeight = 360)?.asImageBitmap() }
         }
     }
     Box(

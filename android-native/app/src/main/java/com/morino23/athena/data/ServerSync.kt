@@ -1,17 +1,18 @@
 package com.morino23.athena.data
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.util.Base64
 import com.morino23.athena.core.ReadingReminderPlanner
 import com.morino23.athena.core.SyncRules
 import com.morino23.athena.i18n.NativeStrings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -116,16 +117,16 @@ class ServerSync(context: Context) {
             }
             val coverUrl = obj.stringOrNull("coverUrl")
             if (coverUrl != null) {
-                val coverBytes = runCatching {
+                val coverBytes = attempt {
                     requestBytes(baseUrl, coverUrl, tokenValue, 30_000)
                 }.getOrNull()
                 if (coverBytes != null && coverBytes.isNotEmpty()) {
-                    val bitmap = runCatching {
-                        BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.size)
+                    val bitmap = attempt {
+                        ImageDecode.decodeBytes(coverBytes, maxWidth = 640, maxHeight = 960)
                     }.getOrNull()
                     if (bitmap != null) {
                         val coverFile = File(coversDir, "$bookId.jpg")
-                        val saved = runCatching {
+                        val saved = attempt {
                             coverFile.outputStream().use { out ->
                                 bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 84, out)
                             }
@@ -207,9 +208,9 @@ class ServerSync(context: Context) {
 
         var vocabItems = 0
         if (includeMeta) {
-            val vocabJson = runCatching { requestText(baseUrl, "/api/vocab", tokenValue, 30_000) }.getOrNull()
+            val vocabJson = attempt { requestText(baseUrl, "/api/vocab", tokenValue, 30_000) }.getOrNull()
             if (vocabJson != null) {
-                val vocabArray = runCatching {
+                val vocabArray = attempt {
                     JSONObject(vocabJson).optJSONArray("vocabulary")
                 }.getOrNull() ?: JSONArray()
                 val entries = mutableListOf<SyncedVocab>()
@@ -255,9 +256,12 @@ class ServerSync(context: Context) {
         val baseUrl = SyncRules.normalizeBaseUrl(baseUrlRaw)
             ?: throw IllegalArgumentException(tr("sync.urlError"))
         val tokenValue = token.trim()
-        val remoteArray = runCatching {
-            JSONObject(requestText(baseUrl, "/api/books", tokenValue, 30_000)).optJSONArray("books")
-        }.getOrNull() ?: JSONArray()
+        // A failed or malformed /api/books must abort before any push: treating
+        // it as an empty library would overwrite the server with every local
+        // book (walking back newer desktop progress).
+        val booksJson = requestText(baseUrl, "/api/books", tokenValue, 30_000)
+        val remoteArray = JSONObject(booksJson).optJSONArray("books")
+            ?: throw IOException(tr("library.loadError"))
         val remote = mutableListOf<RemoteBook>()
         for (i in 0 until remoteArray.length()) {
             val obj = remoteArray.optJSONObject(i) ?: continue
@@ -365,8 +369,8 @@ class ServerSync(context: Context) {
 
     private fun extrasJson(raw: String?): Any? {
         if (raw.isNullOrBlank()) return null
-        return runCatching { JSONObject(raw) }.getOrNull()
-            ?: runCatching { JSONArray(raw) }.getOrNull()
+        return attempt { JSONObject(raw) }.getOrNull()
+            ?: attempt { JSONArray(raw) }.getOrNull()
     }
 
     private fun postBook(
@@ -528,10 +532,9 @@ class ServerSync(context: Context) {
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
         if (code !in 200..299) {
-            val apiError = runCatching { JSONObject(text).optString("error") }.getOrNull()
-            throw IOException(
-                apiError?.takeIf { it.isNotBlank() } ?: tr(fallbackErrorKey)
-            )
+            // El servidor habla español fijo; la app traduce su propio error
+            // en lugar de pintar el texto crudo en otra lengua.
+            throw IOException(tr(fallbackErrorKey))
         }
     }
 
@@ -575,8 +578,7 @@ class ServerSync(context: Context) {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                val apiError = runCatching { JSONObject(text).optString("error") }.getOrNull()
-                throw IOException(apiError?.takeIf { it.isNotBlank() } ?: tr("sync.backgroundUploadError"))
+                throw IOException(tr("sync.backgroundUploadError"))
             }
             val ruta = JSONObject(text).optString("ruta")
             if (!ruta.startsWith("/uploads/")) throw IOException(tr("sync.backgroundUploadError"))
@@ -587,7 +589,7 @@ class ServerSync(context: Context) {
     }
 
     private fun pullSettings(baseUrl: String, token: String) {
-        val settings = runCatching { fetchSettings(baseUrl, token) }.getOrNull() ?: return
+        val settings = attempt { fetchSettings(baseUrl, token) }.getOrNull() ?: return
         val appSettings = AppSettingsStore(appContext)
         val lang = settings.optString("lang")
         if (lang in NativeStrings.LANGS) appSettings.lang = lang
@@ -639,7 +641,7 @@ class ServerSync(context: Context) {
                     val oldPath = appSettings.teleprompterBackgroundPath
                     val localPath = when {
                         ruta.startsWith("data:image/") -> backgroundStore.saveDataUrl(ruta)
-                        ruta.startsWith("/uploads/") -> runCatching {
+                        ruta.startsWith("/uploads/") -> attempt {
                             val encoded = URLEncoder.encode(ruta, "UTF-8")
                             val bytes = requestBytes(
                                 baseUrl,
@@ -733,11 +735,7 @@ class ServerSync(context: Context) {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                val apiError = runCatching { JSONObject(text).optString("error") }.getOrNull()
-                throw IOException(
-                    apiError?.takeIf { it.isNotBlank() }
-                        ?: tr("sync.serverError", "code" to code)
-                )
+                throw IOException(tr("sync.serverError", "code" to code))
             }
             text
         } finally {
@@ -750,11 +748,24 @@ class ServerSync(context: Context) {
         path: String,
         token: String,
         readTimeoutMs: Int,
+        maxBytes: Int = 8 * 1024 * 1024,
     ): ByteArray? {
         val conn = open(baseUrl, path, token, readTimeoutMs, "*/*")
         return try {
             if (conn.responseCode !in 200..299) return null
-            conn.inputStream.use { it.readBytes() }
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            conn.inputStream.use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) return null
+                    out.write(buffer, 0, read)
+                }
+            }
+            out.toByteArray()
         } finally {
             conn.disconnect()
         }
@@ -789,13 +800,12 @@ class ServerSync(context: Context) {
         readTimeoutMs: Int,
         accept: String,
     ): HttpURLConnection {
-        val absolute = when {
-            path.startsWith("http://") || path.startsWith("https://") -> path
-            path.startsWith("/") -> baseUrl + path
-            else -> "$baseUrl/$path"
-        }
+        val absolute = SyncRules.resolveServerUrl(baseUrl, path)
+            ?: throw IOException(tr("sync.urlError"))
         val conn = URL(absolute).openConnection() as HttpURLConnection
         conn.requestMethod = "GET"
+        // Never carry the auth token across a cross-origin redirect.
+        conn.instanceFollowRedirects = false
         conn.connectTimeout = 15_000
         conn.readTimeout = readTimeoutMs
         conn.setRequestProperty("Accept", accept)
@@ -820,4 +830,15 @@ class ServerSync(context: Context) {
 
     private fun tr(key: String, vararg args: Pair<String, Any?>): String =
         NativeStrings.t(AppSettingsStore(appContext).lang, key, *args)
+
+    /** runCatching that never swallows coroutine cancellation. */
+    private inline fun <T> attempt(block: () -> T): Result<T> {
+        return try {
+            Result.success(block())
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Throwable) {
+            Result.failure(failure)
+        }
+    }
 }

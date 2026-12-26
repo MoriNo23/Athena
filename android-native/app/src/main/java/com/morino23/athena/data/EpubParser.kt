@@ -19,6 +19,7 @@ import java.net.URLDecoder
 import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
+import javax.xml.XMLConstants
 
 data class EpubDocument(
     val title: String?,
@@ -42,6 +43,8 @@ private data class ManifestItem(
  * plain text and can be layered on later without changing the pagination.
  */
 object EpubParser {
+    private const val MAX_TEXT_ENTRY_BYTES = 4 * 1024 * 1024
+    private const val MAX_TEXT_TOTAL_BYTES = 64 * 1024 * 1024
     private val skipTags = setOf("script", "style", "svg", "link", "meta", "head", "audio", "video", "iframe", "noscript")
     private val containerTags = setOf(
         "div", "section", "article", "main", "body", "header", "footer", "aside",
@@ -50,13 +53,14 @@ object EpubParser {
 
     fun parse(file: File): EpubDocument {
         ZipFile(file).use { zip ->
-            val containerXml = readZipText(zip, "META-INF/container.xml")
+            val textBudget = intArrayOf(MAX_TEXT_TOTAL_BYTES)
+            val containerXml = readZipText(zip, "META-INF/container.xml", textBudget)
                 ?: throw IOException("EPUB is missing META-INF/container.xml")
             val containerDoc = parseXml(containerXml)
             val rootfiles = containerDoc.elementsByLocalName("rootfile")
             val opfPath = rootfiles.firstOrNull()?.getAttribute("full-path")?.takeIf { it.isNotBlank() }
                 ?: throw IOException("EPUB does not declare its OPF file")
-            val opfText = readZipText(zip, opfPath) ?: throw IOException("EPUB OPF file is missing")
+            val opfText = readZipText(zip, opfPath, textBudget) ?: throw IOException("EPUB OPF file is missing")
             val opf = parseXml(opfText)
             val manifest = linkedMapOf<String, ManifestItem>()
             for (item in opf.elementsByLocalName("item")) {
@@ -77,7 +81,7 @@ object EpubParser {
             val chapters = mutableListOf<List<EpubBlock>>()
             val budget = intArrayOf(EpubLimits.IMAGE_BUDGET_BYTES)
             for (item in spine) {
-                val raw = readZipText(zip, item.href) ?: continue
+                val raw = readZipText(zip, item.href, textBudget) ?: continue
                 val body = Jsoup.parse(raw).body() ?: continue
                 val blocks = mutableListOf<EpubBlock>()
                 collectBlocks(body, 0, item.href, zip, blocks, budget)
@@ -107,11 +111,17 @@ object EpubParser {
     }
 
     private fun parseXml(text: String): Document {
+        if (Regex("<!(DOCTYPE|ENTITY)", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
+            throw IOException("EPUB XML with DTD or entities is not allowed")
+        }
         val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = true
+        runCatching { factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
         runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
         runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
         runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        runCatching { factory.isExpandEntityReferences = false }
+        runCatching { factory.isXIncludeAware = false }
         return factory.newDocumentBuilder().parse(InputSource(StringReader(text)))
     }
 
@@ -162,10 +172,17 @@ object EpubParser {
         return parts.joinToString("/")
     }
 
-    private fun readZipText(zip: ZipFile, path: String): String? {
+    private fun readZipText(zip: ZipFile, path: String, budget: IntArray): String? {
         val entry = zip.getEntry(path) ?: return null
+        if (entry.size > MAX_TEXT_ENTRY_BYTES) return null
         return runCatching {
-            zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            zip.getInputStream(entry).use { input ->
+                val bytes = input.readNBytesCompat(MAX_TEXT_ENTRY_BYTES + 1)
+                if (bytes.isEmpty() || bytes.size > MAX_TEXT_ENTRY_BYTES) return@runCatching null
+                if (bytes.size > budget[0]) return@runCatching null
+                budget[0] -= bytes.size
+                String(bytes, Charsets.UTF_8)
+            }
         }.getOrNull()
     }
 

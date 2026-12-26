@@ -39,11 +39,14 @@ test("milestonePages: segments raros no explotan", () => {
   expect(milestonePages(280, 2.9)).toEqual([97, 193]);
 });
 
-test("milestonePages: totalPages 0 o negativo con segments válidos da ceros", () => {
-  expect(milestonePages(0, 4)).toEqual([0, 0, 0, 0]);
-  // entrada absurda (páginas negativas): no explota; ojo que Math.round(-2.5)
-  // es -2 (JS redondea .5 hacia arriba)
-  expect(milestonePages(-5, 2)).toEqual([-2, -5]);
+test("milestonePages: totalPages 0 o negativo no inventa tramos", () => {
+  expect(milestonePages(0, 4)).toEqual([]);
+  expect(milestonePages(-5, 2)).toEqual([]);
+});
+
+test("milestonePages: más tramos que páginas no duplica hitos", () => {
+  expect(milestonePages(3, 10)).toEqual([1, 2, 3]);
+  expect(milestonePages(1, 8)).toEqual([1]);
 });
 
 test("progressPct: página 1 es 0 % (riel vacío tras reinicio)", () => {

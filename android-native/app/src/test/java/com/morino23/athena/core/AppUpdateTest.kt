@@ -43,4 +43,30 @@ class AppUpdateTest {
         assertNull(AppUpdate.selectApkAsset(listOf("Athena-v2.1.37.apk.sha256")))
         assertEquals("Athena-v2.1.37.apk", AppUpdate.apkAssetName("2.1.37"))
     }
+
+    @Test
+    fun `asset must match the release tag version when version is known`() {
+        val names = listOf("Athena-v2.1.37.apk", "Athena-v2.1.38.apk")
+        assertEquals("Athena-v2.1.38.apk", AppUpdate.selectApkAsset(names, "2.1.38"))
+        assertNull(AppUpdate.selectApkAsset(names, "2.1.39"))
+        assertNull(AppUpdate.selectApkAsset(listOf("Athena-v2.1.38.apk.sha256"), "2.1.38"))
+    }
+
+    @Test
+    fun `update urls are limited to https github hosts`() {
+        assertTrue(AppUpdate.isTrustedApkUrl("https://github.com/MoriNo23/Athena/releases/download/v2.1.37/Athena-v2.1.37.apk"))
+        assertTrue(AppUpdate.isTrustedApkUrl("https://release-assets.githubusercontent.com/abc/file.apk"))
+        assertFalse(AppUpdate.isTrustedApkUrl("http://github.com/file.apk"))
+        assertFalse(AppUpdate.isTrustedApkUrl("https://example.com/Athena-v2.1.37.apk"))
+        assertFalse(AppUpdate.isTrustedApkUrl("file:///tmp/Athena-v2.1.37.apk"))
+    }
+
+    @Test
+    fun `parses well formed github sha256 digests`() {
+        val good = "sha256:" + "AB".repeat(32)
+        assertEquals("ab".repeat(32), AppUpdate.parseSha256(good))
+        assertNull(AppUpdate.parseSha256("sha256:abc"))
+        assertNull(AppUpdate.parseSha256(""))
+        assertNull(AppUpdate.parseSha256(null))
+    }
 }

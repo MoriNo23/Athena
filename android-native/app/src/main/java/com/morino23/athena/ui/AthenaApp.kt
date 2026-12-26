@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -44,6 +45,7 @@ import com.morino23.athena.ui.update.UpdatePromptDialog
 import com.morino23.athena.ui.sync.SyncDialog
 import com.morino23.athena.ui.sync.SyncUiStatus
 import com.morino23.athena.ui.sync.probeSyncServer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -78,6 +80,7 @@ fun AthenaApp(
     var importing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var openBook by remember { mutableStateOf<Book?>(null) }
+    var openBookId by rememberSaveable { mutableStateOf<String?>(null) }
     var syncStatus by remember {
         mutableStateOf(
             if (syncStore.baseUrl.isNullOrBlank()) SyncUiStatus.Unconfigured else SyncUiStatus.Checking
@@ -164,7 +167,7 @@ fun AthenaApp(
                     books = loadedBooks
                     sessions = loadedSessions
                 }
-                .onFailure { error = it.message ?: t("library.loadError") }
+                .onFailure { error = t("library.loadError") }
             loading = false
         }
     }
@@ -196,6 +199,7 @@ fun AthenaApp(
             readerOpenedAt = 0
         }
         openBook = null
+        openBookId = null
         scope.launch {
             delay(150)
             refresh()
@@ -204,19 +208,30 @@ fun AthenaApp(
 
     fun runAutoSync() {
         val baseUrl = syncStore.baseUrl.orEmpty()
-        if (baseUrl.isBlank() || autoSyncRunning || syncStatus == SyncUiStatus.Syncing || showSyncDialog) return
+        if (baseUrl.isBlank() || autoSyncRunning || openBook != null ||
+            syncStatus == SyncUiStatus.Syncing || showSyncDialog
+        ) {
+            return
+        }
         autoSyncRunning = true
         scope.launch {
             syncStatus = SyncUiStatus.Syncing
             val startedAt = System.currentTimeMillis()
-            val outcome = runCatching {
-                withContext(Dispatchers.IO) {
-                    syncMutex.withLock {
-                        val report = ServerSync(appContext).autoSync(baseUrl, syncStore.token.orEmpty())
-                        Telemetry.flush(appContext, baseUrl, syncStore.token.orEmpty())
-                        report
+            val outcome = try {
+                Result.success(
+                    withContext(Dispatchers.IO) {
+                        syncMutex.withLock {
+                            val report = ServerSync(appContext).autoSync(baseUrl, syncStore.token.orEmpty())
+                            Telemetry.flush(appContext, baseUrl, syncStore.token.orEmpty())
+                            report
+                        }
                     }
-                }
+                )
+            } catch (cancel: CancellationException) {
+                autoSyncRunning = false
+                throw cancel
+            } catch (failure: Throwable) {
+                Result.failure(failure)
             }
             val seconds = ((System.currentTimeMillis() - startedAt) / 1000).coerceAtLeast(0)
             outcome.onSuccess { report ->
@@ -287,6 +302,21 @@ fun AthenaApp(
         }
     }
 
+    // Si el proceso murió con el lector abierto, vuelve al mismo libro cuando
+    // la biblioteca termina de cargar (la posición sí vive en la BD).
+    LaunchedEffect(loading, books, openBookId) {
+        val id = openBookId
+        if (!loading && openBook == null && id != null) {
+            val restored = books.firstOrNull { it.id == id }
+            if (restored != null) {
+                openBook = restored
+                readerOpenedAt = System.currentTimeMillis()
+            } else {
+                openBookId = null
+            }
+        }
+    }
+
     BackHandler(enabled = openBook != null) {
         closeReader()
     }
@@ -319,13 +349,14 @@ fun AthenaApp(
                 scope.launch {
                     importing = true
                     runCatching { repository.importBook(uri) }
-                        .onFailure { error = it.message ?: t("library.importError") }
+                        .onFailure { error = t("library.importError") }
                     runCatching { repository.listBooks() }.onSuccess { books = it }
                     importing = false
                 }
             },
             onOpen = { book ->
                 openBook = book
+                openBookId = book.id
                 readerOpenedAt = System.currentTimeMillis()
                 Telemetry.log(
                     appContext,

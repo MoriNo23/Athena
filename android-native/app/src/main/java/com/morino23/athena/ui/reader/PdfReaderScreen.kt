@@ -1,5 +1,6 @@
 package com.morino23.athena.ui.reader
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,19 +40,23 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.AppIoScope
 import com.morino23.athena.data.AppSettingsStore
 import com.morino23.athena.data.ReadingCelebrationStore
 import com.morino23.athena.data.PdfPageRenderer
 import com.morino23.athena.data.PdfOcrCache
 import com.morino23.athena.data.PdfOcrExtractor
+import com.morino23.athena.data.PdfRendererSlot
+import com.morino23.athena.data.TeleprompterPositionStore
 import com.morino23.athena.core.ReadingActivityTracker
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.rememberReaderFontFamily
 import com.morino23.athena.ui.teleprompter.PdfTeleprompterScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.morino23.athena.i18n.LocalText
@@ -76,6 +81,7 @@ fun PdfReaderScreen(
     var page by remember(book.id) { mutableStateOf(book.currentPage.coerceAtLeast(1)) }
     var pageCount by remember(book.id) { mutableStateOf(book.totalPages.coerceAtLeast(1)) }
     var renderer by remember(book.id) { mutableStateOf<PdfPageRenderer?>(null) }
+    val rendererSlot = remember(book.id) { PdfRendererSlot() }
     var bitmap by remember(book.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var renderedPage by remember(book.id) { mutableStateOf(0) }
     var showText by remember(book.id) { mutableStateOf(false) }
@@ -84,10 +90,11 @@ fun PdfReaderScreen(
     var ocrError by remember(book.id) { mutableStateOf<String?>(null) }
     val ocrExtractor = remember(book.id) { PdfOcrExtractor() }
     val ocrCache = remember { PdfOcrCache(context.applicationContext) }
+    val positionStore = remember { TeleprompterPositionStore(context.applicationContext) }
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val targetWidth = remember(screenWidthDp) {
+    val targetWidth = remember(screenWidthDp, density) {
         with(density) { screenWidthDp.dp.roundToPx() }.coerceIn(720, 1600)
     }
     val scrollState = rememberScrollState()
@@ -103,6 +110,8 @@ fun PdfReaderScreen(
     val dailyGoal = remember { AppSettingsStore(context.applicationContext).dailyGoal }
     var celebration by remember { mutableStateOf<DailyCelebration?>(null) }
     val pageForTracker = rememberUpdatedState(page)
+    val readerReady = rememberUpdatedState(renderer != null && error == null)
+    var reloadEpoch by remember(book.id) { mutableStateOf(0) }
     val lifecycleOwner = context as? LifecycleOwner
 
     fun finishBook() {
@@ -110,7 +119,13 @@ fun PdfReaderScreen(
         finishing = true
         finishMessage = null
         scope.launch {
-            val result = runCatching { repository.finishBook(book.id) }.getOrNull()
+            val result = try {
+                repository.finishBook(book.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             finishing = false
             if (result == null) {
                 finishMessage = t("reader.finishError")
@@ -134,41 +149,68 @@ fun PdfReaderScreen(
         }
     }
 
-    LaunchedEffect(book.id) {
-        runCatching { repository.openPdf(book) }
-            .onSuccess { opened ->
-                renderer = opened
-                pageCount = opened.pageCount.coerceAtLeast(1)
-                page = book.currentPage.coerceIn(1, pageCount)
+    LaunchedEffect(book.id, reloadEpoch) {
+        try {
+            val opened = repository.openPdf(book)
+            if (!isActive) {
+                opened.close()
+                return@LaunchedEffect
             }
-            .onFailure { error = it.message ?: t("reader.errorOpenPdf") }
+            rendererSlot.replace(opened)
+            renderer = opened
+            pageCount = opened.pageCount.coerceAtLeast(1)
+            page = positionStore.resume(book.id, book.currentPage, pageCount)
+            error = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            error = t("reader.errorOpenPdf")
+        }
+    }
+    DisposableEffect(rendererSlot) {
+        onDispose { rendererSlot.close() }
     }
     val activeRenderer = renderer
-    DisposableEffect(activeRenderer) {
-        onDispose { activeRenderer?.close() }
-    }
     DisposableEffect(ocrExtractor) {
         onDispose { ocrExtractor.close() }
     }
-    LaunchedEffect(renderer, page) {
+    LaunchedEffect(renderer, page, targetWidth, reloadEpoch) {
         val currentRenderer = renderer ?: return@LaunchedEffect
         if (page !in 1..pageCount) return@LaunchedEffect
-        val rendered = runCatching {
-            withContext(Dispatchers.IO) { currentRenderer.render(page - 1, targetWidth) }
-        }.getOrNull()
-        if (rendered != null) {
-            bitmap = rendered
-            renderedPage = page
-            repository.saveProgress(book.id, page)
-            scrollState.scrollTo(0)
-        } else if (error == null) {
-            error = t("reader.errorRenderPage")
+        error = null
+        var pendingBitmap: Bitmap? = null
+        var delivered = false
+        try {
+            val rendered = withContext(Dispatchers.IO) {
+                currentRenderer.render(page - 1, targetWidth)?.also { pendingBitmap = it }
+            }
+            pendingBitmap = null
+            delivered = true
+            if (rendered != null) {
+                bitmap = rendered
+                renderedPage = page
+                repository.saveProgress(book.id, page)
+                scrollState.scrollTo(0)
+            } else if (error == null && !currentRenderer.isClosed) {
+                error = t("reader.errorRenderPage")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (!delivered && error == null && !currentRenderer.isClosed) {
+                error = t("reader.errorRenderPage")
+            } else {
+                throw failure
+            }
+        } finally {
+            pendingBitmap?.let { discarded -> runCatching { discarded.recycle() } }
         }
     }
     LaunchedEffect(book.id) {
         while (true) {
             delay(1000)
-            val visible = lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true
+            val visible = (lifecycleOwner?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true) &&
+                readerReady.value
             val delta = activityTracker.onTick(1000L, pageForTracker.value, visible)
             if (delta != null) {
                 repository.recordReading(book.id, delta.pagesRead, delta.minutes)
@@ -180,7 +222,7 @@ fun PdfReaderScreen(
         onDispose {
             val delta = activityTracker.drain()
             if (delta != null) {
-                runBlocking(Dispatchers.IO) {
+                AppIoScope.scope.launch {
                     runCatching { repository.recordReading(book.id, delta.pagesRead, delta.minutes) }
                 }
             }
@@ -199,19 +241,19 @@ fun PdfReaderScreen(
             return@LaunchedEffect
         }
         ocrError = null
-        val cached = withContext(Dispatchers.IO) { ocrCache.read(book.id, page) }
-        if (cached != null) {
-            ocrText = cached
+        try {
+            val cached = withContext(Dispatchers.IO) { ocrCache.read(book.id, page) }
+            if (cached != null) {
+                ocrText = cached
+                ocrLoading = false
+                return@LaunchedEffect
+            }
+            if (renderedPage != page) return@LaunchedEffect
+            val currentBitmap = bitmap ?: return@LaunchedEffect
+            ocrLoading = true
+            ocrText = null
+            val recognized = ocrExtractor.recognize(currentBitmap)
             ocrLoading = false
-            return@LaunchedEffect
-        }
-        if (renderedPage != page) return@LaunchedEffect
-        val currentBitmap = bitmap ?: return@LaunchedEffect
-        ocrLoading = true
-        ocrText = null
-        val result = runCatching { ocrExtractor.recognize(currentBitmap) }
-        ocrLoading = false
-        result.onSuccess { recognized ->
             if (recognized.text.isBlank()) {
                 ocrText = null
                 ocrError = t("reader.noTextFound")
@@ -221,7 +263,10 @@ fun PdfReaderScreen(
                     ocrCache.write(book.id, page, recognized.text)
                 }
             }
-        }.onFailure {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ocrLoading = false
             ocrError = t("reader.ocrError")
         }
     }
@@ -236,7 +281,7 @@ fun PdfReaderScreen(
         val segmentsNow = railSegments.coerceIn(4, 24)
         val boundaries = (1..segmentsNow).map { idx ->
             ((idx.toFloat() * pageCount) / segmentsNow).roundToInt().coerceIn(1, pageCount)
-        }
+        }.distinct()
         val passed = boundaries.count { page >= it }
         val previous = lastMilestone
         if (previous == null) {
@@ -247,7 +292,7 @@ fun PdfReaderScreen(
                 val pct = ((page.toFloat() / pageCount) * 100).roundToInt()
                 Toast.makeText(
                     context,
-                    t("mile.title", "n" to passed, "m" to segmentsNow) + " · " +
+                    t("mile.title", "n" to passed, "m" to boundaries.size) + " · " +
                         t("mile.body", "pct" to pct, "page" to page),
                     Toast.LENGTH_SHORT,
                 ).show()
@@ -311,12 +356,23 @@ fun PdfReaderScreen(
                 contentAlignment = Alignment.TopCenter,
             ) {
             when {
-                error != null -> Text(
-                    text = error ?: t("common.error"),
-                    color = colors.ink,
-                    style = MaterialTheme.typography.bodyLarge,
+                error != null -> Column(
                     modifier = Modifier.padding(24.dp),
-                )
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = error ?: t("common.error"),
+                        color = colors.ink,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    TextButton(onClick = {
+                        error = null
+                        reloadEpoch += 1
+                    }) {
+                        Text(t("reader.tryAgain"), color = MaterialTheme.colorScheme.primary)
+                    }
+                }
                 showText -> when {
                     ocrLoading -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,

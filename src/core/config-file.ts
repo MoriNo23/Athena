@@ -258,16 +258,18 @@ export function saneaAjustes(raw: unknown): AppSettings & { modes: ModesFichero 
 /** Claves raras en la raíz del fichero (manos curiosas): se conservan al reescribir. */
 let extraKeys: Record<string, unknown> = {};
 
-/** Lee y valida `db/config.json`. Si falta (o está roto), escribe el fichero
-    inicial con defaults + `_doc` y avisa `created`: el cliente usa esa señal
-    para subir la instalación vieja de localStorage. Nunca lanza: si el disco
-    está quisquilloso, la app arranca igual con defaults en memoria. */
-export async function leerAjustes(): Promise<ConfigCompleto & { created: boolean }> {
+/** Lee y valida `db/config.json`. Si falta, escribe el fichero inicial con
+    defaults + `_doc` y avisa `created`: el cliente usa esa señal para subir la
+    instalación vieja de localStorage. Si existe pero está roto, lo respalda
+    como `.roto-*`, arranca con defaults y avisa `corrupt` sin `created`: no es
+    una instalación nueva y no debe pisarse con la caché vieja del navegador.
+    Nunca lanza: si el disco está quisquilloso, la app arranca igual. */
+export async function leerAjustes(): Promise<ConfigCompleto & { created: boolean; corrupt: boolean }> {
   const respuesta = await leerAjustesInterno();
   return respuesta;
 }
 
-async function leerAjustesInterno(): Promise<ConfigCompleto & { created: boolean }> {
+async function leerAjustesInterno(): Promise<ConfigCompleto & { created: boolean; corrupt: boolean }> {
   try {
     const txt = await readFile(rutaConfig(), "utf8");
     if (txt.length > MAX_SIZE) throw new Error("config demasiado grande");
@@ -285,7 +287,7 @@ async function leerAjustesInterno(): Promise<ConfigCompleto & { created: boolean
     }
     const bib = raw.biblioteca ?? {};
     const carpeta = typeof bib.carpeta === "string" ? bib.carpeta.slice(0, 1024) : "";
-    return { settings: saneaAjustes(raw), biblioteca: { carpeta }, _doc: doc, created: false };
+    return { settings: saneaAjustes(raw), biblioteca: { carpeta }, _doc: doc, created: false, corrupt: false };
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
     const roto = err.code !== "ENOENT"; // existe pero no parseó (o el fs tronó)
@@ -306,7 +308,7 @@ async function leerAjustesInterno(): Promise<ConfigCompleto & { created: boolean
     } catch {
       /* disco quisquilloso: la app vive con defaults en memoria */
     }
-    return { ...fresh, created: true };
+    return { ...fresh, created: !roto, corrupt: roto };
   }
 }
 

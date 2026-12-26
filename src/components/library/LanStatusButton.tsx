@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,6 +36,7 @@ export function LanStatusButton() {
   const [checking, setChecking] = useState(true);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const copiedTimer = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
     setChecking(true);
@@ -62,6 +63,11 @@ export function LanStatusButton() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh]);
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    };
+  }, []);
 
   const lanUp = Boolean(info?.urls?.length);
   const offline = !checking && !info;
@@ -136,11 +142,20 @@ export function LanStatusButton() {
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-8 shrink-0 gap-1.5 px-2 text-xs"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(url);
+                        className="tap-44 h-8 shrink-0 gap-1.5 px-2 text-xs"
+                        onClick={async () => {
+                          const clipboard = navigator.clipboard;
+                          if (!clipboard?.writeText) return;
+                          try {
+                            await clipboard.writeText(url);
+                          } catch {
+                            return;
+                          }
                           setCopied(url);
-                          window.setTimeout(() => setCopied((current) => (current === url ? null : current)), 1600);
+                          if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+                          copiedTimer.current = window.setTimeout(() => {
+                            setCopied((current) => (current === url ? null : current));
+                          }, 1600);
                         }}
                       >
                         {copied === url ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}

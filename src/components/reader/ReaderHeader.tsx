@@ -230,7 +230,12 @@ export function ReaderHeader({
         <div className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex">
           <Flame className={`h-3.5 w-3.5 ${todayStreak > 0 ? "text-primary" : ""}`} aria-hidden="true" />
           <span className="tabular-nums">
-            {t("reader.telemetryLine", { n: todayStreak, p: pagesToday, g: dailyGoal, m: sessionMinutes })}
+            {t(todayStreak === 1 ? "reader.telemetryLineOne" : "reader.telemetryLine", {
+              n: todayStreak,
+              p: pagesToday,
+              g: dailyGoal,
+              m: sessionMinutes,
+            })}
           </span>
         </div>
 

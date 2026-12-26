@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n";
 import { AthenaMark } from "@/components/brand/AthenaMark";
 
@@ -16,6 +17,10 @@ export function LoginForm({ destino }: { destino: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    document.title = t("login.title");
+  }, [t]);
 
   const entrar = async () => {
     setLoading(true);
@@ -58,9 +63,14 @@ export function LoginForm({ destino }: { destino: string }) {
               if (!loading) entrar();
             }}
           >
+            <Label htmlFor="login-password" className="sr-only">
+              {t("lib.lockPlaceholder")}
+            </Label>
             <Input
               id="login-password"
+              name="password"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={t("lib.lockPlaceholder")}

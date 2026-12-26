@@ -20,6 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,9 +30,9 @@ import com.morino23.athena.core.LibraryStats
 import com.morino23.athena.core.ReadingStats
 import com.morino23.athena.core.StreakState
 import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.i18n.NativeStrings
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Locale
 import java.util.TimeZone
 
 @Composable
@@ -101,7 +103,7 @@ private fun StatCard(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = label.uppercase(Locale.forLanguageTag(if (t.lang == "en") "en-US" else if (t.lang == "pt") "pt-BR" else "es-ES")),
+                text = label.uppercase(NativeStrings.localeFor(t.lang)),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
@@ -147,8 +149,8 @@ fun StreakCalendar(state: StreakState, todayMillis: Long = System.currentTimeMil
     }
     val daysInMonth = monthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
     val blanks = (monthCal.get(Calendar.DAY_OF_WEEK) + 5) % 7
-    val monthName = remember(monthCal.timeInMillis) {
-        val locale = Locale.forLanguageTag(if (t.lang == "en") "en-US" else if (t.lang == "pt") "pt-BR" else "es-ES")
+    val monthName = remember(monthCal.timeInMillis, t.lang) {
+        val locale = NativeStrings.localeFor(t.lang)
         SimpleDateFormat("MMMM", locale)
             .format(monthCal.time)
             .replaceFirstChar { it.uppercase(locale) }
@@ -233,7 +235,14 @@ fun StreakCalendar(state: StreakState, todayMillis: Long = System.currentTimeMil
                                     } else {
                                         Modifier
                                     }
-                                ),
+                                )
+                                .clearAndSetSemantics {
+                                    contentDescription = "$day $monthName · " + when {
+                                        frozen -> t("stats.legendEmber")
+                                        read && !future -> t("stats.legendRead")
+                                        else -> t("stats.legendMissed")
+                                    }
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(

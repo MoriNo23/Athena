@@ -1,7 +1,6 @@
 package com.morino23.athena.ui.teleprompter
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -37,6 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -52,18 +54,22 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.morino23.athena.data.Book
 import com.morino23.athena.data.BookRepository
+import com.morino23.athena.data.ImageDecode
 import com.morino23.athena.data.PdfOcrCache
 import com.morino23.athena.data.PdfOcrExtractor
 import com.morino23.athena.data.PdfPageRenderer
+import com.morino23.athena.data.PdfRendererSlot
 import com.morino23.athena.i18n.LocalText
+import com.morino23.athena.i18n.NativeStrings
 import com.morino23.athena.ui.reader.ReaderTopBar
 import com.morino23.athena.ui.theme.LocalReaderColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -83,6 +89,7 @@ fun PdfTeleprompterScreen(
     val cache = remember { PdfOcrCache(context.applicationContext) }
     val extractor = remember { PdfOcrExtractor() }
     var renderer by remember(book.id) { mutableStateOf<PdfPageRenderer?>(null) }
+    val rendererSlot = remember(book.id) { PdfRendererSlot() }
     var openError by remember(book.id) { mutableStateOf<String?>(null) }
     val pageCount = book.totalPages.coerceAtLeast(1)
     val positionStore = remember { TeleprompterPositionStore(context.applicationContext) }
@@ -130,7 +137,7 @@ fun PdfTeleprompterScreen(
     val backgroundBitmap by produceState<Bitmap?>(initialValue = null, key1 = backgroundFile) {
         value = withContext(Dispatchers.IO) {
             backgroundFile?.takeIf { it.exists() }?.let { file ->
-                BitmapFactory.decodeFile(file.absolutePath)
+                ImageDecode.decodeFile(file, maxWidth = 1600, maxHeight = 2000)
             }
         }
     }
@@ -206,18 +213,28 @@ fun PdfTeleprompterScreen(
             viewRef.value?.release()
         }
     }
-    val activeRenderer = renderer
-    DisposableEffect(activeRenderer) {
-        onDispose { activeRenderer?.close() }
+    DisposableEffect(rendererSlot) {
+        onDispose { rendererSlot.close() }
     }
+    val activeRenderer = renderer
     DisposableEffect(extractor) {
         onDispose { extractor.close() }
     }
 
     LaunchedEffect(book.id) {
-        runCatching { repository.openPdf(book) }
-            .onSuccess { renderer = it }
-            .onFailure { openError = it.message ?: t("reader.errorOpenPdf") }
+        try {
+            val opened = repository.openPdf(book)
+            if (!isActive) {
+                opened.close()
+                return@LaunchedEffect
+            }
+            rendererSlot.replace(opened)
+            renderer = opened
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            openError = t("reader.errorOpenPdf")
+        }
     }
 
     LaunchedEffect(openError) {
@@ -236,30 +253,38 @@ fun PdfTeleprompterScreen(
         }
         loading = true
         loadError = null
-        val result = runCatching {
+        var pendingBitmap: Bitmap? = null
+        var handedOff = false
+        try {
             val cached = withContext(Dispatchers.IO) { cache.read(book.id, pageIdx) }
             val text = if (cached != null) {
                 cached
             } else {
                 val bitmap = withContext(Dispatchers.IO) {
-                    currentRenderer.render(pageIdx - 1, 1400)
+                    currentRenderer.render(pageIdx - 1, 1400)?.also { pendingBitmap = it }
                 } ?: throw IOException(t("reader.errorRenderPage"))
-                val recognized = try {
-                    extractor.recognize(bitmap).text
-                } finally {
-                    bitmap.recycle()
-                }
+                pendingBitmap = null
+                handedOff = true
+                val recognized = extractor.recognize(bitmap, recycleWhenDone = true).text
                 withContext(Dispatchers.IO) { cache.write(book.id, pageIdx, recognized) }
                 recognized
             }
-            text.split(Regex("\\n\\s*\\n"))
+            val blocks = text.split(Regex("\\n\\s*\\n"))
                 .map { it.replace(Regex("\\s+"), " ").trim() }
                 .filter { it.isNotEmpty() }
                 .map { TeleprompterTiming.TeleprompterBlock(BlockKind.P, it) }
+            loading = false
+            pageBlocks[pageIdx] = blocks
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            loading = false
+            loadError = t("reader.ocrError")
+        } finally {
+            if (!handedOff) {
+                pendingBitmap?.let { discarded -> runCatching { discarded.recycle() } }
+            }
         }
-        loading = false
-        result.onSuccess { blocks -> pageBlocks[pageIdx] = blocks }
-            .onFailure { loadError = it.message ?: t("reader.ocrError") }
     }
 
     LaunchedEffect(pageIdx) { progress = 0 }
@@ -441,13 +466,15 @@ fun PdfTeleprompterScreen(
                                     thumbColor = MaterialTheme.colorScheme.primary,
                                     activeTrackColor = MaterialTheme.colorScheme.primary,
                                 ),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { contentDescription = t("tp.wpsAria") },
                             )
                             Text(
                                 if (instant) {
                                     t("tp.instantLabel")
                                 } else {
-                                    "${String.format(Locale.US, "%.1f", wps)} ${t("settings.wpsUnit")}"
+                                    "${String.format(NativeStrings.localeFor(t.lang), "%.1f", wps)} ${t("settings.wpsUnit")}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.ink,
@@ -458,22 +485,38 @@ fun PdfTeleprompterScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            TextButton(onClick = {
-                                fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f)
-                                settingsStore.teleprompterFontScale = fontScale
-                            }) {
-                                Text("A−", color = colors.ink, fontWeight = FontWeight.SemiBold)
+                            TextButton(
+                                onClick = {
+                                    fontScale = (fontScale - 0.1f).coerceAtLeast(0.8f)
+                                    settingsStore.teleprompterFontScale = fontScale
+                                },
+                                modifier = Modifier.semantics { contentDescription = t("tp.fontMinusAria") },
+                            ) {
+                                Text(
+                                    "A−",
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clearAndSetSemantics { },
+                                )
                             }
                             Text(
                                 t("tp.text", "n" to (fontScale * 100).roundToInt()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.mutedInk,
                             )
-                            TextButton(onClick = {
-                                fontScale = (fontScale + 0.1f).coerceAtMost(1.6f)
-                                settingsStore.teleprompterFontScale = fontScale
-                            }) {
-                                Text("A+", color = colors.ink, fontWeight = FontWeight.SemiBold)
+                            TextButton(
+                                onClick = {
+                                    fontScale = (fontScale + 0.1f).coerceAtMost(1.6f)
+                                    settingsStore.teleprompterFontScale = fontScale
+                                },
+                                modifier = Modifier.semantics { contentDescription = t("tp.fontPlusAria") },
+                            ) {
+                                Text(
+                                    "A+",
+                                    color = colors.ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clearAndSetSemantics { },
+                                )
                             }
                         }
                         Row(

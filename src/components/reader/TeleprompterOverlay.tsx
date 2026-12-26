@@ -369,7 +369,7 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
     onLit: publishLit,
   });
 
-  const { playing, setPlaying, pageDone, bookDone, forward, rewindOne, stepForward, goToNextPage, goToPrevPage } = player;
+  const { playing, setPlaying, pageDone, bookDone, forward, rewindOne, stepForward, goToNextPage, goToPrevPage, loadError, retryLoad } = player;
 
   // Leaving the tab/window pauses the flow instead of reading on unattended.
   useEffect(() => {
@@ -506,6 +506,45 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
   // ---------- teclado ----------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      // Un input/textarea (hoja de fin, por ejemplo) o cualquier diálogo de
+      // Radix abierto encima del overlay manda: no le robamos sus teclas.
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return;
+      }
+      if (document.querySelector('[data-slot="dialog-content"], [data-slot="sheet-content"]')) return;
+      if (e.key === "Tab") {
+        const root = rootRef.current;
+        if (!root) return;
+        const focusables = Array.from(
+          root.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => {
+          const style = window.getComputedStyle(el);
+          return style.display !== "none" && style.visibility !== "hidden" && el.getClientRects().length > 0;
+        });
+        if (focusables.length === 0) {
+          e.preventDefault();
+          root.focus();
+          return;
+        }
+        const active = document.activeElement as HTMLElement | null;
+        const index = active ? focusables.indexOf(active) : -1;
+        if (e.shiftKey) {
+          if (index <= 0) {
+            e.preventDefault();
+            focusables[focusables.length - 1].focus();
+          }
+        } else if (index === -1 || index === focusables.length - 1) {
+          e.preventDefault();
+          focusables[0].focus();
+        }
+        return;
+      }
       // descanso activo: el teclado es del descanso — Esc lo termina antes
       // (y reanuda); el resto de teclas no toca nada bajo el velo
       if (descansoActivoRef.current) {
@@ -956,7 +995,14 @@ export const TeleprompterOverlay = memo(function TeleprompterOverlay({
           gestoRef.current = null;
         }}
       >
-        {stale ? (
+        {loadError ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+            <p className="text-sm text-muted-foreground">{t("tp.loadError")}</p>
+            <Button variant="outline" size="sm" onClick={retryLoad}>
+              {t("stage.tryAgain")}
+            </Button>
+          </div>
+        ) : stale ? (
           <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
             {t("tp.opening")}
           </p>

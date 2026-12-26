@@ -70,7 +70,7 @@ export function TeleprompterSettingsSheet({ open, onOpenChange, book }: Teleprom
       const res = await fetch("/api/teleprompter/fondo", { method: "POST", body: fd });
       const data = (await res.json()) as { ruta?: string; error?: string };
       if (!res.ok || !data.ruta) {
-        setErrorFondo(data.error ?? t("config.tpBgErrorBody"));
+        setErrorFondo(t("config.tpBgErrorBody"));
         return;
       }
       // la ruta la guarda el API en db/config.json Y el store la pinta ya

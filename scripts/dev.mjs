@@ -24,6 +24,8 @@ if (!existsSync(viteBin)) {
 
 // recursos de pdf.js (cmaps, fuentes, wasm) en public/pdfjs: idempotente
 spawnSync(process.execPath, [path.join(raiz, "scripts", "sync-pdfjs.mjs")], { stdio: "inherit" });
+// motor OCR local (Tesseract + cores + idiomas) en public/ocr: idempotente
+spawnSync(process.execPath, [path.join(raiz, "scripts", "sync-ocr.mjs")], { stdio: "inherit" });
 
 const hijos = [];
 

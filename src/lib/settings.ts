@@ -47,7 +47,7 @@ interface SettingsStore extends AppSettings {
   toggleMode: (key: ModeToggleKey) => void;
   setPauseMinutes: (minutes: number) => void;
   setTeleprompter: (patch: Partial<TeleprompterSettings>) => void;
-  addVocab: (entry: VocabEntry) => void;
+  addVocab: (entry: VocabEntry) => Promise<boolean>;
   removeVocab: (id: string) => void;
   reset: () => void;
 }
@@ -121,6 +121,7 @@ const defaultModes: ModesSettings = {
     no escribe 40 veces, escribe al asentarse. `hidratado` evita escribir
     defaults por encima del fichero antes de leerlo. */
 let putTimer: ReturnType<typeof setTimeout> | null = null;
+let putRetry: ReturnType<typeof setTimeout> | null = null;
 let hidratado = false;
 let listenerArrancado = false;
 let docActual: Record<string, string> = {};
@@ -174,21 +175,40 @@ function escribirAhorra(state: SettingsStore) {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ settings: snapshotAjustes(state), _doc: docActual }),
-  }).catch(() => {
-    /* sin red: el fichero queda como estaba; el próximo cambio reintenta */
-  });
+    keepalive: true,
+  })
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (putRetry) {
+        clearTimeout(putRetry);
+        putRetry = null;
+      }
+    })
+    .catch(() => {
+      /* sin red: conserva el estado en memoria y reintenta; el fichero manda
+         hasta que este PUT confirme */
+      if (putRetry) return;
+      putRetry = setTimeout(() => {
+        putRetry = null;
+        if (hidratado) escribirAhorra(useSettings.getState());
+      }, 5000);
+    });
 }
 
 /** Si la pestaña se esconde con un PUT pendiente, lo escribe ya (una vez). */
 if (typeof document !== "undefined" && !listenerArrancado) {
   listenerArrancado = true;
-  document.addEventListener("visibilitychange", () => {
-    if (putTimer && document.visibilityState === "hidden") {
+  const flushPendiente = () => {
+    if (putTimer) {
       clearTimeout(putTimer);
       putTimer = null;
       escribirAhorra(useSettings.getState());
     }
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushPendiente();
   });
+  window.addEventListener("pagehide", flushPendiente);
 }
 
 export const useSettings = create<SettingsStore>()(
@@ -242,9 +262,9 @@ export const useSettings = create<SettingsStore>()(
           const dup = get().vocabulary.some(
             (v) => v.word.toLowerCase() === entry.word.toLowerCase() && v.lang === entry.lang
           );
-          if (dup) return;
+          if (dup) return Promise.resolve(true);
           set((s) => ({ vocabulary: [entry, ...s.vocabulary].slice(0, 500) }));
-          void fetch("/api/vocab", {
+          return fetch("/api/vocab", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(entry),
@@ -261,17 +281,30 @@ export const useSettings = create<SettingsStore>()(
               } else {
                 set((s) => ({ vocabulary: s.vocabulary.filter((v) => v.id !== entry.id) }));
               }
+              return res.ok;
             })
             .catch(() => {
               set((s) => ({ vocabulary: s.vocabulary.filter((v) => v.id !== entry.id) }));
+              return false;
             });
         },
         removeVocab: (id) => {
-          const prev = get().vocabulary;
+          const prevIndex = get().vocabulary.findIndex((v) => v.id === id);
+          const removed = prevIndex >= 0 ? get().vocabulary[prevIndex] : null;
           set((s) => ({ vocabulary: s.vocabulary.filter((v) => v.id !== id) }));
-          void fetch(`/api/vocab/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {
-            set({ vocabulary: prev });
-          });
+          void fetch(`/api/vocab/${encodeURIComponent(id)}`, { method: "DELETE" })
+            .then((res) => {
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            })
+            .catch(() => {
+              if (!removed) return;
+              set((s) => {
+                if (s.vocabulary.some((v) => v.id === id)) return s;
+                const next = s.vocabulary.slice();
+                next.splice(Math.min(prevIndex, next.length), 0, removed);
+                return { vocabulary: next };
+              });
+            });
         },
         reset: () => {
           set((s) => ({ ...defaultSettings, modes: defaultModes, lang: s.lang, vocabulary: s.vocabulary }));
@@ -312,8 +345,10 @@ export async function hidratarAjustes(): Promise<void> {
       biblioteca?: { carpeta: string };
       _doc?: Record<string, string>;
       created?: boolean;
+      corrupt?: boolean;
     };
     docActual = data._doc ?? {};
+    if (data.corrupt) console.warn("config.json was corrupt; defaults loaded from the backup");
 
     const store = useSettings.getState();
     const localSnapshot = snapshotAjustes(store);
@@ -334,10 +369,12 @@ export async function hidratarAjustes(): Promise<void> {
     }
 
     // vocabulario: BD primero; instalación vieja con eco local → migra
+    let vocab: VocabEntry[] | null = null;
     try {
       const vRes = await fetch("/api/vocab");
+      if (!vRes.ok) throw new Error(`HTTP ${vRes.status}`);
       const vData = (await vRes.json()) as { vocabulary: VocabEntry[] };
-      let vocab = vData.vocabulary ?? [];
+      vocab = vData.vocabulary ?? [];
       if (esInstalacionVieja && store.vocabulary.length > 0 && vocab.length === 0) {
         await fetch("/api/vocab/import", {
           method: "POST",
@@ -347,16 +384,21 @@ export async function hidratarAjustes(): Promise<void> {
         const vRes2 = await fetch("/api/vocab");
         vocab = ((await vRes2.json()) as { vocabulary: VocabEntry[] }).vocabulary ?? [];
       }
-      useSettings.setState({ ...finales, vocabulary: vocab });
     } catch {
-      useSettings.setState(finales);
+      vocab = null;
     }
     // si la dueña tocó algo MIENTRAS bajaba el fichero, el fichero no puede
-    // pisarlo: los bloques distintos al snapshot previo quedan como estaban
+    // pisarlo: calcula los bloques tocados ANTES de aplicar los del servidor
     const tocado = bloquesTocados(useSettings.getState(), baseAntes);
+    const combinado = { ...finales, ...(tocado ?? {}) } as AppSettings & { modes: ModesSettings };
+    hidratado = true;
+    useSettings.setState({
+      ...combinado,
+      ...(vocab ? { vocabulary: vocab } : {}),
+      hydrated: true,
+    });
     if (tocado) {
-      useSettings.setState(tocado);
-      putAjustes();
+      escribirAhorra(useSettings.getState());
     }
   } catch {
     /* sin red: toca vivir con el localStorage; se reintenta en el próximo boot */

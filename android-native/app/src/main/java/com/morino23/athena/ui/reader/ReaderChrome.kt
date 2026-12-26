@@ -12,6 +12,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,8 +38,16 @@ fun ReaderTopBar(
             .padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onBack) {
-            Text("‹", style = MaterialTheme.typography.headlineMedium, color = colors.ink)
+        TextButton(
+            onClick = onBack,
+            modifier = Modifier.semantics { contentDescription = t("reader.back") },
+        ) {
+            Text(
+                "‹",
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.ink,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
         }
         Spacer(Modifier.width(2.dp))
         Column(modifier = Modifier.weight(1f)) {

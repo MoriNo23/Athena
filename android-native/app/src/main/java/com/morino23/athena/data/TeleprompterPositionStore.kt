@@ -1,6 +1,7 @@
 package com.morino23.athena.data
 
 import android.content.Context
+import com.morino23.athena.core.TeleprompterResume
 
 /**
  * Remembers the teleprompter position per book: the page and the character
@@ -22,6 +23,9 @@ class TeleprompterPositionStore(context: Context) {
         if (page < 1 || cursor < 0) return null
         return Position(page, cursor)
     }
+
+    fun resume(bookId: String, bookPage: Int, pageCount: Int): Int =
+        TeleprompterResume.page(load(bookId)?.page, bookPage, pageCount)
 
     fun save(bookId: String, page: Int, cursor: Int) {
         prefs.edit().putString(bookId, "${page.coerceAtLeast(1)}:${cursor.coerceAtLeast(0)}").apply()

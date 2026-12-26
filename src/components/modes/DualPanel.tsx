@@ -42,7 +42,7 @@ export function DualPanel({ book, onBookChange, numPages }: DualPanelProps) {
       });
     } catch (e) {
       console.error(e);
-      toast({ title: t("dual.uploadFail"), description: e instanceof Error ? e.message : undefined, duration: 4000 });
+      toast({ title: t("dual.uploadFail"), description: t("edit.tryAgain"), duration: 4000 });
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";

@@ -7,6 +7,11 @@ import type { TextLayer as PdfjsTextLayer } from "pdfjs-dist";
 
 type RenderTaskLike = { cancel: () => void; promise: Promise<unknown> };
 
+/** Techo de píxeles de un solo canvas: zoom alto + DPR 2 en una página carta
+    puede pedir cientos de MB y matar la pestaña. Por encima se reduce la
+    densidad de render (la página se sigue viendo al mismo tamaño CSS). */
+const MAX_CANVAS_PIXELS = 24_000_000;
+
 /** ¿El error es una cancelación intencional (cambio de página/zoom)? No es un fallo real. */
 function isRenderCancelled(e: unknown): boolean {
   const name = (e as { name?: string })?.name;
@@ -116,7 +121,11 @@ export function usePdfPageRender(opts: {
 
   // ---- Render de la página actual ----
   useEffect(() => {
-    if (!doc || suspended) return;
+    if (!doc || suspended) {
+      setRenderingPage(false);
+      onBusyChange(false);
+      return;
+    }
     let cancelled = false;
 
     (async () => {
@@ -126,7 +135,10 @@ export function usePdfPageRender(opts: {
         const page = await doc.getPage(pageNum);
         if (cancelled) return;
 
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const cssViewport = page.getViewport({ scale });
+        const desiredDpr = Math.min(2, window.devicePixelRatio || 1);
+        const cssPixels = Math.max(1, cssViewport.width * cssViewport.height);
+        const dpr = Math.min(desiredDpr, Math.sqrt(MAX_CANVAS_PIXELS / cssPixels));
         const viewport = page.getViewport({ scale: scale * dpr });
         const canvas = canvasRef.current;
         if (!canvas || cancelled) return;
@@ -147,18 +159,18 @@ export function usePdfPageRender(opts: {
           isCancelled: () => cancelled,
         });
 
-        if (!cancelled) {
-          setRenderingPage(false);
-          onBusyChange(false);
-        }
       } catch (e) {
         // Cancelaciones intencionales no son error
         if (!isRenderCancelled(e)) {
           console.error("Error renderizando página", e);
-          if (!cancelled) {
-            setRenderingPage(false);
-            onBusyChange(false);
-          }
+        }
+      } finally {
+        // Los returns tempranos (canvas ausente, sin contexto, cancelación)
+        // también apagan el estado; si una ejecución nueva ya arrancó, la
+        // vieja no puede pisarla.
+        if (!cancelled) {
+          setRenderingPage(false);
+          onBusyChange(false);
         }
       }
     })();

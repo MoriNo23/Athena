@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { searchCover, uploadCover, type CoverHit } from "@/lib/cover-search";
+import { searchCover, uploadCover, type CoverHit, type UploadedCoverBook } from "@/lib/cover-search";
+import { portadaUrlDe } from "@/core/cover";
 import { useI18n } from "@/lib/i18n";
 
 type CoverSource = "openlibrary" | "googlebooks";
@@ -21,7 +22,12 @@ export function useCoverManager(opts: {
   book: { id: string; title: string; author: string | null; coverPath: string | null } | null;
   title: string;
   author: string;
-  onSaved: (book: { id: string; title: string; author: string | null; coverPath: string | null }) => void;
+  onSaved: (book: {
+    id: string;
+    coverPath: string;
+    title?: string;
+    author?: string | null;
+  }) => void;
 }) {
   const { open, book, title, author, onSaved } = opts;
   const { toast } = useToast();
@@ -36,11 +42,21 @@ export function useCoverManager(opts: {
       En la app APK el motor offline responde la subida con la portada como
       data URL (las <img> no pasan por fetch): se usa tal cual. */
   const urlPortada = (coverPath: string | null, bust = false): string | null =>
-    coverPath && coverPath.startsWith("data:")
-      ? coverPath
-      : coverPath && coverPath.startsWith("/uploads/")
-        ? `/api/books/${book?.id ?? ""}/cover${bust ? `?v=${Date.now()}` : ""}`
-        : coverPath;
+    portadaUrlDe({ id: book?.id ?? "", coverPath }, bust ? Date.now() : undefined);
+
+  /** Refleja la portada persistida en la vista previa y en la biblioteca. */
+  const aplicarPortada = (coverPath: string, serverBook?: UploadedCoverBook) => {
+    if (!book) return;
+    // bust: la URL /api/books/[id]/cover es la misma pero la imagen cambió
+    setCover(urlPortada(coverPath, true));
+    onSaved({
+      id: book.id,
+      coverPath,
+      // solo metadatos persistidos que devuelve el servidor, nunca el borrador
+      ...(serverBook?.title !== undefined ? { title: serverBook.title } : {}),
+      ...(serverBook && "author" in serverBook ? { author: serverBook.author ?? null } : {}),
+    });
+  };
 
   // al abrir el diálogo, la portada parte de la actual del libro
   useEffect(() => {
@@ -52,20 +68,18 @@ export function useCoverManager(opts: {
 
   /** Sube/aplica el hit encontrado y avisa; devuelve si la portada quedó aplicada */
   const applyHit = useCallback(
-    async (hit: CoverHit, meta: { title: string; author: string }): Promise<boolean> => {
+    async (hit: CoverHit): Promise<boolean> => {
       if (!book || !hit) return false;
       const up = await uploadCover(book.id, hit);
       if (!up.ok || !up.coverPath) {
         toast({
           title: t("cover.applyFailTitle"),
-          description: up.error ?? t("edit.tryAgain"),
+          description: t("edit.tryAgain"),
           variant: "destructive",
         });
         return false;
       }
-      // bust: la URL /api/books/[id]/cover es la misma pero la imagen cambió
-      setCover(urlPortada(up.coverPath ?? null, true));
-      onSaved({ id: book.id, title: meta.title, author: meta.author || null, coverPath: up.coverPath });
+      aplicarPortada(up.coverPath, up.book);
       const src = sourceLabel(hit.source);
       toast({
         title: t("cover.updatedTitle"),
@@ -104,7 +118,7 @@ export function useCoverManager(opts: {
           }
           return false;
         }
-        return await applyHit(hit, meta);
+        return await applyHit(hit);
       } catch {
         if (!silent) {
           toast({
@@ -130,25 +144,21 @@ export function useCoverManager(opts: {
       }
       setImporting(true);
       try {
-        const fd = new FormData();
-        fd.append("file", file);
-        const res = await fetch(`/api/books/${book.id}/cover`, { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? t("cover.uploadError"));
-        setCover(urlPortada(data.book.coverPath ?? null));
-        onSaved({ id: book.id, title: title.trim() || book.title, author: author.trim() || null, coverPath: data.book.coverPath });
+        const up = await uploadCover(book.id, { blob: file, url: "" });
+        if (!up.ok || !up.coverPath) throw new Error(up.error ?? t("cover.uploadError"));
+        aplicarPortada(up.coverPath, up.book);
         toast({ title: t("cover.appliedTitle"), description: t("cover.appliedBody") });
-      } catch (e) {
+      } catch {
         toast({
           title: t("cover.imageFailTitle"),
-          description: e instanceof Error ? e.message : t("edit.tryAgain"),
+          description: t("edit.tryAgain"),
           variant: "destructive",
         });
       } finally {
         setImporting(false);
       }
     },
-    [book, title, author, onSaved, toast]
+    [book, onSaved, toast, t]
   );
 
   return { cover, searching, importing, fileRef, runCoverSearch, onPickFile };

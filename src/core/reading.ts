@@ -242,9 +242,17 @@ export function shouldMarkPage(opts: {
 
 /** Límites de página de cada tramo del riel (hitos) */
 export function milestonePages(totalPages: number, segments: number): number[] {
+  if (!Number.isFinite(segments) || segments <= 0 || !Number.isFinite(totalPages) || totalPages <= 0) {
+    return [];
+  }
+  const total = Math.floor(totalPages);
   const out: number[] = [];
+  const seen = new Set<number>();
   for (let i = 1; i <= segments; i++) {
-    out.push(Math.round((i * totalPages) / segments));
+    const page = Math.min(total, Math.max(1, Math.round((i * total) / segments)));
+    if (seen.has(page)) continue;
+    seen.add(page);
+    out.push(page);
   }
   return out;
 }

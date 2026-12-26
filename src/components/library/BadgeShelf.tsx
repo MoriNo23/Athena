@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { Medal, Trophy } from "lucide-react";
 import { BADGE_TIERS } from "@/core/types";
+import { portadaUrlDe } from "@/core/cover";
 import { useI18n } from "@/lib/i18n";
 import type { BookWithSessions } from "@/hooks/use-library-books";
 
@@ -58,6 +59,7 @@ export function BadgeShelf({ books, onOpen }: BadgeShelfProps) {
             const tierLabel = t(`badge.${meta.key}`);
             const nextTier =
               tier === 1 ? t("shelf.nextBronce") : tier === 2 ? t("shelf.nextPlata") : tier === 3 ? t("shelf.nextOro") : t("shelf.maxTier");
+            const coverSrc = b.coverUrl ?? portadaUrlDe(b);
             return (
               <button
                 key={b.badge ? b.id : b.id}
@@ -67,9 +69,9 @@ export function BadgeShelf({ books, onOpen }: BadgeShelfProps) {
                 data-testid="badge-item"
               >
                 <div className={`badge-frame tier-${meta.key} h-20 w-20 transition-transform group-hover:-translate-y-0.5`}>
-                  {b.coverUrl ?? b.coverPath ? (
+                  {coverSrc ? (
                     <img
-                      src={b.coverUrl ?? b.coverPath!}
+                      src={coverSrc}
                       alt={t("shelf.badgeAlt", { title: b.title })}
                       className="h-full w-full object-cover"
                     />

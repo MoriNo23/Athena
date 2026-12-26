@@ -6,6 +6,8 @@ import { useI18n } from "@/lib/i18n";
 import { probePdf, titleFromFileName } from "@/lib/pdf-client";
 import { probeEpub } from "@/core/epub";
 
+const MAX_BOOK_BYTES = 200 * 1024 * 1024;
+
 /**
  * Flujo de subida de libros (PDF o EPUB): arrastrar o elegir archivo → probe
  * (páginas + portada; título/autor si el EPUB los trae) → diálogo de ficha →
@@ -35,6 +37,10 @@ export function useBookUpload(opts: { onUploaded: () => Promise<void> }) {
         toast({ title: t("toast.badFormatTitle"), description: t("toast.badFormatBody") });
         return;
       }
+      if (file.size > MAX_BOOK_BYTES) {
+        toast({ title: t("toast.tooBigTitle"), description: t("toast.tooBigBody") });
+        return;
+      }
       setProbing(true);
       try {
         if (isEpub) {
@@ -49,12 +55,10 @@ export function useBookUpload(opts: { onUploaded: () => Promise<void> }) {
           setFormTitle(titleFromFileName(file.name));
           setFormAuthor("");
         }
-      } catch (e) {
+      } catch {
         toast({
           title: isEpub ? t("toast.epubBad") : t("toast.pdfBad"),
-          description: isEpub
-            ? e instanceof Error ? e.message : t("toast.epubMsg")
-            : t("toast.pdfMsg"),
+          description: isEpub ? t("toast.epubMsg") : t("toast.pdfMsg"),
           variant: "destructive",
         });
       } finally {
@@ -82,6 +86,7 @@ export function useBookUpload(opts: { onUploaded: () => Promise<void> }) {
       const data = await new Promise<{ ok: boolean; status: number; body: { book?: { title: string; totalPages: number }; error?: string } }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "/api/books");
+        xhr.timeout = 10 * 60 * 1000;
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) setUploadPct(Math.min(99, Math.round((e.loaded / e.total) * 100)));
         };
@@ -99,16 +104,18 @@ export function useBookUpload(opts: { onUploaded: () => Promise<void> }) {
           resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, body });
         };
         xhr.onerror = () => reject(new Error(t("toast.network")));
+        xhr.ontimeout = () => reject(new Error(t("toast.network")));
+        xhr.onabort = () => reject(new Error(t("toast.network")));
         xhr.send(fd);
       });
 
       if (data.status === 409) {
         // Duplicado: el PDF ya estaba. Aviso tranquilo, no error.
-        toast({ title: t("toast.dupTitle"), description: data.body.error ?? t("toast.dupBody") });
+        toast({ title: t("toast.dupTitle"), description: t("toast.dupBody") });
         setPendingFile(null);
         return;
       }
-      if (!data.ok) throw new Error(data.body.error ?? t("toast.failTitle"));
+      if (!data.ok) throw new Error(t("edit.tryAgain"));
       const isEpubBook = pendingFile.file.name.toLowerCase().endsWith(".epub");
       toast({
         title: t("toast.addedTitle"),
@@ -117,7 +124,11 @@ export function useBookUpload(opts: { onUploaded: () => Promise<void> }) {
       setPendingFile(null);
       await onUploaded();
     } catch (e) {
-      toast({ title: t("toast.failTitle"), description: e instanceof Error ? e.message : t("edit.tryAgain"), variant: "destructive" });
+      toast({
+        title: t("toast.failTitle"),
+        description: e instanceof Error ? e.message : t("edit.tryAgain"),
+        variant: "destructive",
+      });
     } finally {
       setUploading(false);
       setUploadPhase("idle");

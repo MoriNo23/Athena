@@ -48,6 +48,10 @@ class UpdateController(
                 return@launch
             }
             if (AppUpdate.isUpdateAvailable(currentVersion, release.version)) {
+                if (available?.version != release.version) {
+                    readyFile?.let { old -> runCatching { old.delete() } }
+                    readyFile = null
+                }
                 available = release
                 if (!manual && settings.updateDismissedVersion != release.version) {
                     promptVisible = true
@@ -81,7 +85,11 @@ class UpdateController(
         progress = 0f
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { manager.download(release) { p -> progress = p } }
+                runCatching {
+                    manager.download(release) { p ->
+                        scope.launch { progress = p }
+                    }
+                }
             }
             downloading = false
             result.onSuccess { file ->

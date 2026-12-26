@@ -81,19 +81,28 @@ fun SyncFeedbackButton(
         SyncUiStatus.Offline -> Icons.Filled.Warning
         SyncUiStatus.Unconfigured -> Icons.Filled.AddCircle
     }
-    val transition = rememberInfiniteTransition(label = "sync-feedback")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
-        label = "sync-angle",
-    )
     IconButton(onClick = onClick, modifier = modifier.size(48.dp)) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(23.dp).rotate(if (spinning) angle else 0f),
-        )
+        if (spinning) {
+            val transition = rememberInfiniteTransition(label = "sync-feedback")
+            val angle by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+                label = "sync-angle",
+            )
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(23.dp).rotate(angle),
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(23.dp),
+            )
+        }
     }
 }

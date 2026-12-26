@@ -117,6 +117,25 @@ export function useTeleprompterPlayer({
   /** la página actual se agotó: sin Auto espera la orden */
   const [pageDone, setPageDone] = useState(false);
   const [bookDone, setBookDone] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const mountedRef = useRef(true);
+  const windowEpochRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      windowEpochRef.current += 1;
+    };
+  }, []);
+  const retryLoad = useCallback(() => {
+    windowEpochRef.current += 1;
+    winRef.current = null;
+    winSourceRef.current = null;
+    setWin(null);
+    setLoadError(false);
+    setRetryNonce((n) => n + 1);
+  }, [setWin, winRef, winSourceRef]);
   const litRef = useRef(0);
   const onLitRef = useRef(onLit);
   useEffect(() => {
@@ -241,42 +260,50 @@ export function useTeleprompterPlayer({
     // loadBlocks cambia de identidad al llegar el doc y este efecto re-corre
     if (!hasSource) return;
 
+    const token = ++windowEpochRef.current;
+    setLoadError(false);
     let alive = true;
     void (async () => {
-      let start = pageNum;
-      let first = await loadBlocks(start);
-      // portada o página muda: el flujo arranca en la siguiente con texto
-      if (teleprompterCharCount(first) === 0) {
-        for (let p = pageNum + 1; p <= Math.min(numPages, pageNum + 3); p++) {
-          const blocks = await loadBlocks(p);
-          if (teleprompterCharCount(blocks) > 0) {
-            start = p;
-            first = blocks;
-            break;
+      try {
+        let start = pageNum;
+        let first = await loadBlocks(start);
+        // portada o página muda: el flujo arranca en la siguiente con texto
+        if (teleprompterCharCount(first) === 0) {
+          for (let p = pageNum + 1; p <= Math.min(numPages, pageNum + 3); p++) {
+            const blocks = await loadBlocks(p);
+            if (teleprompterCharCount(blocks) > 0) {
+              start = p;
+              first = blocks;
+              break;
+            }
           }
         }
+        const next = start < numPages ? await loadBlocks(start + 1) : null;
+        if (!alive || !mountedRef.current || windowEpochRef.current !== token) return;
+        const opened: StreamWindow = { start, pages: [first, next] };
+        winRef.current = opened;
+        winSourceRef.current = sourceKey;
+        litRef.current = 0;
+        // DOM nuevo (nodos recién montados, todo apagado): forzar un repaso
+        paintedRef.current = -1;
+        crossedRef.current = 0;
+        lastFiredRef.current = start;
+        setWin(opened);
+        setPlaying(true);
+        setPageDone(false);
+        setBookDone(false);
+        // alineación al abrir: no es lectura, no suma páginas
+        if (start !== pageNum) onGoToPageRef.current(start, { silent: true });
+      } catch {
+        if (alive && mountedRef.current && windowEpochRef.current === token) {
+          setLoadError(true);
+        }
       }
-      const next = start < numPages ? await loadBlocks(start + 1) : null;
-      if (!alive) return;
-      const opened: StreamWindow = { start, pages: [first, next] };
-      winRef.current = opened;
-      winSourceRef.current = sourceKey;
-      litRef.current = 0;
-      // DOM nuevo (nodos recién montados, todo apagado): forzar un repaso
-      paintedRef.current = -1;
-      crossedRef.current = 0;
-      lastFiredRef.current = start;
-      setWin(opened);
-      setPlaying(true);
-      setPageDone(false);
-      setBookDone(false);
-      // alineación al abrir: no es lectura, no suma páginas
-      if (start !== pageNum) onGoToPageRef.current(start, { silent: true });
     })();
     return () => {
       alive = false;
     };
-  }, [pageNum, numPages, loadBlocks, sourceKey, hasSource, setWin, winRef, winSourceRef]);
+  }, [pageNum, numPages, loadBlocks, sourceKey, hasSource, setWin, winRef, winSourceRef, retryNonce]);
 
   // ---------- añadir la página siguiente DEBAJO de la columna ----------
   /**
@@ -296,17 +323,22 @@ export function useTeleprompterPlayer({
     const opened: StreamWindow = { start: cur.start, pages: [...cur.pages, null] };
     winRef.current = opened;
     setWin(opened);
-    void loadBlocks(nextPage).then((blocks) => {
-      const live = winRef.current;
-      if (!live) return; // el lector saltó a otra parte: nada que rellenar
-      const idx = nextPage - live.start;
-      if (idx < 0 || idx >= live.pages.length || live.pages[idx] != null) return;
-      const pages = live.pages.slice();
-      pages[idx] = blocks;
-      const filled: StreamWindow = { start: live.start, pages };
-      winRef.current = filled;
-      setWin(filled);
-    });
+    void loadBlocks(nextPage)
+      .then((blocks) => {
+        if (!mountedRef.current) return;
+        const live = winRef.current;
+        if (!live) return; // el lector saltó a otra parte: nada que rellenar
+        const idx = nextPage - live.start;
+        if (idx < 0 || idx >= live.pages.length || live.pages[idx] != null) return;
+        const pages = live.pages.slice();
+        pages[idx] = blocks;
+        const filled: StreamWindow = { start: live.start, pages };
+        winRef.current = filled;
+        setWin(filled);
+      })
+      .catch(() => {
+        if (mountedRef.current) setLoadError(true);
+      });
   }, [loadBlocks, numPages, setWin, winRef]);
 
   // ---------- anuncio de progreso al entrar en una página nueva ----------
@@ -518,14 +550,22 @@ export function useTeleprompterPlayer({
     const atWindowGap = () =>
       win.pages[win.pages.length - 1] == null && win.start + win.pages.length - 1 < numPages;
 
+    // La poda hace medidas de layout (getBoundingClientRect) y solo tiene
+    // sentido al cruzar una página: medirla en cada letra contradecía el
+    // «sin reflow por letra» del motor.
+    let prunePage = teleprompterPageContaining(pageOffsets, litRef.current);
     const step = () => {
       if (cancelled) return;
       // un avance manual puede haber movido el encendido: el motor sigue desde
       // ahí en vez de volver a iluminar por detrás
       if (litRef.current > i) i = litRef.current;
-      // poda invisible (solo fuera de encuadre): si podó, la ventana cambió de
-      // identidad y el efecto re-arranca con los índices ya reasentados
-      if (pruneFront() > 0) return;
+      const pageNow = teleprompterPageContaining(pageOffsets, i);
+      if (pageNow > prunePage) {
+        prunePage = pageNow;
+        // poda invisible (solo fuera de encuadre): si podó, la ventana cambió
+        // de identidad y el efecto re-arranca con los índices ya reasentados
+        if (pruneFront() > 0) return;
+      }
       if (i >= spans.length) {
         if (atWindowGap()) return;
         // sin última línea medible (final del flujo): la página se agotó.
@@ -706,29 +746,35 @@ export function useTeleprompterPlayer({
     const cur = winRef.current;
     if (!cur || cur.start <= 1) return;
     const prev = cur.start - 1;
+    const token = ++windowEpochRef.current;
     setPlaying(false);
     void (async () => {
-      const blocks = await loadBlocks(prev);
-      const all = teleprompterCharCount(blocks);
-      // ancla del prepend: el PUNTO DE REANUDACIÓN (inicio de la página que
-      // estaba en curso, índice `all` en la ventana nueva) aterriza donde está
-      // ahora el carácter activo (zona cómoda) — la lectora vuelve una página
-      // y la ve desde arriba, con la anterior encendida para releer
-      stageViewAnchor(litRef.current, all);
-      const next: StreamWindow = { start: prev, pages: [blocks, ...cur.pages] };
-      winRef.current = next;
-      litRef.current = all;
-      // página PREPENDIDA: sus nodos son nuevos y salen apagados — hay que
-      // encenderlos (relectura completa), forzar el repaso una vez
-      paintedRef.current = -1;
-      setWin(next);
-      setPageDone(false);
-      setBookDone(false);
-      // el flujo queda al inicio de la página 1 de la ventana (la anterior
-      // entera, encendida para releer): una frontera cruzada, la vista en prev
-      crossedRef.current = 1;
-      lastFiredRef.current = prev;
-      onGoToPageRef.current(prev);
+      try {
+        const blocks = await loadBlocks(prev);
+        if (!mountedRef.current || windowEpochRef.current !== token) return;
+        const all = teleprompterCharCount(blocks);
+        // ancla del prepend: el PUNTO DE REANUDACIÓN (inicio de la página que
+        // estaba en curso, índice `all` en la ventana nueva) aterriza donde está
+        // ahora el carácter activo (zona cómoda) — la lectora vuelve una página
+        // y la ve desde arriba, con la anterior encendida para releer
+        stageViewAnchor(litRef.current, all);
+        const next: StreamWindow = { start: prev, pages: [blocks, ...cur.pages] };
+        winRef.current = next;
+        litRef.current = all;
+        // página PREPENDIDA: sus nodos son nuevos y salen apagados — hay que
+        // encenderlos (relectura completa), forzar el repaso una vez
+        paintedRef.current = -1;
+        setWin(next);
+        setPageDone(false);
+        setBookDone(false);
+        // el flujo queda al inicio de la página 1 de la ventana (la anterior
+        // entera, encendida para releer): una frontera cruzada, la vista en prev
+        crossedRef.current = 1;
+        lastFiredRef.current = prev;
+        onGoToPageRef.current(prev);
+      } catch {
+        if (mountedRef.current && windowEpochRef.current === token) setLoadError(true);
+      }
     })();
   }, [loadBlocks, setWin, stageViewAnchor, winRef]);
 
@@ -810,5 +856,17 @@ export function useTeleprompterPlayer({
     else setBookDone(true);
   }, [bookDone, pageDone, playing, win, crossBoundaries, numPages, pageOffsets, totalChars, stream, spansRef, markIfLastLine, plainHeadings, publishLit]);
 
-  return { playing, setPlaying, pageDone, bookDone, forward, rewindOne, stepForward, goToNextPage, goToPrevPage };
+  return {
+    playing,
+    setPlaying,
+    pageDone,
+    bookDone,
+    forward,
+    rewindOne,
+    stepForward,
+    goToNextPage,
+    goToPrevPage,
+    loadError,
+    retryLoad,
+  };
 }

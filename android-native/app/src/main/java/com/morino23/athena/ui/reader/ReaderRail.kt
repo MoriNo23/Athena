@@ -16,12 +16,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.morino23.athena.ui.theme.LocalReaderColors
 import com.morino23.athena.ui.theme.railColor
+import com.morino23.athena.i18n.LocalText
 import kotlin.math.roundToInt
 
 @Composable
@@ -36,6 +39,7 @@ fun ReaderRail(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalReaderColors.current
+    val t = LocalText.current
     val safeSegments = segments.coerceIn(4, 24)
     val fraction = progress.coerceIn(0f, 1f)
     val fill = railColor(theme)
@@ -43,7 +47,11 @@ fun ReaderRail(
 
     if (vertical) {
         Column(
-            modifier = modifier.width(6.dp),
+            modifier = modifier
+                .width(6.dp)
+                .clearAndSetSemantics {
+                    contentDescription = t("reader.railAria", "pct" to (fraction * 100).roundToInt())
+                },
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             for (index in 0 until safeSegments) {
@@ -71,7 +79,9 @@ fun ReaderRail(
         }
     } else {
         Column(
-            modifier = modifier,
+            modifier = modifier.clearAndSetSemantics {
+                contentDescription = t("reader.railAria", "pct" to (fraction * 100).roundToInt())
+            },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (showLabels) {
@@ -90,7 +100,7 @@ fun ReaderRail(
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
                             fontSize = 10.sp,
-                            color = if (currentPage >= boundary) fill else colors.mutedInk.copy(alpha = 0.7f),
+                            color = if (currentPage >= boundary) fill else colors.mutedInk,
                             fontWeight = if (currentPage >= boundary) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }

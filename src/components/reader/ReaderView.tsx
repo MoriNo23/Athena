@@ -333,6 +333,12 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
 
   // Pantalla de fin persistente (F15): el toast se va, el cierre se queda.
   const [finishSheet, setFinishSheet] = useState<FinishBadgeInfo | null>(null);
+  useEffect(() => {
+    // La hoja de fin vive fuera del overlay (z-50): si el libro termina en el
+    // teleprompter, cerramos el modo para que la hoja quede visible y el
+    // teclado deje de ser del overlay.
+    if (finishSheet && tpOpen) setTpOpen(false);
+  }, [finishSheet, tpOpen]);
   // Hoja de ajustes del teleprompter: única casa (overlay y ConfigPanel la abren)
   const [tpSettingsOpen, setTpSettingsOpen] = useState(false);
 
@@ -843,17 +849,20 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
   );
 
   // EPUB: visor de páginas virtuales (el zoom de PDF no aplica; la letra manda)
-  // En vista continua el scroll manda la página: se adopta en silencio (sin
-  // giro ni hitos por tick) y solo se persiste el progreso, como un salto mudo.
+  // En vista continua el scroll manda la página y pasa por el mismo contable
+  // que girar: hitos, pausa natural y fin de libro.
   const epubContinuous = useSettings((s) => s.reading.epubContinuous);
   const onVisiblePageContinuous = useCallback(
     (p: number) => {
       if (p === pageNumRef.current) return;
+      const prev = pageNumRef.current;
       pageNumRef.current = p;
       setPageNum(p);
+      turn(p, prev, false, () => extrasRef.current.pause?.recap ?? "", false);
+      commitMilestones(p, false);
       scheduleSave(p);
     },
-    [scheduleSave],
+    [scheduleSave, turn, commitMilestones],
   );
   const epubViewport = (
     <EpubViewport
@@ -873,7 +882,7 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
     <div
       data-reader-font={readerFont}
       className={cn(
-        "lector-marco flex h-screen flex-col overflow-hidden",
+        "lector-marco flex flex-col overflow-hidden",
         chromeHidden && "chrome-immersed"
       )}
     >
@@ -932,8 +941,12 @@ export function ReaderView({ book, onBack, onBookChange }: ReaderViewProps) {
                 error={error}
                 onBack={onBack}
                 onRetry={() => {
-                  setPdfError(null);
-                  setViewerEpoch((e) => e + 1);
+                  if (isEpub) {
+                    epub.retry();
+                  } else {
+                    setPdfError(null);
+                    setViewerEpoch((e) => e + 1);
+                  }
                 }}
                 dualActive={dualActive}
                 book={book}

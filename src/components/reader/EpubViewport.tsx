@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { reflowFilterCss, useSettings } from "@/lib/settings";
 import { useI18n } from "@/lib/i18n";
@@ -29,7 +29,7 @@ interface EpubViewportProps {
  * el visor de PDF. Reutiliza data-viewport="pdf" para que los atajos, el
  * salto de ↑/↓ y el cierre del diccionario al hacer scroll funcionen igual.
  */
-export function EpubViewport({ pages, pageNum, fontScale, onFontDelta, continuous = false, onVisiblePage }: EpubViewportProps) {
+export const EpubViewport = memo(function EpubViewport({ pages, pageNum, fontScale, onFontDelta, continuous = false, onVisiblePage }: EpubViewportProps) {
   const filters = useSettings((s) => s.filters);
   const wheelBoost = useSettings((s) => s.reading.wheelBoost);
   const { t } = useI18n();
@@ -85,8 +85,34 @@ export function EpubViewport({ pages, pageNum, fontScale, onFontDelta, continuou
   // parseado en memoria); si un libro enorme pesa en el APK, virtualizar por
   // ventana de páginas con el mismo contrato onVisiblePage.
   const pageRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const topsRef = useRef<number[]>([]);
   const lastReportedRef = useRef(0);
   const rafRef = useRef(0);
+
+  const measureTops = useCallback(() => {
+    topsRef.current = pageRefs.current.filter(Boolean).map((n) => n!.offsetTop);
+  }, []);
+
+  // Los offsetTop se miden al montar/cambiar página/tipografía o el ancho:
+  // leerlos en cada rAF de scroll era O(N) de layout por frame.
+  useEffect(() => {
+    if (!continuous || !pages) {
+      topsRef.current = [];
+      return;
+    }
+    measureTops();
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measureTops);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [continuous, pages, fontScale, measureTops]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   // salto que NO viene del scroll (riel, cabecera, atajos, restauración):
   // desplaza al ancla de la página. El que viene del scroll ya está ahí.
@@ -98,13 +124,14 @@ export function EpubViewport({ pages, pageNum, fontScale, onFontDelta, continuou
     if (el && anchor) el.scrollTop = anchor.offsetTop;
   }, [continuous, pages, pageNum]);
 
-  const onScrollContinuous = () => {
+  const onScrollContinuous = useCallback(() => {
     if (!continuous || rafRef.current) return;
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = 0;
       const el = containerRef.current;
       if (!el) return;
-      const tops = pageRefs.current.filter(Boolean).map((n) => n!.offsetTop);
+      if (topsRef.current.length !== (pages?.length ?? 0)) measureTops();
+      const tops = topsRef.current;
       if (tops.length === 0) return;
       const pagina = paginaVisibleEnScroll(tops, el.scrollTop, el.clientHeight);
       if (pagina !== lastReportedRef.current) {
@@ -112,7 +139,7 @@ export function EpubViewport({ pages, pageNum, fontScale, onFontDelta, continuou
         onVisiblePage?.(pagina);
       }
     });
-  };
+  }, [continuous, measureTops, onVisiblePage, pages]);
 
   // ---- Rueda: Ctrl = tamaño de letra; boost configurable para el resto ----
   useEffect(() => {
@@ -221,4 +248,4 @@ export function EpubViewport({ pages, pageNum, fontScale, onFontDelta, continuou
       )}
     </div>
   );
-}
+});
