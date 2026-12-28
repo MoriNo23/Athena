@@ -79,7 +79,9 @@ que te devuelven a leer hoy.
   ya actualizados **no recibirían el cambio** (Android lo toma como la misma
   versión o una regresión). Regla: cambio que merezca release → sube el parche
   (`2.1.0` → `2.1.1`) en el mismo PR. `versionCode` = mayor·100000 +
-  menor·1000 + parche·10, así que 201010 > 201000.
+  menor·1000 + parche·10, así que 201010 > 201000. El workflow construye
+  primero y publica desde un borrador; si falla la subida borra borrador y tag
+  para que reintentar no deje una release a medias.
 
   **El icono del launcher tiene cuatro piezas y hay que tocar las cuatro.**
   Este repositorio ya perdió dos rondas cambiando solo una: el fondo del icono
