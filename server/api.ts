@@ -41,7 +41,7 @@ const subidaPortada = multer({
   limits: { fileSize: MAX_COVER_BYTES, files: 1 },
 });
 
-const UPLOAD_DIR = raizUploads(); // <casa>/uploads con ATHENA_HOME (data-home.ts)
+const uploadDir = () => raizUploads(); // <casa>/uploads, resuelto en cada petición
 export const api = Router();
 
 /** helper: query como string (Express puede dar arrays) */
@@ -328,18 +328,18 @@ api.post("/books", subida.any(), async (req, res) => {
       return;
     }
 
-    await mkdir(UPLOAD_DIR, { recursive: true });
+    await mkdir(uploadDir(), { recursive: true });
 
     const id = `b${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
     const fileName = `${id}.${isEpub ? "epub" : "pdf"}`;
     const bytes = Buffer.from(await file.arrayBuffer());
-    await writeFile(path.join(UPLOAD_DIR, fileName), bytes);
+    await writeFile(path.join(uploadDir(), fileName), bytes);
 
     let coverPath: string | null = null;
     if (cover && cover.startsWith("data:image/")) {
       const base64 = cover.split(",")[1];
       const coverName = `${id}-cover.png`;
-      await writeFile(path.join(UPLOAD_DIR, coverName), Buffer.from(base64, "base64"));
+      await writeFile(path.join(uploadDir(), coverName), Buffer.from(base64, "base64"));
       coverPath = `/uploads/${coverName}`;
     }
 
@@ -693,9 +693,9 @@ api.post("/books/:id/companion", subida.any(), async (req, res) => {
       return;
     }
 
-    await mkdir(UPLOAD_DIR, { recursive: true });
+    await mkdir(uploadDir(), { recursive: true });
     const fileName = `${id}-companion.pdf`;
-    await writeFile(path.join(UPLOAD_DIR, fileName), Buffer.from(await file.arrayBuffer()));
+    await writeFile(path.join(uploadDir(), fileName), Buffer.from(await file.arrayBuffer()));
 
     const updated = await db.book.update({
       where: { id },
@@ -720,7 +720,7 @@ api.delete("/books/:id/companion", async (req, res) => {
 
     if (book.companionPath) {
       try {
-        await unlink(path.join(UPLOAD_DIR, path.basename(book.companionPath)));
+        await unlink(path.join(uploadDir(), path.basename(book.companionPath)));
       } catch (err) {
         console.warn("No se pudo borrar el archivo del compañero", err);
       }
@@ -792,7 +792,7 @@ api.get("/books/:id/cover", async (req, res) => {
       res.status(404).json({ error: "Este libro no tiene portada" });
       return;
     }
-    const ruta = path.join(UPLOAD_DIR, path.basename(book.coverPath));
+    const ruta = path.join(uploadDir(), path.basename(book.coverPath));
     try {
       await stat(ruta);
     } catch {
@@ -846,9 +846,9 @@ api.post("/books/:id/cover", aceptarArchivoDePortada, async (req, res) => {
       return;
     }
 
-    await mkdir(UPLOAD_DIR, { recursive: true });
+    await mkdir(uploadDir(), { recursive: true });
     const nombre = `${id}-cover.${formato.ext}`;
-    await writeFile(path.join(UPLOAD_DIR, nombre), bytes);
+    await writeFile(path.join(uploadDir(), nombre), bytes);
 
     const updated = await db.book.update({
       where: { id },
@@ -859,7 +859,7 @@ api.post("/books/:id/cover", aceptarArchivoDePortada, async (req, res) => {
     if (book.coverPath && book.coverPath.startsWith("/uploads/")) {
       const anterior = path.basename(book.coverPath);
       if (anterior !== nombre) {
-        await unlink(path.join(UPLOAD_DIR, anterior)).catch(() => {});
+        await unlink(path.join(uploadDir(), anterior)).catch(() => {});
       }
     }
 
@@ -894,7 +894,7 @@ api.get("/books/:id/file", async (req, res) => {
       return;
     }
     const ruta = interna.startsWith("/uploads/")
-      ? path.join(UPLOAD_DIR, path.basename(interna))
+      ? path.join(uploadDir(), path.basename(interna))
       : path.resolve(interna);
 
     const MIME: Record<string, string> = {
@@ -1519,12 +1519,12 @@ api.post("/sync/book", subida.any(), async (req, res) => {
       let pendingFile: { temp: string; final: string } | null = null;
       if (esFichero) {
         const f = file as File;
-        await mkdir(UPLOAD_DIR, { recursive: true });
+        await mkdir(uploadDir(), { recursive: true });
         const ext = f.name.toLowerCase().endsWith(".epub") ? "epub" : "pdf";
         const nombre = `${id}.${ext}`;
-        const temp = path.join(UPLOAD_DIR, `.sync-${id}-${crypto.randomUUID()}.${ext}`);
+        const temp = path.join(uploadDir(), `.sync-${id}-${crypto.randomUUID()}.${ext}`);
         await writeFile(temp, Buffer.from(await f.arrayBuffer()));
-        pendingFile = { temp, final: path.join(UPLOAD_DIR, nombre) };
+        pendingFile = { temp, final: path.join(uploadDir(), nombre) };
         filePath = `/uploads/${nombre}`;
         fileBytes = f.size;
         fileMissingAt = null;
@@ -1533,9 +1533,9 @@ api.post("/sync/book", subida.any(), async (req, res) => {
       // portada: dataURL solo si el receptor no tiene ya una
       let coverPath = actual.coverPath;
       if (coverData && !coverPath) {
-        await mkdir(UPLOAD_DIR, { recursive: true });
+        await mkdir(uploadDir(), { recursive: true });
         const nombre = `${id}-cover.png`;
-        await writeFile(path.join(UPLOAD_DIR, nombre), Buffer.from(coverData.split(",")[1] ?? "", "base64"));
+        await writeFile(path.join(uploadDir(), nombre), Buffer.from(coverData.split(",")[1] ?? "", "base64"));
         coverPath = `/uploads/${nombre}`;
       }
 
@@ -1616,9 +1616,9 @@ api.post("/sync/book", subida.any(), async (req, res) => {
     let fileMissingAt: Date | null = null;
     if (esFichero) {
       const f = file as File;
-      await mkdir(UPLOAD_DIR, { recursive: true });
+      await mkdir(uploadDir(), { recursive: true });
       const nombre = `${id}.${esEpub ? "epub" : "pdf"}`;
-      await writeFile(path.join(UPLOAD_DIR, nombre), Buffer.from(await f.arrayBuffer()));
+      await writeFile(path.join(uploadDir(), nombre), Buffer.from(await f.arrayBuffer()));
       filePath = `/uploads/${nombre}`;
       fileBytes = f.size;
     } else {
@@ -1629,9 +1629,9 @@ api.post("/sync/book", subida.any(), async (req, res) => {
 
     let coverPath: string | null = null;
     if (coverData) {
-      await mkdir(UPLOAD_DIR, { recursive: true });
+      await mkdir(uploadDir(), { recursive: true });
       const nombre = `${id}-cover.png`;
-      await writeFile(path.join(UPLOAD_DIR, nombre), Buffer.from(coverData.split(",")[1] ?? "", "base64"));
+      await writeFile(path.join(uploadDir(), nombre), Buffer.from(coverData.split(",")[1] ?? "", "base64"));
       coverPath = `/uploads/${nombre}`;
     }
 
@@ -1751,7 +1751,7 @@ api.get("/teleprompter/fondo", async (req, res) => {
       res.status(404).json({ error: "Ruta inválida" });
       return;
     }
-    const archivo = path.join(UPLOAD_DIR, path.basename(ruta));
+    const archivo = path.join(uploadDir(), path.basename(ruta));
     await stat(archivo);
     await servirFichero(req, res, archivo, MIME_IMG[path.extname(archivo).toLowerCase()] ?? "application/octet-stream");
   } catch {
@@ -1772,11 +1772,11 @@ api.post("/teleprompter/fondo", subida.any(), async (req, res) => {
       return;
     }
 
-    await mkdir(UPLOAD_DIR, { recursive: true });
+    await mkdir(uploadDir(), { recursive: true });
     const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : file.type === "image/avif" ? "avif" : "jpg";
     const nombre = `tp-fondo-${Date.now()}.${ext}`;
     const bytes = Buffer.from(await file.arrayBuffer());
-    await writeFile(path.join(UPLOAD_DIR, nombre), bytes);
+    await writeFile(path.join(uploadDir(), nombre), bytes);
 
     const cfg = await leerAjustes();
     const ruta = `/uploads/${nombre}`;
