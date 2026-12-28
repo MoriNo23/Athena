@@ -11,6 +11,7 @@ import {
   insigniaSana,
   vocabSano,
   camposGanadores,
+  syncBaseVigente,
 } from "./sync";
 
 const libroBase = {
@@ -130,6 +131,60 @@ describe("sync · vocabSano", () => {
     expect(out[2].lang).toBe("es");
     const muchas = Array.from({ length: 600 }, (_, i) => ({ word: `p${i}`, lang: "es", short: "" }));
     expect(vocabSano(muchas)).toHaveLength(500);
+  });
+});
+
+describe("sync · syncBaseVigente", () => {
+  const actual = {
+    lastReadAt: new Date("2026-12-20T12:00:00.000Z"),
+    currentPage: 40,
+  };
+
+  test("sin base (copia manual o cliente viejo) el que manda gana", () => {
+    expect(syncBaseVigente(undefined, actual)).toBe(true);
+  });
+
+  test("acepta la base que coincide en fecha y página", () => {
+    expect(
+      syncBaseVigente(
+        { lastReadAt: "2026-12-20T12:00:00Z", currentPage: 40 },
+        actual
+      )
+    ).toBe(true);
+  });
+
+  test("rechaza una base más vieja, otra página, fechas nulas distintas o basura", () => {
+    expect(
+      syncBaseVigente(
+        { lastReadAt: "2026-12-20T11:00:00.000Z", currentPage: 40 },
+        actual
+      )
+    ).toBe(false);
+    expect(
+      syncBaseVigente(
+        { lastReadAt: "2026-12-20T12:00:00.000Z", currentPage: 39 },
+        actual
+      )
+    ).toBe(false);
+    expect(
+      syncBaseVigente(
+        { lastReadAt: null, currentPage: 40 },
+        actual
+      )
+    ).toBe(false);
+    expect(
+      syncBaseVigente(
+        { lastReadAt: "no-es-fecha", currentPage: 40 },
+        actual
+      )
+    ).toBe(false);
+    expect(syncBaseVigente({ lastReadAt: null }, actual)).toBe(false);
+    expect(
+      syncBaseVigente(
+        { lastReadAt: null, currentPage: 1 },
+        { lastReadAt: null, currentPage: 1 }
+      )
+    ).toBe(true);
   });
 });
 

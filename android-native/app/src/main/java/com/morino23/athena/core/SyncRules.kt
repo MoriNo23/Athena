@@ -9,6 +9,22 @@ import java.util.TimeZone
 object SyncRules {
     data class SyncStamp(val lastReadAt: Long?, val currentPage: Int)
 
+    sealed interface SyncBasePayload {
+        data object Omit : SyncBasePayload
+        data object ExpectAbsent : SyncBasePayload
+        data class Expect(val lastReadAt: String?, val currentPage: Int) : SyncBasePayload
+    }
+
+    /** Manual push omits the base (sender wins); auto-sync always conditions
+     *  its write, including "the book was absent on the server" for new books. */
+    fun syncBasePayload(automatic: Boolean, match: SyncStamp?): SyncBasePayload {
+        if (!automatic) return SyncBasePayload.Omit
+        if (match == null) return SyncBasePayload.ExpectAbsent
+        return SyncBasePayload.Expect(formatServerDate(match.lastReadAt), match.currentPage)
+    }
+
+    fun isConflictStatus(code: Int): Boolean = code == 409
+
     /** Per-book auto-sync conflict rule: the most recently read side wins;
      *  on a timestamp tie the side further into the book wins. */
     fun localShouldPush(local: SyncStamp, server: SyncStamp): Boolean {

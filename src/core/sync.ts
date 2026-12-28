@@ -1,20 +1,21 @@
 /**
- * Copia de la casa (sincronización a mano, sin automatizar): sincronización
- * directa entre dispositivos de la dueña — el APK (motor offline) ↔ el servidor — por LAN,
- * SIEMPRE a mano («el dispositivo que manda»), nunca en segundo plano.
+ * Copia de la casa: sincronización LAN entre el APK y el servidor. El
+ * auto-sync empuja solo el lado con lectura más reciente y envía `syncBase`
+ * con el estado del servidor sobre el que decidió; la escritura solo se
+ * aplica si ese estado sigue vigente. La copia manual conserva «el
+ * dispositivo que manda» gana.
  *
- * Este módulo es el lado SERVIDOR de las reglas de fusión: recibe el estado
- * que manda un dispositivo y lo convierte en escrituras seguras de la BD.
- * El lado APK vive espejado en public/athena-offline.js (mismo espíritu que
- * los contratos del API). Reglas de la casa:
+ * Este módulo es el lado SERVIDOR de las reglas de fusión. El cliente Android
+ * vive en `android-native/.../data/ServerSync.kt`; las reglas puras espejadas,
+ * en `core/SyncRules.kt`. Reglas de la casa:
  *
  * - Identidad de un libro entre máquinas: primero `id` (una copia anterior),
  *   luego `fileName` + `totalPages` — la misma convención anti-duplicado de
  *   POST /api/books. Mismo fichero fuente subido en dos máquinas comparte
  *   nombre; eso basta y no inventa metadatos.
  * - Fusión NO destructiva: los libros que solo existen en el receptor se
- *   quedan (una copia nunca borra). «El que manda» gana en los campos del
- *   libro, sus sesiones por día y su insignia.
+ *   quedan (una copia nunca borra). El ganador escribe campos del libro,
+ *   sesiones por día e insignia.
  * - Degradación en silencio: un libro cuyo fichero no llegó se registra con
  *   `fileMissingAt` (la casa ya sabe convivir con ficheros ausentes).
  */
@@ -43,6 +44,8 @@ export interface InsigniaSync {
 export interface LibroSync {
   id?: string;
   title: string;
+  /** Estado del servidor sobre el que el móvil decidió enviar (solo auto-sync). */
+  syncBase?: unknown;
   author: string | null;
   fileName: string;
   totalPages: number;
@@ -152,6 +155,30 @@ function fechaSegura(v: unknown): Date | null {
 }
 
 export { fechaSegura };
+
+export interface EstadoSyncBase {
+  lastReadAt: Date | null;
+  currentPage: number;
+}
+
+/**
+ * Comprueba si el estado del servidor sigue siendo el mismo sobre el que el
+ * móvil tomó su decisión de auto-sync. Sin `base`, la copia es manual o de un
+ * cliente viejo y conserva la regla "el que manda gana".
+ */
+export function syncBaseVigente(base: unknown, actual: EstadoSyncBase): boolean {
+  if (base === undefined) return true;
+  if (!base || typeof base !== "object" || Array.isArray(base)) return false;
+  const rec = base as Record<string, unknown>;
+  if (!Object.prototype.hasOwnProperty.call(rec, "lastReadAt")) return false;
+  if (typeof rec.currentPage !== "number" || !Number.isInteger(rec.currentPage)) return false;
+  if (rec.currentPage !== actual.currentPage) return false;
+  if (rec.lastReadAt === null) return actual.lastReadAt === null;
+  if (typeof rec.lastReadAt !== "string") return false;
+  const baseAt = fechaSegura(rec.lastReadAt);
+  if (!baseAt || !actual.lastReadAt) return false;
+  return baseAt.getTime() === actual.lastReadAt.getTime();
+}
 
 /** sesiones por día sanas: números ≥0, fecha válida, tope de la casa */
 export function sesionesSanas(v: unknown): SesionSync[] {

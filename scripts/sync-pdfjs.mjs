@@ -7,7 +7,7 @@
  * repo (se ignoran en .gitignore) y este script los deja listos para:
  *   - `bun run dev`  (Vite sirve public/ tal cual)
  *   - `bun run build` y el APK (Vite los copia a dist/ / out/)
- * Lo llama postinstall, dev.mjs, build y build-apk-web.mjs.
+ * Lo llama postinstall, dev.mjs y build.
  *
  * Idempotente: si el sello (.version) coincide con el paquete instalado, no
  * copia nada. Uso:  node scripts/sync-pdfjs.mjs [--fuerza]

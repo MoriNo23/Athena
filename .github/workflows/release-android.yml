@@ -6,7 +6,7 @@
 #   3. verify the signing secrets are present
 #   4. gradlew :app:assembleRelease with the release keystore
 # The signed APK is uploaded as the "Athena-apk" artifact and published by
-# Athena Release (release.yml) on every push to main.
+# an explicit Athena Release (release.yml) workflow dispatch.
 #
 # Trigger: manually (Actions → Athena Android → Run workflow) or as a reusable
 # workflow from Athena Release.
@@ -39,6 +39,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
       - uses: actions/setup-java@v6
         with:

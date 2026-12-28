@@ -432,7 +432,7 @@ async function update(tabla: string, opts: { where: Donde; data: Datos }): Promi
   return actualizar(tabla, claveUnica(tabla, opts.where), opts.data) as Datos;
 }
 
-async function updateMany(tabla: string, opts: { data: Datos }): Promise<{ count: number }> {
+async function updateMany(tabla: string, opts: { where?: Donde; data: Datos }): Promise<{ count: number }> {
   const sets: string[] = [];
   const valores: unknown[] = [];
   for (const [k, v] of Object.entries(opts.data)) {
@@ -441,7 +441,11 @@ async function updateMany(tabla: string, opts: { data: Datos }): Promise<{ count
     valores.push(valorASql(tabla, k, v));
   }
   if (sets.length === 0) return { count: 0 };
-  const count = ejecutar(`UPDATE "${tabla}" SET ${sets.join(", ")}`, valores);
+  const filtro = Object.fromEntries(
+    Object.entries(opts.where ?? {}).map(([k, v]) => [k, valorASql(tabla, k, v)])
+  );
+  const w = donde(filtro);
+  const count = ejecutar(`UPDATE "${tabla}" SET ${sets.join(", ")}${w.sql}`, [...valores, ...w.params]);
   return { count };
 }
 
@@ -584,7 +588,7 @@ export interface ModeloDb<T> {
   findUnique<TOut = T>(o: { where: Donde; select?: Record<string, boolean>; include?: Include }): Promise<TOut | null>;
   create(o: { data: Donde }): Promise<T>;
   update(o: { where: Donde; data: Donde }): Promise<T>;
-  updateMany(o: { data: Donde }): Promise<{ count: number }>;
+  updateMany(o: { where?: Donde; data: Donde }): Promise<{ count: number }>;
   delete(o: { where: Donde }): Promise<T | null>;
   deleteMany(o?: { where?: Donde }): Promise<{ count: number }>;
   createMany(o: { data: Donde[] }): Promise<{ count: number }>;
@@ -615,7 +619,7 @@ function crearModelo<T>(tabla: string): ModeloDb<T> {
       (await findUnique(tabla, o)) as unknown as TOut | null,
     create: async (o: { data: Donde }): Promise<T> => (await create(tabla, o)) as unknown as T,
     update: async (o: { where: Donde; data: Donde }): Promise<T> => (await update(tabla, o)) as unknown as T,
-    updateMany: async (o: { data: Donde }): Promise<{ count: number }> => updateMany(tabla, o),
+    updateMany: async (o: { where?: Donde; data: Donde }): Promise<{ count: number }> => updateMany(tabla, o),
     delete: async (o: { where: Donde }): Promise<T | null> => (await borrar(tabla, o)) as unknown as T | null,
     deleteMany: async (o: { where?: Donde } = {}): Promise<{ count: number }> => deleteMany(tabla, o),
     createMany: async (o: { data: Donde[] }): Promise<{ count: number }> => createMany(tabla, o),

@@ -35,7 +35,7 @@ ARRANQUE (dentro de esta carpeta):
 Modo normal = solo localhost. Para abrirlo en tu red:
   ./scripts/athena start --lan   (candado opcional, ver README.md)
 
-Otros comandos: ./scripts/athena doctor · backup · home
+Otros comandos: ./scripts/athena doctor · backup · restore · home
 La BD se crea sola en el primer arranque. Los datos viven FUERA del
 paquete (sobreviven a actualizaciones):
   \$XDG_DATA_HOME/athena o ~/.local/share/athena

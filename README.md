@@ -118,8 +118,9 @@ Node inside, `chmod +x` and run (your library lives in
 `COMO-ARRANCAR.txt`.
 
 **Android:** grab `Athena-v<version>.apk` from
-[releases](https://github.com/MoriNo23/Athena/releases) — every tag `v*`
-builds it automatically (or run the *Athena Android* workflow by hand).
+[releases](https://github.com/MoriNo23/Athena/releases) — each release is
+published manually from a new version tag with its signed APK and Linux
+packages.
 The APK is the native Kotlin/Compose app; reading, OCR, teleprompter,
 stats and reminders work fully offline. On each launch or return to the app
 it checks GitHub for a newer release and offers to download and install the
@@ -146,10 +147,18 @@ ML Kit text recognition) and syncs with the desktop through the optional
 bun run dev          # develop: web on 3000 + API on 3001
 bun run build        # production: dist/ + server-dist/server.cjs
 bun run start        # serve web + API from one port (Node ≥ 23.4)
-bun run athena       # project CLI: init · start · doctor · backup · bundle · home
+bun run athena       # project CLI: init · start · doctor · backup · restore · bundle · home
 bun run apk:test     # Android native JVM tests (JDK 21 + Android SDK 36)
 bun run apk:debug    # debug APK in android-native/app/build/outputs/apk/debug/
 bun run apk:release  # signed release APK (uses CI signing secrets)
+```
+
+Backups are consistent SQLite snapshots. Restore only writes into an empty
+Athena home:
+
+```bash
+bun run athena backup /path/to/backups
+ATHENA_HOME=/path/to/new-home bun run athena restore /path/to/backups/athena-backup-<date>.tar.gz
 ```
 
 [MIT](LICENSE) — clone it, modify it, self-host it. Your library stays yours.
