@@ -93,6 +93,21 @@ describe("athena backup/restore", () => {
     expect(readFileSync(join(existente, "db/custom.db"), "utf8")).toBe("no tocar");
   });
 
+  test("restore se niega si la casa solo tiene un .gitkeep y no deja una restauración parcial", () => {
+    const { casa, db } = crearBiblioteca();
+    db.close();
+    const { archivo } = respaldar(casa);
+
+    const existente = temporal("gitkeep");
+    mkdirSync(join(existente, "uploads"), { recursive: true });
+    writeFileSync(join(existente, "uploads/.gitkeep"), "");
+    const r = correr(existente, "restore", archivo);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr + r.stdout).toContain("ya tiene datos");
+    expect(existsSync(join(existente, "db/custom.db"))).toBe(false);
+    expect(existsSync(join(existente, "uploads/.gitkeep"))).toBe(true);
+  });
+
   test("doctor avisa si Java no es JDK 21 y lo confirma cuando sí lo es", () => {
     const casa = temporal("doctor");
     const bin = temporal("fake-java");

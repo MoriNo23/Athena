@@ -383,12 +383,7 @@ cmd_restore() {
   [ -n "$archivo" ] || { echo "Uso: athena restore <athena-backup-....tar.gz>"; exit 1; }
   [ -f "$archivo" ] && [ -r "$archivo" ] || { echo "No se puede leer la copia: $archivo" >&2; exit 1; }
 
-  local hay=0 dir
-  for dir in "$CASA/db" "$CASA/uploads"; do
-    [ -d "$dir" ] || continue
-    if find "$dir" -mindepth 1 ! -name '.gitkeep' -print -quit | grep -q .; then hay=1; fi
-  done
-  if [ "$hay" = 1 ]; then
+  if [ -d "$CASA" ] && find "$CASA" -mindepth 1 -maxdepth 1 -print -quit | grep -q .; then
     echo "La casa ya tiene datos ($CASA): no se pisa nada. Usa una casa vacía con ATHENA_HOME." >&2
     exit 2
   fi
@@ -411,20 +406,23 @@ cmd_restore() {
     echo "ruta insegura en la copia: enlaces simbólicos o duros" >&2; exit 1
   fi
 
-  mkdir -p "$CASA"
-  LIMPIEZA_DIR="$(mktemp -d "$CASA/.athena-restore.XXXXXX")"
+  local padre
+  padre="$(dirname "$CASA")"
+  mkdir -p "$padre"
+  # Staging hermano de la casa: el commit final es un único rename atómico.
+  LIMPIEZA_DIR="$(mktemp -d "$padre/.athena-restore.XXXXXX")"
   local stage="$LIMPIEZA_DIR"
   tar -xzf "$archivo" -C "$stage" --no-same-owner --no-same-permissions
   [ -f "$stage/db/custom.db" ] || { echo "La copia no contiene db/custom.db." >&2; exit 1; }
+  [ -d "$stage/uploads" ] || mkdir -p "$stage/uploads"
   sqlite_integrity "$stage/db/custom.db"
 
-  for dir in db uploads; do
-    local destino="$CASA/$dir"
-    if [ -d "$destino" ]; then
-      rmdir "$destino" 2>/dev/null || { echo "La casa cambió durante la restauración: $destino" >&2; exit 1; }
-    fi
-    if [ -d "$stage/$dir" ]; then mv "$stage/$dir" "$destino"; else mkdir -p "$destino"; fi
-  done
+  if [ -d "$CASA" ] && find "$CASA" -mindepth 1 -maxdepth 1 -print -quit | grep -q .; then
+    echo "La casa cambió durante la restauración: $CASA" >&2; exit 1
+  fi
+  mkdir -p "$CASA" 2>/dev/null || true
+  mv -T "$stage" "$CASA"
+  LIMPIEZA_DIR=""
   echo "Biblioteca restaurada en $CASA ($(du -sh "$CASA" | cut -f1))"
 }
 

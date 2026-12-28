@@ -125,4 +125,58 @@ describe("POST /api/sync/book con base condicional", () => {
     const libro = await db.book.findUnique({ where: { id } });
     expect(libro!.currentPage).toBe(25);
   });
+
+  test("auto-sync con syncBase null no pisa un libro que apareció tras el GET", async () => {
+    const id = "bsyncabsence";
+    await crearLibro(id, "2026-12-20T12:00:00.000Z", 80);
+    const res = await postSyncBook(carga(id, { currentPage: 10, syncBase: null }));
+    expect(res.status).toBe(409);
+    const libro = await db.book.findUnique({ where: { id } });
+    expect(libro!.currentPage).toBe(80);
+    expect((libro!.lastReadAt as Date).toISOString()).toBe("2026-12-20T12:00:00.000Z");
+  });
+
+  test("la base con lastReadAt null usa el CAS IS NULL y actualiza", async () => {
+    const id = "bsyncnull01";
+    await crearLibro(id, null, 20);
+    const res = await postSyncBook(
+      carga(id, {
+        lastReadAt: null,
+        syncBase: { lastReadAt: null, currentPage: 20 },
+      })
+    );
+    expect(res.status).toBe(200);
+    const libro = await db.book.findUnique({ where: { id } });
+    expect(libro!.currentPage).toBe(25);
+    expect(libro!.lastReadAt).toBeNull();
+  });
+
+  test("si el servidor cambia entre la precomprobación y el CAS, devuelve 409 sin aplicar", async () => {
+    const id = "bsynccas001";
+    await crearLibro(id, "2026-12-20T10:00:00.000Z", 20);
+    const original = db.book.updateMany;
+    db.book.updateMany = async (opts) => {
+      await db.book.update({
+        where: { id },
+        data: { currentPage: 80, lastReadAt: new Date("2026-12-20T12:00:00.000Z") },
+      });
+      return original.call(db.book, opts);
+    };
+    let res: Response;
+    try {
+      res = await postSyncBook(
+        carga(id, {
+          currentPage: 25,
+          lastReadAt: "2026-12-20T11:00:00.000Z",
+          syncBase: { lastReadAt: "2026-12-20T10:00:00.000Z", currentPage: 20 },
+        })
+      );
+    } finally {
+      db.book.updateMany = original;
+    }
+    expect(res.status).toBe(409);
+    const libro = await db.book.findUnique({ where: { id } });
+    expect(libro!.currentPage).toBe(80);
+    expect((libro!.lastReadAt as Date).toISOString()).toBe("2026-12-20T12:00:00.000Z");
+  });
 });

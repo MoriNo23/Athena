@@ -301,7 +301,15 @@ class ServerSync(context: Context) {
                 null
             }
             try {
-                postBook(baseUrl, tokenValue, bookJson(book, match), file, book.fileName, coverBytes)
+                val stamp = match?.let { SyncRules.SyncStamp(it.lastReadAt, it.currentPage) }
+                postBook(
+                    baseUrl,
+                    tokenValue,
+                    bookJson(book, stamp, automatic = true),
+                    file,
+                    book.fileName,
+                    coverBytes,
+                )
                 pushed++
             } catch (_: SyncConflictException) {
                 // The server moved after our snapshot; pull below merges its newer state.
@@ -347,7 +355,11 @@ class ServerSync(context: Context) {
         PushReport(sentBooks = books.size, vocabItems = if (vocab.isNotEmpty()) vocab.size else 0)
     }
 
-    private fun bookJson(book: SyncedBook, syncMatch: RemoteBook? = null): String {
+    private fun bookJson(
+        book: SyncedBook,
+        syncMatch: SyncRules.SyncStamp? = null,
+        automatic: Boolean = false,
+    ): String {
         val json = JSONObject()
         json.put("id", book.id)
         json.put("title", book.title)
@@ -382,12 +394,14 @@ class ServerSync(context: Context) {
             )
         }
         json.put("sessions", sessions)
-        if (syncMatch != null) {
-            json.put(
+        when (val base = SyncRules.syncBasePayload(automatic, syncMatch)) {
+            SyncRules.SyncBasePayload.Omit -> {}
+            SyncRules.SyncBasePayload.ExpectAbsent -> json.put("syncBase", JSONObject.NULL)
+            is SyncRules.SyncBasePayload.Expect -> json.put(
                 "syncBase",
                 JSONObject().apply {
-                    put("lastReadAt", SyncRules.formatServerDate(syncMatch.lastReadAt) ?: JSONObject.NULL)
-                    put("currentPage", syncMatch.currentPage)
+                    put("lastReadAt", base.lastReadAt ?: JSONObject.NULL)
+                    put("currentPage", base.currentPage)
                 },
             )
         }
@@ -562,7 +576,7 @@ class ServerSync(context: Context) {
             // El servidor habla español fijo; la app traduce su propio error
             // en lugar de pintar el texto crudo en otra lengua.
             val message = tr(fallbackErrorKey)
-            if (code == 409) throw SyncConflictException(message)
+            if (SyncRules.isConflictStatus(code)) throw SyncConflictException(message)
             throw IOException(message)
         }
     }

@@ -101,6 +101,31 @@ class SyncRulesTest {
     }
 
     @Test
+    fun `sync base payload distinguishes manual, absent auto-sync and matched auto-sync`() {
+        assertEquals(
+            SyncRules.SyncBasePayload.Omit,
+            SyncRules.syncBasePayload(automatic = false, match = null),
+        )
+        assertEquals(
+            SyncRules.SyncBasePayload.ExpectAbsent,
+            SyncRules.syncBasePayload(automatic = true, match = null),
+        )
+        assertEquals(
+            SyncRules.SyncBasePayload.Expect("2026-12-20T10:00:00.000Z", 20),
+            SyncRules.syncBasePayload(
+                automatic = true,
+                match = SyncRules.SyncStamp(SyncRules.parseServerDate("2026-12-20T10:00:00.000Z"), 20),
+            ),
+        )
+        assertEquals(
+            SyncRules.SyncBasePayload.Expect(null, 5),
+            SyncRules.syncBasePayload(automatic = true, match = SyncRules.SyncStamp(null, 5)),
+        )
+        assertTrue(SyncRules.isConflictStatus(409))
+        assertFalse(SyncRules.isConflictStatus(404))
+    }
+
+    @Test
     fun `session merge takes the maximum of both sides for the same day without summing`() {
         val localDay = utcMillis(2026, 12, 15, 10)
         val remoteDay = utcMillis(2026, 12, 15, 12)
