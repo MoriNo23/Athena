@@ -39,10 +39,12 @@ data class AutoSyncReport(
     val vocabItems: Int,
 )
 
+private class SyncConflictException(message: String) : IOException(message)
+
 /**
- * Manual pull from the desktop server ("el ordenador manda"): imports books,
- * files, covers, progress, sessions, badges and vocabulary. Local-only books
- * are never deleted. Mirror of the Capacitor traerDe bridge.
+ * House copy sync with the desktop server: imports and pushes books, files,
+ * covers, progress, sessions, badges and vocabulary. Local-only books are
+ * never deleted. Server rules mirror `src/core/sync.ts` and `server/api.ts`.
  */
 class ServerSync(context: Context) {
     private val appContext = context.applicationContext
@@ -271,6 +273,8 @@ class ServerSync(context: Context) {
                 totalPages = obj.optInt("totalPages", 0),
                 lastReadAt = obj.dateOrNull("lastReadAt"),
                 currentPage = obj.optInt("currentPage", 1),
+                hasFile = obj.stringOrNull("filePath") != null && obj.dateOrNull("fileMissingAt") == null,
+                hasCover = obj.stringOrNull("coverPath") != null,
             )
         }
         var pushed = 0
@@ -282,14 +286,26 @@ class ServerSync(context: Context) {
                 SyncRules.SyncStamp(match.lastReadAt, match.currentPage),
             )
             if (!shouldPush) continue
-            val file = File(appContext.filesDir, book.filePath).takeIf {
-                it.exists() && it.isFile && it.length() > 0
+            val file = if (match == null || !match.hasFile) {
+                File(appContext.filesDir, book.filePath).takeIf {
+                    it.exists() && it.isFile && it.length() > 0
+                }
+            } else {
+                null
             }
-            val coverBytes = book.coverPath?.let { relative ->
-                File(appContext.filesDir, relative).takeIf { it.exists() && it.isFile }?.readBytes()
+            val coverBytes = if (match == null || !match.hasCover) {
+                book.coverPath?.let { relative ->
+                    File(appContext.filesDir, relative).takeIf { it.exists() && it.isFile }?.readBytes()
+                }
+            } else {
+                null
             }
-            postBook(baseUrl, tokenValue, bookJson(book), file, book.fileName, coverBytes)
-            pushed++
+            try {
+                postBook(baseUrl, tokenValue, bookJson(book, match), file, book.fileName, coverBytes)
+                pushed++
+            } catch (_: SyncConflictException) {
+                // The server moved after our snapshot; pull below merges its newer state.
+            }
         }
         val report = pull(baseUrl, tokenValue, includeMeta = false)
         AutoSyncReport(
@@ -307,6 +323,8 @@ class ServerSync(context: Context) {
         val totalPages: Int,
         val lastReadAt: Long?,
         val currentPage: Int,
+        val hasFile: Boolean,
+        val hasCover: Boolean,
     )
 
     /** The phone wins: send every local book (file + cover) and then meta. */
@@ -329,7 +347,7 @@ class ServerSync(context: Context) {
         PushReport(sentBooks = books.size, vocabItems = if (vocab.isNotEmpty()) vocab.size else 0)
     }
 
-    private fun bookJson(book: SyncedBook): String {
+    private fun bookJson(book: SyncedBook, syncMatch: RemoteBook? = null): String {
         val json = JSONObject()
         json.put("id", book.id)
         json.put("title", book.title)
@@ -364,6 +382,15 @@ class ServerSync(context: Context) {
             )
         }
         json.put("sessions", sessions)
+        if (syncMatch != null) {
+            json.put(
+                "syncBase",
+                JSONObject().apply {
+                    put("lastReadAt", SyncRules.formatServerDate(syncMatch.lastReadAt) ?: JSONObject.NULL)
+                    put("currentPage", syncMatch.currentPage)
+                },
+            )
+        }
         return json.toString()
     }
 
@@ -534,7 +561,9 @@ class ServerSync(context: Context) {
         if (code !in 200..299) {
             // El servidor habla español fijo; la app traduce su propio error
             // en lugar de pintar el texto crudo en otra lengua.
-            throw IOException(tr(fallbackErrorKey))
+            val message = tr(fallbackErrorKey)
+            if (code == 409) throw SyncConflictException(message)
+            throw IOException(message)
         }
     }
 

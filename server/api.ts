@@ -7,7 +7,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { createReadStream } from "node:fs";
-import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
 import multer from "multer";
@@ -28,6 +28,7 @@ import { cabecerasSync } from "@/lib/cors";
 import {
   libroApto, emparejar, idAceptable, hitosSeguros, metaSegura, extrasSeguros,
   sesionesSanas, insigniaSana, fechaSegura, camposGanadores, paginaSegura, vocabSano,
+  syncBaseVigente,
 } from "@/core/sync";
 import type { DictEntry, DictionaryResult } from "@/core/types";
 import { SUBIDA, leerForm } from "./form";
@@ -1489,25 +1490,41 @@ api.post("/sync/book", subida.any(), async (req, res) => {
     const pareja = emparejar(entrante, existentes);
 
     if (pareja) {
-      // ---------- el que manda gana sobre el libro existente ----------
       const id = pareja.id;
       const actual = await db.book.findUnique({ where: { id } });
       if (!actual) {
         res.status(409).set(cabecerasSync(origenDe(req))).json({ error: "El libro desapareció durante la copia" });
         return;
       }
+      const tieneBase = entrante.syncBase !== undefined;
+      if (
+        tieneBase &&
+        !syncBaseVigente(entrante.syncBase, {
+          lastReadAt: actual.lastReadAt,
+          currentPage: Number(actual.currentPage),
+        })
+      ) {
+        res.status(409).set(cabecerasSync(origenDe(req))).json({
+          ok: false,
+          error: "El libro cambió durante la sincronización; vuelve a intentarlo",
+        });
+        return;
+      }
       const campos = camposGanadores(entrante, actual);
 
-      // fichero: solo si llega (el receptor ya tiene el suyo si no viaja)
+      // fichero: se escribe en temporal y solo se publica si gana el CAS de la BD.
       let filePath = actual.filePath;
       let fileBytes = actual.fileBytes;
       let fileMissingAt = actual.fileMissingAt;
+      let pendingFile: { temp: string; final: string } | null = null;
       if (esFichero) {
         const f = file as File;
         await mkdir(UPLOAD_DIR, { recursive: true });
         const ext = f.name.toLowerCase().endsWith(".epub") ? "epub" : "pdf";
         const nombre = `${id}.${ext}`;
-        await writeFile(path.join(UPLOAD_DIR, nombre), Buffer.from(await f.arrayBuffer()));
+        const temp = path.join(UPLOAD_DIR, `.sync-${id}-${crypto.randomUUID()}.${ext}`);
+        await writeFile(temp, Buffer.from(await f.arrayBuffer()));
+        pendingFile = { temp, final: path.join(UPLOAD_DIR, nombre) };
         filePath = `/uploads/${nombre}`;
         fileBytes = f.size;
         fileMissingAt = null;
@@ -1522,41 +1539,66 @@ api.post("/sync/book", subida.any(), async (req, res) => {
         coverPath = `/uploads/${nombre}`;
       }
 
-      const book = await db.book.update({
-        where: { id },
-        data: {
-          ...campos,
-          extras: extrasSeguros(entrante.extras) as never,
-          filePath,
-          coverPath,
-          fileBytes,
-          fileMissingAt,
-        },
-      });
-
-      // sesiones: el que manda trae la historia por día (reemplazo limpio)
       const filas = sesionesSanas(entrante.sessions);
-      await db.$transaction([
-        db.readingSession.deleteMany({ where: { bookId: id } }),
-        ...filas.map((s) =>
-          db.readingSession.create({
-            data: { bookId: id, pagesRead: s.pagesRead, minutes: s.minutes, date: new Date(s.date) },
-          })
-        ),
-      ]);
-
-      // insignia: viene (upsert) / viene null (se quita) / no viene (se deja)
       const insignia = insigniaSana(entrante.badge);
-      if (insignia === null) {
-        await db.badge.deleteMany({ where: { bookId: id } });
-      } else if (insignia) {
-        const ganada = fechaSegura(insignia.earnedAt) ?? new Date();
-        await db.badge.upsert({
-          where: { bookId: id },
-          create: { bookId: id, tier: insignia.tier, readings: insignia.readings, earnedAt: ganada },
-          update: { tier: insignia.tier, readings: insignia.readings, earnedAt: ganada },
+      let book;
+      try {
+        book = await db.$transaction(async (tx) => {
+          const cambio = await tx.book.updateMany({
+            where: tieneBase
+              ? { id, lastReadAt: actual.lastReadAt, currentPage: actual.currentPage }
+              : { id },
+            data: {
+              ...campos,
+              extras: extrasSeguros(entrante.extras) as never,
+              filePath,
+              coverPath,
+              fileBytes,
+              fileMissingAt,
+            },
+          });
+          if (cambio.count === 0) return null;
+
+          // sesiones: el que manda trae la historia por día (reemplazo limpio)
+          await tx.readingSession.deleteMany({ where: { bookId: id } });
+          if (filas.length > 0) {
+            await tx.readingSession.createMany({
+              data: filas.map((s) => ({
+                bookId: id,
+                pagesRead: s.pagesRead,
+                minutes: s.minutes,
+                date: new Date(s.date),
+              })),
+            });
+          }
+
+          // insignia: viene (upsert) / viene null (se quita) / no viene (se deja)
+          if (insignia === null) {
+            await tx.badge.deleteMany({ where: { bookId: id } });
+          } else if (insignia) {
+            const ganada = fechaSegura(insignia.earnedAt) ?? new Date();
+            await tx.badge.upsert({
+              where: { bookId: id },
+              create: { bookId: id, tier: insignia.tier, readings: insignia.readings, earnedAt: ganada },
+              update: { tier: insignia.tier, readings: insignia.readings, earnedAt: ganada },
+            });
+          }
+          return await tx.book.findUnique({ where: { id } });
         });
+      } catch (e) {
+        if (pendingFile) await unlink(pendingFile.temp).catch(() => {});
+        throw e;
       }
+
+      if (!book) {
+        if (pendingFile) await unlink(pendingFile.temp).catch(() => {});
+        res.status(409).set(cabecerasSync(origenDe(req))).json({
+          ok: false,
+          error: "El libro cambió durante la sincronización; vuelve a intentarlo",
+        });
+        return;
+      }
+      if (pendingFile) await rename(pendingFile.temp, pendingFile.final);
 
       res.set(cabecerasSync(origenDe(req))).json({ book, matched: true });
       return;

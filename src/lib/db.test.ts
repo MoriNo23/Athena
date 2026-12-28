@@ -213,6 +213,26 @@ describe("crud del contrato que usa server/api.ts", () => {
     expect(todos.length).toBe(r.count);
   });
 
+  test("updateMany con where solo modifica las filas que aún coinciden", async () => {
+    const b = await db.book.create({
+      data: { title: "cas", fileName: "cas.pdf", filePath: "/cas", totalPages: 3, currentPage: 2 },
+    });
+    const id = b.id as string;
+    const fallo = await db.book.updateMany({
+      where: { id, currentPage: 99 },
+      data: { currentPage: 3 },
+    });
+    expect(fallo.count).toBe(0);
+    expect((await db.book.findUnique({ where: { id } }))!.currentPage).toBe(2);
+
+    const ok = await db.book.updateMany({
+      where: { id, currentPage: 2 },
+      data: { currentPage: 3 },
+    });
+    expect(ok.count).toBe(1);
+    expect((await db.book.findUnique({ where: { id } }))!.currentPage).toBe(3);
+  });
+
   test("count filtra por igualdad; findFirst respeta where y select", async () => {
     await db.book.create({ data: { title: "carpeta1", fileName: "cf.pdf", filePath: "/cf", totalPages: 1, origin: "carpeta" } });
     const total = await db.book.count({ where: { origin: "carpeta" } });
