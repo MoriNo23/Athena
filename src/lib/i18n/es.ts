@@ -835,7 +835,7 @@ export const es: Record<string, string> = {
   "toast.virtualPages": "páginas virtuales",
   "toast.pages": "páginas",
 
-  // ---------- copia de la casa (sync LAN, Enmienda 1) ----------
+  // ---------- estado del servidor LAN ----------
   "lan.title": "Conexión LAN",
   "lan.description": "Estado del servidor de Athena en tu red local.",
   "lan.status": "Estado",

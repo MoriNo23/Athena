@@ -37,7 +37,7 @@ function entorno(extra: Record<string, string> = {}) {
     `#!/bin/sh
 echo "git $*" >> "$CALL_LOG"
 case "$1" in
-  ls-remote) exit "\${FAKE_TAG_EXISTS:-2}" ;;
+  ls-remote) exit "\${FAKE_TAG_EXIT:-2}" ;;
   tag) exit 0 ;;
   merge-base) exit 0 ;;
   log) printf 'fix: demo\\n' ;;
@@ -53,9 +53,23 @@ exit 0
     `#!/bin/sh
 echo "gh $*" >> "$CALL_LOG"
 case "$1 $2" in
-  "release view") exit "\${FAKE_RELEASE_EXISTS:-1}" ;;
-  "release create") exit 0 ;;
-  "release upload") exit "\${FAKE_UPLOAD_FAIL:-0}" ;;
+  "api --include")
+    if [ "\${FAKE_RELEASE_LOOKUP_FAIL:-0}" = 1 ]; then
+      printf 'HTTP/2.0 503 Service Unavailable\\n'
+      exit 1
+    fi
+    if [ "\${FAKE_RELEASE_EXISTS:-0}" = 1 ]; then
+      printf 'HTTP/2.0 200 OK\\n'
+      exit 0
+    fi
+    printf 'HTTP/2.0 404 Not Found\\n'
+    exit 1
+    ;;
+  "release create") exit "\${FAKE_CREATE_FAIL:-0}" ;;
+  "release upload")
+    if [ "\${FAKE_UPLOAD_SIGNAL:-0}" = 1 ]; then kill -TERM "$PPID"; fi
+    exit "\${FAKE_UPLOAD_FAIL:-0}"
+    ;;
   "release edit") exit 0 ;;
   "release delete") exit 0 ;;
 esac
@@ -95,7 +109,7 @@ describe("scripts/release-publish.sh", () => {
       });
       expect(r.status).toBe(0);
       const gh = ghCalls(callLog);
-      expect(gh[0]).toContain("gh release view v2.1.99");
+      expect(gh[0]).toContain("gh api --include repos/MoriNo23/Athena/releases/tags/v2.1.99");
       expect(gh[1]).toContain("gh release create v2.1.99");
       expect(gh[1]).toContain("--draft");
       expect(gh[1]).toContain("--target deadbeef");
@@ -132,8 +146,8 @@ describe("scripts/release-publish.sh", () => {
 
   test("no crea nada si el tag o el release ya existen", () => {
     const casos: Array<Record<string, string>> = [
-      { FAKE_TAG_EXISTS: "0" },
-      { FAKE_RELEASE_EXISTS: "0" },
+      { FAKE_TAG_EXIT: "0" },
+      { FAKE_RELEASE_EXISTS: "1" },
     ];
     for (const extra of casos) {
       const { root, callLog, env } = entorno(extra);
@@ -148,6 +162,61 @@ describe("scripts/release-publish.sh", () => {
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
+    }
+  });
+
+  test("aborta si no puede verificar el tag o el release", () => {
+    const casos: Array<Record<string, string>> = [
+      { FAKE_TAG_EXIT: "128" },
+      { FAKE_RELEASE_LOOKUP_FAIL: "1" },
+    ];
+    for (const extra of casos) {
+      const { root, callLog, env } = entorno(extra);
+      try {
+        const r = spawnSync("bash", [join(root, "scripts/release-publish.sh")], {
+          env,
+          encoding: "utf8",
+        });
+        expect(r.status).not.toBe(0);
+        expect(r.stderr + r.stdout).toContain("Could not verify");
+        expect(ghCalls(callLog).some((line) => line.includes("gh release create"))).toBe(false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test("si falla la creación del borrador no intenta borrar nada", () => {
+    const { root, callLog, env } = entorno({ FAKE_CREATE_FAIL: "1" });
+    try {
+      const r = spawnSync("bash", [join(root, "scripts/release-publish.sh")], {
+        env,
+        encoding: "utf8",
+      });
+      expect(r.status).not.toBe(0);
+      const gh = ghCalls(callLog);
+      expect(gh.some((line) => line.includes("gh release create"))).toBe(true);
+      expect(gh.some((line) => line.includes("gh release delete"))).toBe(false);
+      expect(gh.some((line) => line.includes("gh release edit"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("si lo cancelan durante la subida limpia el borrador pendiente", () => {
+    const { root, callLog, env } = entorno({ FAKE_UPLOAD_SIGNAL: "1" });
+    try {
+      const r = spawnSync("bash", [join(root, "scripts/release-publish.sh")], {
+        env,
+        encoding: "utf8",
+      });
+      expect(r.status !== 0 || r.signal !== null).toBe(true);
+      const gh = ghCalls(callLog);
+      expect(gh.some((line) => line.includes("gh release delete v2.1.99"))).toBe(true);
+      expect(gh.some((line) => line.includes("--cleanup-tag"))).toBe(true);
+      expect(gh.some((line) => line.includes("gh release edit"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

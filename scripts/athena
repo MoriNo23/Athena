@@ -286,21 +286,40 @@ cmd_doctor() {
   fi
   if [ -d "$ROOT/android-native" ]; then
     echo "· Android (desarrollo)"
-    local java_cmd="java" java_origen="PATH"
-    if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
-      java_cmd="$JAVA_HOME/bin/java"
-      java_origen="JAVA_HOME"
+    local java_cmd="" java_origen=""
+    if [ -n "${JAVA_HOME:-}" ]; then
+      if [ -x "$JAVA_HOME/bin/java" ]; then
+        java_cmd="$JAVA_HOME/bin/java"
+        java_origen="JAVA_HOME"
+      else
+        dw "JAVA_HOME inválido ($JAVA_HOME): falta bin/java ejecutable; gradlew no usa el java del PATH"
+      fi
+    elif command -v java >/dev/null 2>&1; then
+      java_cmd="$(command -v java)"
+      java_origen="PATH"
+    else
+      dw "sin java en PATH ni JAVA_HOME/bin/java; el APK pide JDK 21"
     fi
-    if [ -x "$java_cmd" ] || command -v "$java_cmd" >/dev/null 2>&1; then
+    if [ -n "$java_cmd" ]; then
       local jver
       jver="$("$java_cmd" -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')"
       case "$jver" in
-        21.*) di "java $jver (JDK 21 para Android, vía $java_origen)" ;;
+        21.*)
+          local tiene_javac=0
+          if [ "$java_origen" = "JAVA_HOME" ]; then
+            [ -x "$JAVA_HOME/bin/javac" ] && tiene_javac=1
+          elif command -v javac >/dev/null 2>&1; then
+            tiene_javac=1
+          fi
+          if [ "$tiene_javac" = 1 ]; then
+            di "java $jver (JDK 21 para Android, vía $java_origen)"
+          else
+            dw "java $jver ($java_origen) no tiene javac; instala un JDK 21 completo"
+          fi
+          ;;
         "") dw "no se pudo leer la versión de Java ($java_origen); el APK pide JDK 21" ;;
         *) dw "java $jver ($java_origen) no es JDK 21; el APK pide JDK 21 (ajusta JAVA_HOME)" ;;
       esac
-    else
-      dw "sin java en PATH ni JAVA_HOME/bin/java; el APK pide JDK 21"
     fi
   fi
   echo ""

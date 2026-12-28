@@ -19,12 +19,32 @@ fi
 VERSION="$(jq -r .version package.json)"
 TAG="v${VERSION}"
 
-if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
-  echo "::error::Tag ${TAG} already exists. Bump package.json before releasing." >&2
+set +e
+git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1
+TAG_RC=$?
+set -e
+case "$TAG_RC" in
+  0)
+    echo "::error::Tag ${TAG} already exists. Bump package.json before releasing." >&2
+    exit 1
+    ;;
+  2) ;;
+  *)
+    echo "::error::Could not verify tag ${TAG} (git ls-remote exit ${TAG_RC})." >&2
+    exit 1
+    ;;
+esac
+
+set +e
+RELEASE_LOOKUP="$(gh api --include "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" 2>&1)"
+RELEASE_RC=$?
+set -e
+if [ "$RELEASE_RC" -eq 0 ]; then
+  echo "::error::Release ${TAG} already exists and will not be overwritten." >&2
   exit 1
 fi
-if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-  echo "::error::Release ${TAG} already exists and will not be overwritten." >&2
+if ! printf '%s\n' "$RELEASE_LOOKUP" | grep -qE '^HTTP/[0-9.]+ 404'; then
+  echo "::error::Could not verify release ${TAG} (gh api exit ${RELEASE_RC})." >&2
   exit 1
 fi
 
@@ -42,13 +62,15 @@ BORRADOR=0
 PUBLICADA=0
 limpiar_borrador() {
   local estado=$?
-  if [ "$estado" -ne 0 ] && [ "$BORRADOR" = 1 ] && [ "$PUBLICADA" = 0 ]; then
-    echo "Limpiando borrador no publicado ${TAG} tras el fallo..." >&2
+  if [ "$BORRADOR" = 1 ] && [ "$PUBLICADA" = 0 ]; then
+    echo "Limpiando borrador no publicado ${TAG}..." >&2
     gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag >/dev/null 2>&1 || true
   fi
   return "$estado"
 }
 trap limpiar_borrador EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
   --draft --target "$GITHUB_SHA" --title "Athena ${TAG}" --notes-file release_body.md
