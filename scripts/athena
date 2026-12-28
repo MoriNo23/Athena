@@ -7,7 +7,8 @@
 #   athena start [--lan] arranca Athena (offline o lan); la BD se crea sola
 #   athena autostart on|off|status  Athena al entrar en el equipo (XDG)
 #   athena doctor        revisa bun, casa de datos, BD, uploads y permisos
-#   athena backup [dest] copia de seguridad completa (db + uploads) en un tar.gz
+#   athena backup [dest] copia consistente (BD + uploads) en un tar.gz
+#   athena restore <tar> restaura una copia en una casa vacía (ATHENA_HOME)
 #   athena bundle [dest] artefacto standalone (solo Node) en release/, sin tu biblioteca
 #   athena home          imprime las rutas resueltas
 #   athena migrate-home  mueve una instalación legacy (datos dentro del repo) a la casa
@@ -287,15 +288,130 @@ cmd_doctor() {
   if [ "$fallos" = 0 ]; then echo "Todo en orden (o nada bloqueante)."; else echo "$fallos problema(s) bloqueante(s)."; exit 1; fi
 }
 
+LIMPIEZA_DIR=""
+LIMPIEZA_FILE=""
+limpiar_temporales() {
+  if [ -n "$LIMPIEZA_DIR" ]; then rm -rf "$LIMPIEZA_DIR"; fi
+  if [ -n "$LIMPIEZA_FILE" ]; then rm -f "$LIMPIEZA_FILE"; fi
+  return 0
+}
+trap limpiar_temporales EXIT
+
+sqlite_snapshot() {
+  local origen="$1" destino="$2" nodebin
+  nodebin="$(node_de_athena)"
+  command -v "$nodebin" >/dev/null 2>&1 || { echo "Falta Node ≥ 23.4 para copiar SQLite." >&2; return 1; }
+  "$nodebin" --input-type=module - "$origen" "$destino" <<'NODE'
+import { existsSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+const [source, target] = process.argv.slice(2);
+if (!source || !target || existsSync(target)) process.exit(2);
+const db = new DatabaseSync(source, { readOnly: true });
+try {
+  db.exec(`VACUUM INTO '${target.replaceAll("'", "''")}'`);
+} finally {
+  db.close();
+}
+NODE
+}
+
+sqlite_integrity() {
+  local fichero="$1" nodebin
+  nodebin="$(node_de_athena)"
+  command -v "$nodebin" >/dev/null 2>&1 || { echo "Falta Node ≥ 23.4 para comprobar SQLite." >&2; return 1; }
+  "$nodebin" --input-type=module - "$fichero" <<'NODE'
+import { DatabaseSync } from "node:sqlite";
+const [file] = process.argv.slice(2);
+const db = new DatabaseSync(file, { readOnly: true });
+try {
+  const row = db.prepare("PRAGMA integrity_check").get();
+  const value = row?.integrity_check ?? Object.values(row ?? {})[0];
+  if (value !== "ok") {
+    console.error(`SQLite integrity_check: ${String(value)}`);
+    process.exit(1);
+  }
+} finally {
+  db.close();
+}
+NODE
+}
+
 cmd_backup() {
   [ -n "$CASA" ] || { echo "En modo legacy: copia a mano db/ y public/uploads/ (ver README)."; exit 2; }
   local dest="${1:-$CASA/backups}"
   [ -f "$DB" ] || { echo "No hay BD que respaldar ($DB). ¿athena init?"; exit 1; }
   mkdir -p "$dest"
-  local fichero="$dest/athena-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
-  tar czf "$fichero" -C "$CASA" db uploads
-  echo "Copia completa (BD + config + candado + ficheros):"
+  LIMPIEZA_DIR="$(mktemp -d "$dest/.athena-staging.XXXXXX")"
+  local stage="$LIMPIEZA_DIR" base fichero
+  mkdir -p "$stage/db" "$stage/uploads"
+  # Copia consistente aunque el servidor esté escribiendo en WAL.
+  sqlite_snapshot "$DB" "$stage/db/custom.db"
+  # El resto de db/ (config, candado, papelera) no es SQLite vivo.
+  find "$(dirname "$DB")" -mindepth 1 -maxdepth 1 \
+    ! -name 'custom.db' ! -name 'custom.db-wal' ! -name 'custom.db-shm' \
+    -exec cp -a {} "$stage/db/" \;
+  if [ -d "$UPLOADS" ]; then cp -a "$UPLOADS/." "$stage/uploads/"; fi
+
+  base="$dest/athena-backup-$(date +%Y%m%d-%H%M%S)"
+  fichero="$base.tar.gz"
+  [ -e "$fichero" ] && fichero="$base-$$.tar.gz"
+  LIMPIEZA_FILE="$dest/.athena-backup-$$.tar.gz"
+  tar czf "$LIMPIEZA_FILE" -C "$stage" db uploads
+  mv "$LIMPIEZA_FILE" "$fichero"
+  LIMPIEZA_FILE=""
+  echo "Copia completa (BD consistente + config + candado + ficheros):"
   echo "  $fichero ($(du -h "$fichero" | cut -f1))"
+}
+
+cmd_restore() {
+  [ -n "$CASA" ] || { echo "En modo legacy: no se restaura sobre el repo; define ATHENA_HOME vacío."; exit 2; }
+  local archivo="${1:-}"
+  [ -n "$archivo" ] || { echo "Uso: athena restore <athena-backup-....tar.gz>"; exit 1; }
+  [ -f "$archivo" ] && [ -r "$archivo" ] || { echo "No se puede leer la copia: $archivo" >&2; exit 1; }
+
+  local hay=0 dir
+  for dir in "$CASA/db" "$CASA/uploads"; do
+    [ -d "$dir" ] || continue
+    if find "$dir" -mindepth 1 ! -name '.gitkeep' -print -quit | grep -q .; then hay=1; fi
+  done
+  if [ "$hay" = 1 ]; then
+    echo "La casa ya tiene datos ($CASA): no se pisa nada. Usa una casa vacía con ATHENA_HOME." >&2
+    exit 2
+  fi
+
+  if ! tar -tzf "$archivo" >/dev/null 2>&1; then
+    echo "Copia inválida o dañada: $archivo" >&2; exit 1
+  fi
+  local entrada seguro=1
+  while IFS= read -r entrada; do
+    case "$entrada" in
+      ""|/*|..|../*|*/..|*/../*) echo "ruta insegura en la copia: $entrada" >&2; seguro=0; break ;;
+    esac
+    case "$entrada" in
+      db|db/*|uploads|uploads/*) ;;
+      *) echo "ruta insegura en la copia: $entrada" >&2; seguro=0; break ;;
+    esac
+  done < <(tar -tzf "$archivo")
+  if [ "$seguro" != 1 ]; then exit 1; fi
+  if ! tar -tvzf "$archivo" | awk 'substr($0,1,1) == "l" || substr($0,1,1) == "h" { mal = 1 } END { exit mal ? 1 : 0 }'; then
+    echo "ruta insegura en la copia: enlaces simbólicos o duros" >&2; exit 1
+  fi
+
+  mkdir -p "$CASA"
+  LIMPIEZA_DIR="$(mktemp -d "$CASA/.athena-restore.XXXXXX")"
+  local stage="$LIMPIEZA_DIR"
+  tar -xzf "$archivo" -C "$stage" --no-same-owner --no-same-permissions
+  [ -f "$stage/db/custom.db" ] || { echo "La copia no contiene db/custom.db." >&2; exit 1; }
+  sqlite_integrity "$stage/db/custom.db"
+
+  for dir in db uploads; do
+    local destino="$CASA/$dir"
+    if [ -d "$destino" ]; then
+      rmdir "$destino" 2>/dev/null || { echo "La casa cambió durante la restauración: $destino" >&2; exit 1; }
+    fi
+    if [ -d "$stage/$dir" ]; then mv "$stage/$dir" "$destino"; else mkdir -p "$destino"; fi
+  done
+  echo "Biblioteca restaurada en $CASA ($(du -sh "$CASA" | cut -f1))"
 }
 
 case "${1:-}" in
@@ -304,6 +420,7 @@ case "${1:-}" in
   start) shift; cmd_start "$@" ;;
   doctor) cmd_doctor ;;
   backup) shift; cmd_backup "$@" ;;
+  restore) shift; cmd_restore "$@" ;;
   bundle) shift; cmd_bundle "$@" ;;
   home) cmd_home ;;
   migrate-home) cmd_migrate_home ;;
