@@ -1,5 +1,5 @@
 import { expect, test, afterEach } from "bun:test";
-import { render, screen, cleanup } from "@testing-library/react";
+import { act, render, screen, cleanup } from "@testing-library/react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -48,8 +48,10 @@ const menu = (
   </DropdownMenu>
 );
 
-test("los ítems del menú miden 44px en móvil y altura natural en escritorio", () => {
-  render(menu);
+test("los ítems del menú miden 44px en móvil y altura natural en escritorio", async () => {
+  await act(async () => {
+    render(menu);
+  });
   for (const id of ["dd-item", "dd-check", "dd-radio", "dd-sub"]) {
     const c = screen.getByTestId(id).getAttribute("class") ?? "";
     expect(c).toContain("min-h-11");
@@ -57,7 +59,9 @@ test("los ítems del menú miden 44px en móvil y altura natural en escritorio",
   }
 });
 
-test("el menú abierto expone sus ítems al árbol accesible", () => {
-  render(menu);
+test("el menú abierto expone sus ítems al árbol accesible", async () => {
+  await act(async () => {
+    render(menu);
+  });
   expect(screen.getByTestId("dd-item").textContent).toContain("Abrir libro");
 });
