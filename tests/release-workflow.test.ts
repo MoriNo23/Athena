@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 const RAIZ = join(import.meta.dir, "..");
 const workflow = readFileSync(join(RAIZ, ".github/workflows/release.yml"), "utf8");
+const publishScript = readFileSync(join(RAIZ, "scripts/release-publish.sh"), "utf8");
 const ci = readFileSync(join(RAIZ, ".github/workflows/ci.yml"), "utf8");
 const androidRelease = readFileSync(join(RAIZ, ".github/workflows/release-android.yml"), "utf8");
 
@@ -14,12 +15,17 @@ describe("Athena Release workflow", () => {
     expect(workflow).toContain("cancel-in-progress: false");
   });
 
-  test("no mueve tags ni reemplaza releases o artefactos existentes", () => {
-    expect(workflow).not.toContain("git tag -f");
+  test("construye antes de crear el release y nunca reemplaza tags o assets", () => {
+    expect(workflow).not.toMatch(/^ {2}tag:/m);
+    expect(workflow).not.toContain("git tag");
     expect(workflow).not.toContain("git push --force");
-    expect(workflow).not.toContain("--clobber");
-    expect(workflow).not.toContain("gh release edit");
-    expect(workflow).toContain("already exists");
+    expect(workflow).toContain("bash scripts/release-publish.sh");
+    expect(publishScript).not.toContain("git tag -f");
+    expect(publishScript).not.toContain("git push --force");
+    expect(publishScript).not.toContain("--clobber");
+    expect(publishScript).toContain("already exists");
+    expect(publishScript).toContain("--draft");
+    expect(publishScript).toContain("--cleanup-tag");
   });
 
   test("CI y build Android fijan Node 24 para las pruebas que usan node:sqlite", () => {

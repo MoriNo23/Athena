@@ -5,10 +5,12 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  linkSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -112,6 +114,9 @@ describe("athena backup/restore", () => {
     const casa = temporal("doctor");
     const bin = temporal("fake-java");
     const fakeJava = join(bin, "java");
+    const fakeJavac = join(bin, "javac");
+    writeFileSync(fakeJavac, "#!/bin/sh\nexit 0\n");
+    chmodSync(fakeJavac, 0o755);
     const ejecutarDoctor = (version: string) => {
       writeFileSync(fakeJava, `#!/bin/sh\necho 'openjdk version "${version}" 2026-01-01' >&2\n`);
       chmodSync(fakeJava, 0o755);
@@ -134,6 +139,125 @@ describe("athena backup/restore", () => {
     expect(bueno.status).toBe(0);
     expect(bueno.stdout + bueno.stderr).toContain("JDK 21 para Android");
     expect(bueno.stdout + bueno.stderr).not.toContain("pide JDK 21");
+  });
+
+  test("doctor prefiere JAVA_HOME aunque el java del PATH sea otro", () => {
+    const casa = temporal("doctor-java-home");
+    const pathBin = temporal("path-java25");
+    const fakePathJava = join(pathBin, "java");
+    writeFileSync(fakePathJava, '#!/bin/sh\necho \'openjdk version "25.0.5.1" 2026-01-01\' >&2\n');
+    chmodSync(fakePathJava, 0o755);
+
+    const jdk21 = temporal("jdk21");
+    mkdirSync(join(jdk21, "bin"), { recursive: true });
+    const fakeHomeJava = join(jdk21, "bin/java");
+    writeFileSync(fakeHomeJava, '#!/bin/sh\necho \'openjdk version "21.0.9" 2026-01-01\' >&2\n');
+    chmodSync(fakeHomeJava, 0o755);
+    const fakeHomeJavac = join(jdk21, "bin/javac");
+    writeFileSync(fakeHomeJavac, "#!/bin/sh\nexit 0\n");
+    chmodSync(fakeHomeJavac, 0o755);
+
+    const r = spawnSync("bash", [CLI, "doctor"], {
+      env: {
+        ...process.env,
+        ATHENA_HOME: casa,
+        JAVA_HOME: jdk21,
+        PATH: `${pathBin}:${process.env.PATH}`,
+      },
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout + r.stderr).toContain("JDK 21 para Android, vía JAVA_HOME");
+    expect(r.stdout + r.stderr).not.toContain("pide JDK 21");
+  });
+
+  test("doctor avisa si JAVA_HOME está definido pero no tiene bin/java", () => {
+    const casa = temporal("doctor-bad-home");
+    const jdkRoto = temporal("java-home-roto");
+    const r = spawnSync("bash", [CLI, "doctor"], {
+      env: {
+        ...process.env,
+        ATHENA_HOME: casa,
+        JAVA_HOME: jdkRoto,
+        PATH: process.env.PATH,
+      },
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout + r.stderr).toContain("JAVA_HOME inválido");
+    expect(r.stdout + r.stderr).toContain("gradlew no usa el java del PATH");
+    expect(r.stdout + r.stderr).not.toContain("JDK 21 para Android");
+  });
+
+  test("doctor avisa si el java 21 no trae javac", () => {
+    const casa = temporal("doctor-jre");
+    const jdk21 = temporal("jre21");
+    mkdirSync(join(jdk21, "bin"), { recursive: true });
+    const java = join(jdk21, "bin/java");
+    writeFileSync(java, '#!/bin/sh\necho \'openjdk version "21.0.9" 2026-01-01\' >&2\n');
+    chmodSync(java, 0o755);
+    const r = spawnSync("bash", [CLI, "doctor"], {
+      env: {
+        ...process.env,
+        ATHENA_HOME: casa,
+        JAVA_HOME: jdk21,
+        PATH: process.env.PATH,
+      },
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout + r.stderr).toContain("no tiene javac");
+  });
+
+  test("restore rechaza enlaces simbólicos y duros", () => {
+    const stage = temporal("symlink-stage");
+    mkdirSync(join(stage, "uploads"), { recursive: true });
+    symlinkSync("../fuera.txt", join(stage, "uploads/enlace"));
+    const archivo = join(temporal("symlink-destino"), "enlace.tar.gz");
+    const tar = spawnSync("tar", ["-czPf", archivo, "-C", stage, "uploads/enlace"], {
+      encoding: "utf8",
+    });
+    expect(tar.status).toBe(0);
+
+    const casa = temporal("symlink-victima");
+    const r = correr(casa, "restore", archivo);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr + r.stdout).toContain("ruta insegura");
+
+    const stageDuro = temporal("hardlink-stage");
+    mkdirSync(join(stageDuro, "uploads"), { recursive: true });
+    const original = join(stageDuro, "uploads/original.txt");
+    writeFileSync(original, "contenido");
+    linkSync(original, join(stageDuro, "uploads/duro.txt"));
+    const archivoDuro = join(temporal("hardlink-destino"), "duro.tar.gz");
+    const tarDuro = spawnSync(
+      "tar",
+      ["-czPf", archivoDuro, "-C", stageDuro, "uploads/original.txt", "uploads/duro.txt"],
+      { encoding: "utf8" }
+    );
+    expect(tarDuro.status).toBe(0);
+    const casaDuro = temporal("hardlink-victima");
+    const rDuro = correr(casaDuro, "restore", archivoDuro);
+    expect(rDuro.status).not.toBe(0);
+    expect(rDuro.stderr + rDuro.stdout).toContain("ruta insegura");
+  });
+
+  test("restore rechaza tipos especiales como FIFO", () => {
+    const stage = temporal("fifo-stage");
+    mkdirSync(join(stage, "uploads"), { recursive: true });
+    const fifo = join(stage, "uploads/pipe");
+    const mk = spawnSync("mkfifo", [fifo], { encoding: "utf8" });
+    expect(mk.status).toBe(0);
+    const archivo = join(temporal("fifo-destino"), "fifo.tar.gz");
+    const tar = spawnSync("tar", ["-czPf", archivo, "-C", stage, "uploads/pipe"], {
+      encoding: "utf8",
+    });
+    expect(tar.status).toBe(0);
+
+    const casa = temporal("fifo-victima");
+    const r = correr(casa, "restore", archivo);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr + r.stdout).toContain("ruta insegura");
   });
 
   test("restore rechaza entradas que escapan de la casa", () => {

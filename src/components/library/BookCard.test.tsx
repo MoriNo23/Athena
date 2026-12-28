@@ -1,5 +1,5 @@
 import { expect, test, afterEach } from "bun:test";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { act, render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { BookCard } from "@/components/library/BookCard";
 import type { BookWithSessions } from "@/hooks/use-library-books";
 import type { RailTheme } from "@/core/types";
@@ -98,14 +98,16 @@ test("recién llegado (página 1, sin sesiones): CTA «Empezar a leer»", () => 
   expect(screen.getByRole("button", { name: /empezar a leer/i }) != null).toBe(true);
 });
 
-test("las acciones viven en el menú ⋯ a ≥44px y el CTA es la única vía de abrir", () => {
+test("las acciones viven en el menú ⋯ a ≥44px y el CTA es la única vía de abrir", async () => {
   render(<BookCard {...propsBase} book={libro()} />);
   // disparador a plena opacidad, 44px en móvil y 40px en escritorio
   const disparador = screen.getByTestId("card-actions");
   expect(disparador.getAttribute("class")).toContain("h-11");
   expect(disparador.getAttribute("class")).toContain("w-11");
   expect(disparador.getAttribute("class")).toContain("sm:h-10");
-  fireEvent.pointerDown(disparador);
+  await act(async () => {
+    fireEvent.pointerDown(disparador);
+  });
   const editar = screen.getByTestId("card-edit");
   expect(editar.getAttribute("class")).toContain("min-h-11");
   const reiniciar = screen.getByTestId("card-reset");

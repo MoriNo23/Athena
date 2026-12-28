@@ -1,10 +1,10 @@
 # Athena · Manual release
 #
 # Triggered explicitly from GitHub Actions on main:
-#   1. Verify the commit is on main and v<package.json version> does not exist,
-#      then create and push that immutable tag.
-#   2. Build the signed Android APK and Linux packages as reusable workflows.
-#   3. Create a new release with generated notes and upload the artifacts.
+#   1. Build the signed Android APK and Linux packages from the selected commit.
+#   2. scripts/release-publish.sh verifies that main, tag and release are new,
+#      creates a draft, uploads all artifacts and only then publishes it.
+#      A failure before publishing removes the draft and its tag.
 #      Existing tags, releases and assets are never moved or overwritten.
 
 name: Athena Release
@@ -21,29 +21,7 @@ permissions:
   contents: write
 
 jobs:
-  tag:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Verify main and create immutable tag v<version>
-        run: |
-          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-            echo "::error::Run Athena Release from main, not ${GITHUB_REF}."
-            exit 1
-          fi
-          VERSION=$(jq -r .version package.json)
-          TAG="v${VERSION}"
-          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
-            echo "::error::Tag ${TAG} already exists. Bump package.json before releasing."
-            exit 1
-          fi
-          git tag "${TAG}" "${GITHUB_SHA}"
-          git push origin "refs/tags/${TAG}"
-          echo "Immutable tag ${TAG} created at ${GITHUB_SHA}"
-
   apk:
-    needs: tag
     uses: ./.github/workflows/release-android.yml
     # A reusable workflow does not inherit caller secrets. Without these the
     # signing guard stops the APK build before any unsigned artifact exists.
@@ -54,11 +32,10 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
   linux:
-    needs: tag
     uses: ./.github/workflows/release-linux.yml
 
   publish:
-    needs: [tag, apk, linux]
+    needs: [apk, linux]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -73,28 +50,7 @@ jobs:
           merge-multiple: true
           path: dist-release
 
-      - name: Create immutable release
+      - name: Publish immutable release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=$(jq -r .version package.json)
-          TAG="v${VERSION}"
-
-          # Release notes use commit subjects since the previous version tag.
-          PREV=$(git tag --sort=-creatordate | grep '^v' | grep -v "^${TAG}\$" | head -1)
-          if [ -n "$PREV" ] && git merge-base --is-ancestor "$PREV" HEAD; then
-            git log --pretty=format:'%s' "${PREV}..HEAD" | node scripts/release-notes.mjs > release_body.md
-          else
-            git log --pretty=format:'%s' HEAD | node scripts/release-notes.mjs > release_body.md
-          fi
-
-          ls -la dist-release
-
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release ${TAG} already exists and will not be overwritten."
-            exit 1
-          fi
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --title "Athena ${TAG}" --notes-file release_body.md --latest
-          gh release upload "$TAG" dist-release/* --repo "$GITHUB_REPOSITORY"
-          echo "Release ${TAG} published with $(ls dist-release | wc -l) artifacts"
+        run: bash scripts/release-publish.sh
