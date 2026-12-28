@@ -16,18 +16,21 @@ que te devuelven a leer hoy.
   + web (Vite) en 3000 que la proxya.
 - Producción: `bun run build` (vite + esbuild → `dist/` + `server-dist/`)
   y `bun run start` / `start:lan` (Node sirve web + API en el 3000).
-- CLI de la casa: `bun run athena init|start|doctor|backup|bundle|home|migrate-home`
+- CLI de la casa: `bun run athena init|start|doctor|backup|restore|bundle|home|migrate-home`
   (o `./scripts/athena`); gestiona ATHENA_HOME — ver `src/core/data-home.ts`.
+  `backup` usa una instantánea SQLite consistente y `restore` solo escribe en
+  una casa vacía.
 - Standalone solo-Node: tras el build, `./scripts/athena bundle` produce
   `release/athena-standalone-<versión>.tar.gz` (sin node_modules dentro).
 - Calidad: `bunx tsc --noEmit` · `bun run lint` · `bun test`.
 - Android nativo: `bun run apk:test` (JVM), `bun run apk:debug` y
   `bun run apk:release` (Gradle en `android-native/`); el workflow
-  «Athena Android» compila y firma el APK en cada tag v* / push a main.
-  Requiere JDK 21 y Android SDK 36.
+  «Athena Android» compila y firma el APK y lo llama «Athena Release» tras
+  un dispatch manual desde `main`. Requiere JDK 21 y Android SDK 36.
 - Linux: `bash scripts/package-linux.sh` (.tar.gz),
   `bash scripts/package-deb.sh` (.deb) y `bash scripts/package-appimage.sh`
-  (.AppImage portable con Node dentro) — workflow «Athena Linux» (tags v*).
+  (.AppImage portable con Node dentro) — workflow «Athena Linux», llamado por
+  el release manual.
   `package-appimage.sh` va SIEMPRE el último: `package-linux.sh` limpia
   `release/` al empezar.
 
@@ -69,13 +72,14 @@ que te devuelven a leer hoy.
   hardcodeada que desincronizar; el build además valida la huella SHA-256 del
   keystore de Athena.
 
-  **Subir la versión ANTES de mergear a `main`.** Cada push a `main` publica
-  un release y mueve el tag `v<versión>`: si la versión no cambia, el release
-  `v2.1.0` se reescribe con otra APK y el `versionCode` queda igual, así que
-  los móviles que ya la tienen instalada **no la reciben como actualización**
-  (Android considera que es la misma versión, o una regresión). Regla: cambio
-  que merezca release → sube el parche (`2.1.0` → `2.1.1`) en el mismo PR.
-  `versionCode` = mayor·100000 + menor·1000 + parche·10, así que 201010 > 201000.
+  **Subir la versión ANTES de mergear a `main`.** Los releases se publican a
+  mano desde `main` (Actions → Athena Release → Run workflow), pero cada uno
+  usa `package.json` como tag inmutable `v<versión>`. Sin bump, el workflow se
+  niega a repetir el tag; además el `versionCode` quedaría igual y los móviles
+  ya actualizados **no recibirían el cambio** (Android lo toma como la misma
+  versión o una regresión). Regla: cambio que merezca release → sube el parche
+  (`2.1.0` → `2.1.1`) en el mismo PR. `versionCode` = mayor·100000 +
+  menor·1000 + parche·10, así que 201010 > 201000.
 
   **El icono del launcher tiene cuatro piezas y hay que tocar las cuatro.**
   Este repositorio ya perdió dos rondas cambiando solo una: el fondo del icono
@@ -347,7 +351,7 @@ la casa revisa lo viejo de forma explícita:
 ## Método de trabajo
 
 **Incremental con espiral de medición en lo arriesgado** (pensado para este
-repo: una persona + agentes, release automática en cada push a `main`).
+repo: una persona + agentes, release manual e inmutable desde `main`).
 
 - Todo cambio entra en un PR pequeño a `main`, con su salto de parche en el
   mismo PR (lo vigila el paso «Version bump» de CI). Si no cabe en un cambio

@@ -17,7 +17,7 @@ reading UI changes: desktop + APK. Delete this section only for docs/tooling. --
 - [ ] `bun run lint` passes
 - [ ] `bun test` passes
 - [ ] If `src/lib/db.ts` schema changed → its tests (including on-disk format) updated
-- [ ] If any `server/api.ts` route changed → `public/athena-offline.js`
-      and `tests/offline-engine.test.ts` updated with the same contract
+- [ ] If a sync route in `server/api.ts` changed → `android-native/.../data/ServerSync.kt`
+      and its tests updated with the same contract
 - [ ] If reading UI changed → smoke-tested in the APK (not only desktop browser)
-- [ ] Keeps the product contract: local-first, no cloud, no accounts, no telemetry
+- [ ] Keeps the product contract: local-first, no cloud, no accounts, telemetry off by default

@@ -116,7 +116,7 @@ export function useBookActions(opts: { onBooksChanged: () => Promise<void> }) {
         description: t("lib.resetAllDoneBody", { n: data.books }),
         duration: 10000,
         action: (
-          // id fijo de la instantánea resetAll (espejado en server/api.ts y public/athena-offline.js)
+          // id fijo de la instantánea resetAll (espejado en server/api.ts)
           <ToastAction altText={t("lib.undoAction")} onClick={() => void undoAction("resetall01", "resetAll")}>
             {t("lib.undoAction")}
           </ToastAction>

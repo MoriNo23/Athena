@@ -9,7 +9,7 @@
 # el workflow Athena Release (release.yml), que llama a este pipeline.
 #
 # Se dispara: a mano (Actions → Athena Linux → Run) o como reusable
-# workflow desde Athena Release en cada push a main.
+# workflow desde un Athena Release dispatch manual.
 
 name: Athena Linux
 

@@ -284,6 +284,20 @@ cmd_doctor() {
       && di "node $("$NODEBIN" --version) (SQLite integrado)" \
       || dw "node $("$NODEBIN" --version) viejo para producción (pide ≥ 23.4)"
   fi
+  if [ -d "$ROOT/android-native" ]; then
+    echo "· Android (desarrollo)"
+    if command -v java >/dev/null 2>&1; then
+      local jver
+      jver="$(java -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')"
+      case "$jver" in
+        21.*) di "java $jver (JDK 21 para Android)" ;;
+        "") dw "no se pudo leer la versión de Java; el APK pide JDK 21" ;;
+        *) dw "java $jver no es JDK 21; el APK pide JDK 21 (ajusta JAVA_HOME)" ;;
+      esac
+    else
+      dw "sin java en PATH; el APK pide JDK 21"
+    fi
+  fi
   echo ""
   if [ "$fallos" = 0 ]; then echo "Todo en orden (o nada bloqueante)."; else echo "$fallos problema(s) bloqueante(s)."; exit 1; fi
 }

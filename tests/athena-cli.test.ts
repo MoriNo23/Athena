@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -90,6 +91,34 @@ describe("athena backup/restore", () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr + r.stdout).toContain("ya tiene datos");
     expect(readFileSync(join(existente, "db/custom.db"), "utf8")).toBe("no tocar");
+  });
+
+  test("doctor avisa si Java no es JDK 21 y lo confirma cuando sí lo es", () => {
+    const casa = temporal("doctor");
+    const bin = temporal("fake-java");
+    const fakeJava = join(bin, "java");
+    const ejecutarDoctor = (version: string) => {
+      writeFileSync(fakeJava, `#!/bin/sh\necho 'openjdk version "${version}" 2026-01-01' >&2\n`);
+      chmodSync(fakeJava, 0o755);
+      return spawnSync("bash", [CLI, "doctor"], {
+        env: {
+          ...process.env,
+          ATHENA_HOME: casa,
+          JAVA_HOME: "",
+          PATH: `${bin}:${process.env.PATH}`,
+        },
+        encoding: "utf8",
+      });
+    };
+
+    const malo = ejecutarDoctor("25.0.5.1");
+    expect(malo.status).toBe(0);
+    expect(malo.stdout + malo.stderr).toContain("pide JDK 21");
+
+    const bueno = ejecutarDoctor("21.0.9");
+    expect(bueno.status).toBe(0);
+    expect(bueno.stdout + bueno.stderr).toContain("JDK 21 para Android");
+    expect(bueno.stdout + bueno.stderr).not.toContain("pide JDK 21");
   });
 
   test("restore rechaza entradas que escapan de la casa", () => {

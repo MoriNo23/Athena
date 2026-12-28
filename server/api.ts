@@ -1,9 +1,9 @@
 /**
- * API de la casa — el mismo contrato que vivía en `src/app/api/**` (Next.js),
- * servido ahora por Express. Nada de la lógica cambia: cada ruta valida y
- * delega en `src/core/` + `src/lib/`; las respuestas siguen el contrato
- * `{ ok, data?, error? }` que el motor offline del APK espeja
- * (public/athena-offline.js). Si tocas una ruta, toca su espejo y sus tests.
+ * API de la casa servida por Express. Cada ruta valida y delega en
+ * `src/core/` + `src/lib/`; las respuestas siguen el contrato
+ * `{ ok, data?, error? }`. La app Android consume las rutas de la Copia de
+ * la casa: si cambias `/sync/book` o `/sync/meta`, actualiza
+ * `android-native/.../data/ServerSync.kt` y sus tests en el mismo PR.
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { createReadStream } from "node:fs";

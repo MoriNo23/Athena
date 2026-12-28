@@ -43,10 +43,9 @@ jobs:
       - name: Install dependencies
         run: bun install
 
-      # Cada push a main publica una release y mueve el tag v<version>: sin
-      # bump, el APK conserva versionCode y los móviles ya actualizados
-      # nunca reciben el cambio como actualización. Lo vigila este paso y
-      # no la memoria de quien mergea.
+      # Releases are explicit, but each one uses package.json version as an
+      # immutable tag. Every code PR must bump the patch version so a later
+      # release has a unique tag and Android receives a newer versionCode.
       - name: Version bump required for code changes
         if: github.event_name == 'pull_request'
         env:
@@ -58,7 +57,7 @@ jobs:
           if git diff --quiet FETCH_HEAD HEAD -- src server public tests scripts android-native index.html login.html vite.config.ts package.json bun.lock .github/workflows; then
             echo "No code changes in this PR; version bump not required ($NEW)."
           elif [ "$NEW" = "$OLD" ]; then
-            echo "::error::Code changes require a version bump in package.json (still $OLD) in the same PR, or the release rewrites the existing tag and installed APKs never update."
+            echo "::error::Code changes require a version bump in package.json (still $OLD) in the same PR, so a future release has a new immutable tag and Android versionCode."
             exit 1
           else
             echo "Version bumped: $OLD -> $NEW."
