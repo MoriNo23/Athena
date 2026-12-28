@@ -286,16 +286,21 @@ cmd_doctor() {
   fi
   if [ -d "$ROOT/android-native" ]; then
     echo "· Android (desarrollo)"
-    if command -v java >/dev/null 2>&1; then
+    local java_cmd="java" java_origen="PATH"
+    if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+      java_cmd="$JAVA_HOME/bin/java"
+      java_origen="JAVA_HOME"
+    fi
+    if [ -x "$java_cmd" ] || command -v "$java_cmd" >/dev/null 2>&1; then
       local jver
-      jver="$(java -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')"
+      jver="$("$java_cmd" -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')"
       case "$jver" in
-        21.*) di "java $jver (JDK 21 para Android)" ;;
-        "") dw "no se pudo leer la versión de Java; el APK pide JDK 21" ;;
-        *) dw "java $jver no es JDK 21; el APK pide JDK 21 (ajusta JAVA_HOME)" ;;
+        21.*) di "java $jver (JDK 21 para Android, vía $java_origen)" ;;
+        "") dw "no se pudo leer la versión de Java ($java_origen); el APK pide JDK 21" ;;
+        *) dw "java $jver ($java_origen) no es JDK 21; el APK pide JDK 21 (ajusta JAVA_HOME)" ;;
       esac
     else
-      dw "sin java en PATH; el APK pide JDK 21"
+      dw "sin java en PATH ni JAVA_HOME/bin/java; el APK pide JDK 21"
     fi
   fi
   echo ""
@@ -388,7 +393,7 @@ cmd_restore() {
     exit 2
   fi
 
-  if ! tar -tzf "$archivo" >/dev/null 2>&1; then
+  if ! tar --list --gzip --file="$archivo" >/dev/null 2>&1; then
     echo "Copia inválida o dañada: $archivo" >&2; exit 1
   fi
   local entrada seguro=1
@@ -400,10 +405,16 @@ cmd_restore() {
       db|db/*|uploads|uploads/*) ;;
       *) echo "ruta insegura en la copia: $entrada" >&2; seguro=0; break ;;
     esac
-  done < <(tar -tzf "$archivo")
+  done < <(tar --list --gzip --file="$archivo")
   if [ "$seguro" != 1 ]; then exit 1; fi
-  if ! tar -tvzf "$archivo" | awk 'substr($0,1,1) == "l" || substr($0,1,1) == "h" { mal = 1 } END { exit mal ? 1 : 0 }'; then
-    echo "ruta insegura en la copia: enlaces simbólicos o duros" >&2; exit 1
+  if ! tar --list --verbose --gzip --file="$archivo" | awk '
+    {
+      tipo = substr($0, 1, 1)
+      if (tipo != "-" && tipo != "d") mal = 1
+    }
+    END { exit mal ? 1 : 0 }
+  '; then
+    echo "ruta insegura en la copia: enlaces o tipos especiales" >&2; exit 1
   fi
 
   local padre
@@ -412,7 +423,7 @@ cmd_restore() {
   # Staging hermano de la casa: el commit final es un único rename atómico.
   LIMPIEZA_DIR="$(mktemp -d "$padre/.athena-restore.XXXXXX")"
   local stage="$LIMPIEZA_DIR"
-  tar -xzf "$archivo" -C "$stage" --no-same-owner --no-same-permissions
+  tar --extract --gzip --file="$archivo" --directory="$stage" --no-same-owner --no-same-permissions
   [ -f "$stage/db/custom.db" ] || { echo "La copia no contiene db/custom.db." >&2; exit 1; }
   [ -d "$stage/uploads" ] || mkdir -p "$stage/uploads"
   sqlite_integrity "$stage/db/custom.db"

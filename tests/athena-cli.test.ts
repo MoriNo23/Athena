@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -134,6 +135,67 @@ describe("athena backup/restore", () => {
     expect(bueno.status).toBe(0);
     expect(bueno.stdout + bueno.stderr).toContain("JDK 21 para Android");
     expect(bueno.stdout + bueno.stderr).not.toContain("pide JDK 21");
+  });
+
+  test("doctor prefiere JAVA_HOME aunque el java del PATH sea otro", () => {
+    const casa = temporal("doctor-java-home");
+    const pathBin = temporal("path-java25");
+    const fakePathJava = join(pathBin, "java");
+    writeFileSync(fakePathJava, '#!/bin/sh\necho \'openjdk version "25.0.5.1" 2026-01-01\' >&2\n');
+    chmodSync(fakePathJava, 0o755);
+
+    const jdk21 = temporal("jdk21");
+    mkdirSync(join(jdk21, "bin"), { recursive: true });
+    const fakeHomeJava = join(jdk21, "bin/java");
+    writeFileSync(fakeHomeJava, '#!/bin/sh\necho \'openjdk version "21.0.9" 2026-01-01\' >&2\n');
+    chmodSync(fakeHomeJava, 0o755);
+
+    const r = spawnSync("bash", [CLI, "doctor"], {
+      env: {
+        ...process.env,
+        ATHENA_HOME: casa,
+        JAVA_HOME: jdk21,
+        PATH: `${pathBin}:${process.env.PATH}`,
+      },
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout + r.stderr).toContain("JDK 21 para Android, vía JAVA_HOME");
+    expect(r.stdout + r.stderr).not.toContain("pide JDK 21");
+  });
+
+  test("restore rechaza enlaces simbólicos", () => {
+    const stage = temporal("symlink-stage");
+    mkdirSync(join(stage, "uploads"), { recursive: true });
+    symlinkSync("../fuera.txt", join(stage, "uploads/enlace"));
+    const archivo = join(temporal("symlink-destino"), "enlace.tar.gz");
+    const tar = spawnSync("tar", ["-czPf", archivo, "-C", stage, "uploads/enlace"], {
+      encoding: "utf8",
+    });
+    expect(tar.status).toBe(0);
+
+    const casa = temporal("symlink-victima");
+    const r = correr(casa, "restore", archivo);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr + r.stdout).toContain("ruta insegura");
+  });
+
+  test("restore rechaza tipos especiales como FIFO", () => {
+    const stage = temporal("fifo-stage");
+    mkdirSync(join(stage, "uploads"), { recursive: true });
+    const fifo = join(stage, "uploads/pipe");
+    const mk = spawnSync("mkfifo", [fifo], { encoding: "utf8" });
+    expect(mk.status).toBe(0);
+    const archivo = join(temporal("fifo-destino"), "fifo.tar.gz");
+    const tar = spawnSync("tar", ["-czPf", archivo, "-C", stage, "uploads/pipe"], {
+      encoding: "utf8",
+    });
+    expect(tar.status).toBe(0);
+
+    const casa = temporal("fifo-victima");
+    const r = correr(casa, "restore", archivo);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr + r.stdout).toContain("ruta insegura");
   });
 
   test("restore rechaza entradas que escapan de la casa", () => {
